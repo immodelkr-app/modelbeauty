@@ -1,0 +1,28 @@
+import { NextRequest, NextResponse } from "next/server";
+import { requireAdmin } from "@/lib/auth-admin";
+import { createSupabaseAdmin } from "@/lib/supabase/server";
+import { CREW_NOTIFY_VIA, notifyCrews, reportRequestMessage, type CrewNotifyVia } from "@/lib/crew-notify";
+
+/** POST /api/admin/external-activities/[id]/remind  body: { via: "push" | "kakao" | "sms" } - 출연 크루에게 방송 결과 기재 요청 */
+export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const notAllowed = await requireAdmin();
+  if (notAllowed) return notAllowed;
+
+  try {
+    const { id } = await params;
+    const via = (await request.json().catch(() => ({})))?.via as CrewNotifyVia;
+    if (!CREW_NOTIFY_VIA.includes(via)) return NextResponse.json({ success: false, error: "발송 방법이 올바르지 않습니다." }, { status: 400 });
+
+    const admin = createSupabaseAdmin();
+    const { data: act, error } = await admin.from("crew_external_activities").select("title, crew_ids").eq("id", id).maybeSingle();
+    if (error) throw error;
+    if (!act) return NextResponse.json({ success: false, error: "방송을 찾을 수 없습니다." }, { status: 404 });
+    if (!act.crew_ids?.length) return NextResponse.json({ success: false, error: "연결된 크루가 없습니다. 수정에서 크루를 선택해주세요." }, { status: 400 });
+
+    const data = await notifyCrews(admin, act.crew_ids, via, reportRequestMessage(act.title));
+    return NextResponse.json({ success: true, data });
+  } catch (error: any) {
+    console.error("[POST /api/admin/external-activities/[id]/remind]", error);
+    return NextResponse.json({ success: false, error: error?.message ?? "발송에 실패했습니다." }, { status: 500 });
+  }
+}

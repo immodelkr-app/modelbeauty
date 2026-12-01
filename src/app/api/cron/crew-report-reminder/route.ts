@@ -5,7 +5,7 @@
 // ============================================================
 
 import { createSupabaseAdmin } from "@/lib/supabase/server";
-import { sendPushToTokens } from "@/lib/fcm";
+import { crewPushTokens, pushTokens, reportRequestMessage } from "@/lib/crew-notify";
 
 const REMIND_AFTER_H = 3;
 const GIVE_UP_AFTER_H = 48; // 오래된 미기재 방송에는 새로 알림을 보내지 않음
@@ -31,43 +31,20 @@ export async function GET(request: Request) {
     if (error) throw error;
     if (!acts?.length) return Response.json({ success: true, data: { targets: 0 } });
 
-    // 크루 → 로그인 계정 → 푸시 토큰 (토큰은 master_user_id, 없으면 auth user id로 저장됨)
-    const crewIds = [...new Set(acts.flatMap((a) => a.crew_ids ?? []))];
-    const { data: crews, error: cErr } = await admin.from("live_crews").select("id, auth_user_id").in("id", crewIds).not("auth_user_id", "is", null);
-    if (cErr) throw cErr;
-    const pushIdOf = new Map<string, string>();
-    for (const c of crews ?? []) {
-      const { data } = await admin.auth.admin.getUserById(c.auth_user_id);
-      if (data?.user) pushIdOf.set(c.id, (data.user.user_metadata?.master_user_id as string | undefined) ?? data.user.id);
-    }
-    const { data: tokenRows, error: tErr } = pushIdOf.size
-      ? await admin.from("push_tokens").select("master_user_id, fcm_token").eq("is_active", true).in("master_user_id", [...new Set(pushIdOf.values())])
-      : { data: [], error: null };
-    if (tErr) throw tErr;
+    const tokensOf = await crewPushTokens(admin, [...new Set<string>(acts.flatMap((a) => a.crew_ids ?? []))]);
 
     let pushed = 0;
-    const dead: string[] = [];
     for (const a of acts) {
-      const ids = new Set((a.crew_ids ?? []).map((c: string) => pushIdOf.get(c)).filter(Boolean));
-      const tokens = (tokenRows ?? []).filter((t) => ids.has(t.master_user_id)).map((t) => t.fcm_token);
-      if (tokens.length) {
-        try {
-          const results = await sendPushToTokens(tokens, {
-            title: "방송 결과를 기재해주세요",
-            body: `"${a.title}" 방송 수고하셨어요! 실제 방송 시간·채널별 조회수·특이사항을 기재해주세요.`,
-            linkUrl: "https://www.modelbeauty.kr/crew", // 앱은 신뢰 호스트 전체 URL만 연다
-          });
-          if (results.some((r) => r.success)) pushed++;
-          dead.push(...results.filter((r) => r.shouldRemove).map((r) => r.token));
-        } catch (err) {
-          console.error(`[crew-report-reminder] ${a.id} 푸시 실패 — 다음 실행에서 재시도:`, err);
-          continue;
-        }
+      const tokens = [...new Set<string>((a.crew_ids ?? []).flatMap((c: string) => tokensOf.get(c) ?? []))];
+      try {
+        if (await pushTokens(admin, tokens, reportRequestMessage(a.title))) pushed++;
+      } catch (err) {
+        console.error(`[crew-report-reminder] ${a.id} 푸시 실패 — 다음 실행에서 재시도:`, err);
+        continue;
       }
       // 앱 미설치·계정 미연결도 기록 — 10분마다 다시 시도하지 않게
       await admin.from("crew_external_activities").update({ report_reminded_at: new Date().toISOString() }).eq("id", a.id);
     }
-    if (dead.length) await admin.from("push_tokens").update({ is_active: false }).in("fcm_token", dead);
 
     return Response.json({ success: true, data: { targets: acts.length, pushed } });
   } catch (err: any) {

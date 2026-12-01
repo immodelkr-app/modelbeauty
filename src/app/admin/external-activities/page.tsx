@@ -267,6 +267,31 @@ export default function AdminExternalActivitiesPage() {
 
   // 크루가 기재한 결과는 관리자가 "확인"을 누를 때까지 표시
   const isUnchecked = (a: Activity) => !!a.reported_at && !a.report_checked_at;
+  // 방송 시각이 지났는데 크루 기재가 없는 예정 방송
+  const isAwaitingReport = (a: Activity) =>
+    a.source !== "internal" && a.status === "scheduled" && !a.reported_at && Date.parse(a.scheduled_at) <= Date.now();
+  const [reminding, setReminding] = useState<string | null>(null);
+  const handleRemind = async (a: Activity, via: string) => {
+    const label = { push: "앱 알림", kakao: "카카오톡", sms: "문자" }[via];
+    if (!label || !confirm(`출연 크루에게 ${label}로 방송 결과 기재를 요청할까요?`)) return;
+    setReminding(a.id);
+    try {
+      const res = await fetch(`/api/admin/external-activities/${a.id}/remind`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ via }),
+      });
+      const result = await res.json();
+      if (!result.success) alert(result.error ?? "발송에 실패했습니다.");
+      else if (result.data.sent === 0)
+        alert(via === "push" ? "받은 크루가 없습니다. (앱 미설치 또는 크루 계정 미연결)" : via === "kakao" ? "받은 크루가 없습니다. (카카오 채널 친구가 아니면 도착하지 않아요 — 문자를 이용하세요)" : "발송된 문자가 없습니다. 크루 연락처를 확인해주세요.");
+      else alert(`${label} 발송 완료 (${result.data.sent}/${result.data.total}명)`);
+    } catch {
+      alert("네트워크 오류가 발생했습니다.");
+    } finally {
+      setReminding(null);
+    }
+  };
   const handleCheck = async (a: Activity) => {
     try {
       const res = await fetch(`/api/admin/external-activities/${a.id}/check`, { method: "POST" });
@@ -510,6 +535,24 @@ export default function AdminExternalActivitiesPage() {
                         <span style={{ display: "inline-block", padding: "2px 8px", borderRadius: 9999, fontSize: "0.75rem", fontWeight: 700, background: st.bg, color: st.fg }}>
                           {STATUS_LABEL[a.status] ?? a.status}
                         </span>
+                        {isAwaitingReport(a) && (
+                          <div style={{ marginTop: 4 }}>
+                            <span style={{ display: "inline-block", padding: "2px 8px", borderRadius: 9999, fontSize: "0.72rem", fontWeight: 700, background: "#fff7ed", color: "#c2410c" }}>기재 대기</span>
+                            <select
+                              className="admin-input"
+                              value=""
+                              disabled={reminding === a.id}
+                              onChange={(e) => handleRemind(a, e.target.value)}
+                              aria-label="기재 요청 보내기"
+                              style={{ display: "block", marginTop: 4, padding: "2px 6px", fontSize: "0.72rem", height: "auto", minWidth: 0, width: "auto" }}
+                            >
+                              <option value="">{reminding === a.id ? "발송 중…" : "기재 요청 ▾"}</option>
+                              <option value="push">앱 알림</option>
+                              <option value="kakao">카카오톡</option>
+                              <option value="sms">문자</option>
+                            </select>
+                          </div>
+                        )}
                       </td>
                       <td style={{ fontSize: "0.78rem", whiteSpace: "nowrap" }}>
                         {s.count}건 · 입금 {won(s.paidTotal)}

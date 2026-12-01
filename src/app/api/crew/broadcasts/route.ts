@@ -1,6 +1,8 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
-import { getCrew } from "@/lib/auth-crew";
+import { getCrew, crewLabels } from "@/lib/auth-crew";
+import { crewScheduleInput, saveChannels } from "@/lib/external-activity";
+
 
 // 시트 주문의 방송날짜는 한국 날짜 — 서버(UTC)에서도 KST로 맞춘다
 const kstDate = (iso: string) => new Date(Date.parse(iso) + 9 * 3600_000).toISOString().slice(0, 10);
@@ -18,7 +20,7 @@ export async function GET() {
     const since = new Date(Date.now() - 60 * 86400_000).toISOString();
     const { data: acts, error } = await admin
       .from("crew_external_activities")
-      .select("id, crew_label, title, url, status, scheduled_at, ended_at, location_type, location_detail, vendor:vendors(name), channels:crew_external_activity_channels(platform, live_stream_id, sales, views)")
+      .select("id, crew_label, title, url, status, memo, scheduled_at, ended_at, location_type, location_detail, vendor_id, vendor:vendors(name), channels:crew_external_activity_channels(platform, live_stream_id, sales, views)")
       .contains("crew_ids", [crew.id])
       .gte("scheduled_at", since)
       .order("scheduled_at", { ascending: true });
@@ -42,9 +44,43 @@ export async function GET() {
         },
       };
     });
-    return NextResponse.json({ success: true, data: { crew: { name: crew.name, nickname: crew.nickname }, broadcasts: data } });
+    const [labelList, vendors] = await Promise.all([
+      crewLabels(admin, crew),
+      admin.from("vendors").select("id, name").eq("is_active", true).order("name"),
+    ]);
+    if (vendors.error) throw vendors.error;
+    return NextResponse.json({ success: true, data: { crew: { name: crew.name, nickname: crew.nickname }, broadcasts: data, labels: labelList, vendors: vendors.data ?? [] } });
   } catch (error) {
     console.error("[GET /api/crew/broadcasts]", error);
     return NextResponse.json({ success: false, error: "방송 정보를 불러올 수 없습니다." }, { status: 500 });
+  }
+}
+
+/** POST /api/crew/broadcasts - 크루가 본인 방송 일정 등록 (출연 크루 = 본인 1명, 상태 = 예정) */
+export async function POST(request: NextRequest) {
+  const crew = await getCrew();
+  if (crew instanceof Response) return crew;
+
+  try {
+    const body = await request.json();
+    const admin = createSupabaseAdmin();
+    const labels = await crewLabels(admin, crew);
+    const crew_label = labels.includes(String(body?.crew_label ?? "")) ? String(body.crew_label) : crew.nickname.trim();
+
+    const { data, channels, error: invalid } = crewScheduleInput(body, { crew_label, crew_ids: [crew.id], status: "scheduled" });
+    if (!data || !channels) return NextResponse.json({ success: false, error: invalid }, { status: 400 });
+
+    const { data: row, error } = await admin.from("crew_external_activities").insert(data).select("id").single();
+    if (error) throw error;
+    try {
+      await saveChannels(admin, row.id, channels);
+    } catch (e) {
+      await admin.from("crew_external_activities").delete().eq("id", row.id);
+      throw e;
+    }
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    console.error("[POST /api/crew/broadcasts]", error);
+    return NextResponse.json({ success: false, error: "일정 등록에 실패했습니다." }, { status: 500 });
   }
 }

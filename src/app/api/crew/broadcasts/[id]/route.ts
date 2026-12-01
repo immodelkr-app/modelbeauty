@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 import { getCrew } from "@/lib/auth-crew";
-import { parseResults } from "@/lib/external-activity";
+import { parseResults, crewScheduleInput, saveChannels } from "@/lib/external-activity";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -48,5 +48,45 @@ export async function PUT(request: NextRequest, { params }: Ctx) {
   } catch (error) {
     console.error("[PUT /api/crew/broadcasts/[id]]", error);
     return NextResponse.json({ success: false, error: "저장에 실패했습니다." }, { status: 500 });
+  }
+}
+
+/**
+ * PATCH /api/crew/broadcasts/[id] - 크루가 본인 방송 일정 수정 또는 취소({ cancel: true })
+ * 예정 상태만 가능. 출연 크루·구글폼 크루 이름은 그대로 유지 (공동 방송 구성은 관리자만).
+ */
+export async function PATCH(request: NextRequest, { params }: Ctx) {
+  const crew = await getCrew();
+  if (crew instanceof Response) return crew;
+
+  try {
+    const { id } = await params;
+    const body = await request.json();
+    const admin = createSupabaseAdmin();
+    const { data: act, error } = await admin
+      .from("crew_external_activities")
+      .select("id, status, crew_label, crew_ids, channels:crew_external_activity_channels(platform, live_stream_id, sales, views)")
+      .eq("id", id)
+      .maybeSingle();
+    if (error) throw error;
+    if (!act || !(act.crew_ids ?? []).includes(crew.id)) return NextResponse.json({ success: false, error: "본인 방송만 수정할 수 있습니다." }, { status: 404 });
+    if (act.status !== "scheduled") return NextResponse.json({ success: false, error: "예정 상태인 방송만 수정할 수 있습니다." }, { status: 400 });
+
+    if (body?.cancel === true) {
+      const { error: cErr } = await admin.from("crew_external_activities").update({ status: "canceled" }).eq("id", id);
+      if (cErr) throw cErr;
+      return NextResponse.json({ success: true });
+    }
+
+    const { data, channels, error: invalid } = crewScheduleInput(body, { crew_label: act.crew_label, crew_ids: act.crew_ids, status: "scheduled" }, act.channels ?? []);
+    if (!data || !channels) return NextResponse.json({ success: false, error: invalid }, { status: 400 });
+
+    const { error: uErr } = await admin.from("crew_external_activities").update(data).eq("id", id);
+    if (uErr) throw uErr;
+    await saveChannels(admin, id, channels);
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    console.error("[PATCH /api/crew/broadcasts/[id]]", error);
+    return NextResponse.json({ success: false, error: "수정에 실패했습니다." }, { status: 500 });
   }
 }

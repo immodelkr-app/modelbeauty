@@ -22,3 +22,10 @@ export async function getCrew(): Promise<CrewSession | Response> {
   if (!data) return Response.json({ success: false, error: "크루로 등록된 계정이 아닙니다. 관리자에게 계정 연결을 요청하세요." }, { status: 403 });
   return data;
 }
+
+// 크루가 고를 수 있는 구글폼 크루 이름: 본인이 나온 방송에 쓰인 이름들 + 닉네임
+export async function crewLabels(admin: ReturnType<typeof createSupabaseAdmin>, crew: CrewSession) {
+  const { data, error } = await admin.from("crew_external_activities").select("crew_label").contains("crew_ids", [crew.id]).order("scheduled_at", { ascending: false }).limit(500);
+  if (error) throw error;
+  return [...new Set([...(data ?? []).map((a) => a.crew_label), crew.nickname.trim()])].filter(Boolean);
+}

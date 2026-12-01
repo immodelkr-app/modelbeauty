@@ -13,7 +13,10 @@ const STATUS_LABEL: Record<string, string> = { scheduled: "예정", done: "완�
 interface Channel { platform: string; live_stream_id: string | null; sales: number | null; views: number | null }
 interface Broadcast {
   id: string;
+  crew_label: string;
   title: string;
+  memo: string | null;
+  vendor_id: string | null;
   url: string | null;
   status: string;
   scheduled_at: string;
@@ -26,6 +29,14 @@ interface Broadcast {
 }
 
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
+const pad = (n: number) => String(n).padStart(2, "0");
+const toLocalInput = (iso: string) => {
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+// 크루가 고를 수 있는 채널 (모델뷰티 앱 라이브 연결은 관리자만)
+const CREW_PLATFORMS = ["youtube", "naver", "coupang", "grip", "tiktok", "band", "instagram", "etc"];
+const EMPTY_SCHEDULE = { crew_label: "", title: "", scheduled_at: "", ended_at: "", vendor_id: "", location_type: "studio", location_detail: "", platforms: [] as string[], url: "", memo: "" };
 const when = (b: Broadcast) => {
   const d = new Date(b.scheduled_at);
   const day = d.toLocaleDateString("ko-KR", { month: "long", day: "numeric", weekday: "short" });
@@ -45,6 +56,10 @@ export default function CrewHomePage() {
   const [editing, setEditing] = useState<string | null>(null);
   const [form, setForm] = useState<Record<string, { sales: string; views: string }>>({});
   const [saving, setSaving] = useState(false);
+  const [labels, setLabels] = useState<string[]>([]);
+  const [vendors, setVendors] = useState<{ id: string; name: string }[]>([]);
+  const [schedule, setSchedule] = useState<Broadcast | "new" | null>(null);
+  const [sForm, setSForm] = useState(EMPTY_SCHEDULE);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -54,6 +69,8 @@ export default function CrewHomePage() {
       if (result.success) {
         setCrew(result.data.crew);
         setBroadcasts(result.data.broadcasts);
+        setLabels(result.data.labels);
+        setVendors(result.data.vendors);
         setError(null);
       } else setError(result.error ?? "불러올 수 없습니다.");
     } catch {
@@ -96,6 +113,55 @@ export default function CrewHomePage() {
     }
   };
 
+  const openSchedule = (b: Broadcast | "new") => {
+    setSchedule(b);
+    setSForm(
+      b === "new"
+        ? { ...EMPTY_SCHEDULE, crew_label: labels[0] ?? "" }
+        : {
+            crew_label: b.crew_label, title: b.title, scheduled_at: toLocalInput(b.scheduled_at), ended_at: b.ended_at ? toLocalInput(b.ended_at) : "",
+            vendor_id: b.vendor_id ?? "", location_type: b.location_type, location_detail: b.location_detail ?? "",
+            platforms: b.channels.map((c) => c.platform), url: b.url ?? "", memo: b.memo ?? "",
+          }
+    );
+  };
+
+  const submitSchedule = async (cancel = false) => {
+    if (!schedule) return;
+    if (cancel && !confirm("이 방송을 취소할까요? 취소한 방송은 관리자만 되돌릴 수 있습니다.")) return;
+    setSaving(true);
+    try {
+      const isNew = schedule === "new";
+      const res = await fetch(isNew ? "/api/crew/broadcasts" : `/api/crew/broadcasts/${schedule.id}`, {
+        method: isNew ? "POST" : "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          cancel
+            ? { cancel: true }
+            : {
+                ...sForm,
+                scheduled_at: sForm.scheduled_at ? new Date(sForm.scheduled_at).toISOString() : "",
+                ended_at: sForm.ended_at ? new Date(sForm.ended_at).toISOString() : null,
+              }
+        ),
+      });
+      const result = await res.json();
+      if (result.success) {
+        setSchedule(null);
+        setTab("upcoming");
+        load();
+      } else alert(result.error ?? "저장에 실패했습니다.");
+    } catch {
+      alert("네트워크 오류가 발생했습니다.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const setS = (k: Exclude<keyof typeof EMPTY_SCHEDULE, "platforms">) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
+    setSForm((f) => ({ ...f, [k]: e.target.value }));
+  const field: React.CSSProperties = { display: "flex", flexDirection: "column", gap: 4, fontSize: "0.85rem", color: "#374151", fontWeight: 600 };
+
   return (
     <main style={{ maxWidth: 480, margin: "0 auto", padding: "1.25rem 1rem 3rem" }}>
       <header style={{ marginBottom: "1rem" }}>
@@ -112,6 +178,12 @@ export default function CrewHomePage() {
         </div>
       ) : (
         <>
+          <button
+            onClick={() => openSchedule("new")}
+            style={{ width: "100%", padding: "0.9rem", marginBottom: "0.75rem", borderRadius: 12, border: "2px dashed #db2777", background: "#fff", color: "#db2777", fontWeight: 700, fontSize: "1rem", cursor: "pointer" }}
+          >
+            + 방송 일정 등록
+          </button>
           <div role="tablist" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, background: "#e5e7eb", padding: 4, borderRadius: 12, marginBottom: "1rem" }}>
             {([["upcoming", `오늘·예정 (${upcoming.length})`], ["past", `지난 방송 (${past.length})`]] as const).map(([k, l]) => (
               <button
@@ -170,6 +242,11 @@ export default function CrewHomePage() {
                     )}
                   </dl>
 
+                  {b.status === "scheduled" && !b.channels.some((c) => c.sales != null || c.views != null) && (
+                    <button onClick={() => openSchedule(b)} style={{ float: "right", padding: "0.35rem 0.75rem", borderRadius: 8, border: "1px solid #d1d5db", background: "#fff", fontSize: "0.85rem" }}>
+                      일정 수정
+                    </button>
+                  )}
                   {b.url && <a href={b.url} target="_blank" rel="noopener noreferrer" style={{ display: "inline-block", fontSize: "0.9rem", color: "#2563eb", marginBottom: "0.5rem" }}>방송 링크 열기 ↗</a>}
 
                   {started && b.status !== "canceled" && editableChannels.length > 0 && (
@@ -207,6 +284,99 @@ export default function CrewHomePage() {
             })}
           </div>
         </>
+      )}
+
+      {schedule && (
+        <div role="dialog" aria-modal="true" aria-label={schedule === "new" ? "방송 일정 등록" : "방송 일정 수정"} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)", display: "flex", alignItems: "flex-end", justifyContent: "center", zIndex: 50 }}>
+          <div style={{ background: "#fff", width: "100%", maxWidth: 480, maxHeight: "92dvh", overflowY: "auto", borderRadius: "18px 18px 0 0", padding: "1.25rem 1rem 1.5rem", display: "flex", flexDirection: "column", gap: "0.8rem" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <h2 style={{ margin: 0, fontSize: "1.15rem" }}>{schedule === "new" ? "방송 일정 등록" : "방송 일정 수정"}</h2>
+              <button onClick={() => setSchedule(null)} aria-label="닫기" style={{ border: 0, background: "none", fontSize: "1.4rem", cursor: "pointer" }}>✕</button>
+            </div>
+
+            {schedule === "new" && labels.length > 1 && (
+              <label style={field}>
+                구글폼 크루 이름
+                <select style={input} value={sForm.crew_label} onChange={setS("crew_label")}>
+                  {labels.map((l) => <option key={l} value={l}>{l}</option>)}
+                </select>
+                <span style={{ fontWeight: 400, fontSize: "0.75rem", color: "#6b7280" }}>고객이 주문서에서 고르는 이름과 같아야 주문이 연결됩니다.</span>
+              </label>
+            )}
+            <label style={field}>
+              방송 제목
+              <input style={input} value={sForm.title} onChange={setS("title")} maxLength={200} placeholder="예: 겨울 니트 특가 라이브" />
+            </label>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+              <label style={field}>
+                시작
+                <input style={input} type="datetime-local" value={sForm.scheduled_at} onChange={setS("scheduled_at")} />
+              </label>
+              <label style={field}>
+                종료
+                <input style={input} type="datetime-local" value={sForm.ended_at} onChange={setS("ended_at")} min={sForm.scheduled_at || undefined} />
+              </label>
+            </div>
+            <label style={field}>
+              브랜드
+              <select style={input} value={sForm.vendor_id} onChange={setS("vendor_id")}>
+                <option value="">(선택 안 함)</option>
+                {vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+              </select>
+            </label>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1.4fr", gap: 8 }}>
+              <label style={field}>
+                장소
+                <select style={input} value={sForm.location_type} onChange={setS("location_type")}>
+                  <option value="studio">당산 스튜디오</option>
+                  <option value="onsite">출장</option>
+                </select>
+              </label>
+              <label style={field}>
+                장소 상세
+                <input style={input} value={sForm.location_detail} onChange={setS("location_detail")} maxLength={200} placeholder={sForm.location_type === "onsite" ? "업체 매장명" : "선택"} />
+              </label>
+            </div>
+            <fieldset style={{ border: 0, margin: 0, padding: 0 }}>
+              <legend style={{ ...field, marginBottom: 6 }}>송출 채널 (여러 개 선택 가능)</legend>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                {[...CREW_PLATFORMS, ...sForm.platforms.filter((p) => !CREW_PLATFORMS.includes(p))].map((p) => {
+                  const on = sForm.platforms.includes(p);
+                  const locked = p === "modelbeauty"; // 관리자가 연결한 앱 라이브 — 크루는 못 뺌
+                  return (
+                    <button
+                      key={p}
+                      type="button"
+                      aria-pressed={on}
+                      disabled={locked}
+                      onClick={() => setSForm((f) => ({ ...f, platforms: on ? f.platforms.filter((x) => x !== p) : [...f.platforms, p] }))}
+                      style={{ padding: "0.55rem 0.8rem", borderRadius: 999, fontSize: "0.9rem", border: on ? "2px solid #db2777" : "1px solid #d1d5db", background: on ? "#fdf2f8" : "#fff", color: on ? "#be185d" : "#374151", fontWeight: on ? 700 : 400 }}
+                    >
+                      {PLATFORM_LABEL[p] ?? p}
+                    </button>
+                  );
+                })}
+              </div>
+            </fieldset>
+            <label style={field}>
+              방송 링크
+              <input style={input} value={sForm.url} onChange={setS("url")} placeholder="https:// (나중에 넣어도 됩니다)" inputMode="url" />
+            </label>
+            <label style={field}>
+              메모
+              <textarea style={{ ...input, minHeight: 70 }} value={sForm.memo} onChange={setS("memo")} maxLength={2000} />
+            </label>
+
+            <button onClick={() => submitSchedule()} disabled={saving} style={{ padding: "0.9rem", borderRadius: 12, border: 0, background: "#db2777", color: "#fff", fontWeight: 700, fontSize: "1.05rem" }}>
+              {saving ? "저장 중..." : schedule === "new" ? "일정 등록" : "수정 저장"}
+            </button>
+            {schedule !== "new" && (
+              <button onClick={() => submitSchedule(true)} disabled={saving} style={{ padding: "0.75rem", borderRadius: 12, border: "1px solid #fca5a5", background: "#fff", color: "#dc2626", fontWeight: 600, fontSize: "0.95rem" }}>
+                이 방송 취소하기
+              </button>
+            )}
+          </div>
+        </div>
       )}
     </main>
   );

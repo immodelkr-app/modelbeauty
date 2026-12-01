@@ -115,3 +115,22 @@ export function parseResults(body: any): { results?: { platform: string; sales: 
   }
   return { results };
 }
+
+// 크루가 등록·수정하는 일정 → parseActivity 입력으로 변환.
+// 크루는 채널 이름만 고른다: 기존 채널의 입력 결과·앱 라이브 연결은 유지, 새 채널은 빈값.
+// 앱 라이브 연결(modelbeauty)은 관리자만 — 크루가 새로 고를 수 없다.
+export function crewScheduleInput(
+  body: any,
+  fixed: { crew_label: string; crew_ids: string[]; status: string },
+  existing: { platform: string; live_stream_id: string | null; sales: number | null; views: number | null }[] = []
+) {
+  const platforms: string[] = Array.isArray(body?.platforms) ? [...new Set(body.platforms.map(String))] as string[] : [];
+  if (platforms.some((p) => p === "modelbeauty" && !existing.some((c) => c.platform === p))) {
+    return { error: "모델뷰티 앱 채널은 관리자에게 요청해주세요." };
+  }
+  if (existing.some((c) => c.live_stream_id && !platforms.includes(c.platform))) {
+    return { error: "관리자가 연결한 앱 라이브 채널은 뺄 수 없습니다." };
+  }
+  const channels = platforms.map((platform) => existing.find((c) => c.platform === platform) ?? { platform, live_stream_id: null, sales: null, views: null });
+  return parseActivity({ ...body, ...fixed, channels });
+}

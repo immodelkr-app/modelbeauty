@@ -289,7 +289,7 @@ export default function CrewHomePage() {
       {schedule && (
         <div role="dialog" aria-modal="true" aria-label={schedule === "new" ? "방송 일정 등록" : "방송 일정 수정"} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)", display: "flex", alignItems: "flex-end", justifyContent: "center", zIndex: 50 }}>
           <div style={{ background: "#fff", width: "100%", maxWidth: 480, maxHeight: "92dvh", overflowY: "auto", borderRadius: "18px 18px 0 0", padding: "1.25rem 1rem 1.5rem", display: "flex", flexDirection: "column", gap: "0.8rem" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <div style={{ position: "sticky", top: "-1.25rem", zIndex: 1, background: "#fff", margin: "-1.25rem -1rem 0", padding: "1.1rem 1rem 0.6rem", borderBottom: "1px solid #f3f4f6", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
               <h2 style={{ margin: 0, fontSize: "1.15rem" }}>{schedule === "new" ? "방송 일정 등록" : "방송 일정 수정"}</h2>
               <button onClick={() => setSchedule(null)} aria-label="닫기" style={{ border: 0, background: "none", fontSize: "1.4rem", cursor: "pointer" }}>✕</button>
             </div>
@@ -324,7 +324,7 @@ export default function CrewHomePage() {
                 {vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
               </select>
             </label>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1.4fr", gap: 8 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: 8 }}>
               <label style={field}>
                 장소
                 <select style={input} value={sForm.location_type} onChange={setS("location_type")}>

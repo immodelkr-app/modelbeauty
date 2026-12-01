@@ -9,8 +9,8 @@ import { createSupabaseAdmin } from "@/lib/supabase/server";
 import LiveCountdownBadge from "@/components/live/LiveCountdownBadge";
 
 export const metadata: Metadata = {
-  title: "라이브 쇼핑 | 모델뷰티",
-  description: "실시간으로 소통하며 쇼핑하는 모델뷰티 라이브 쇼핑!",
+  title: "라이브 쇼핑 | 아임모델 라이브",
+  description: "실시간으로 소통하며 쇼핑하는 아임모델 라이브 쇼핑!",
 };
 
 // 방송 상태(live/upcoming/ended)가 실시간으로 바뀌므로 매 요청마다 새로 조회한다.
@@ -126,8 +126,8 @@ export default async function LiveShoppingPage() {
         {/* 히어로 배너 */}
         <section className="live-hero">
           <div className="live-hero-inner">
-            <span className="live-hero-badge">MODEL BEAUTY LIVE</span>
-            <h1 className="live-hero-title">모델뷰티 크루들의<br />라이브 쇼핑</h1>
+            <span className="live-hero-badge">IM MODEL LIVE</span>
+            <h1 className="live-hero-title">아임모델 라이브 크루들의<br />라이브 쇼핑</h1>
             <p className="live-hero-desc">엄선된 인기 뷰티 상품을 특별 혜택가로 만나보세요.</p>
           </div>
         </section>
@@ -165,7 +165,7 @@ export default async function LiveShoppingPage() {
                           priority
                         />
                       ) : (
-                        <div className="onair-visual-fallback">💄 MODEL BEAUTY LIVE</div>
+                        <div className="onair-visual-fallback">💄 IM MODEL LIVE</div>
                       )}
                       {/* 라이브 오버레이 */}
                       <span className="visual-live-badge">LIVE</span>

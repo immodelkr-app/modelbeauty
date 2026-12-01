@@ -1137,7 +1137,7 @@ export default function AdminLiveControlPage({ params }: { params: Promise<{ id:
                     className="admin-input"
                     value={keywordInput}
                     onChange={(e) => setKeywordInput(e.target.value)}
-                    placeholder="정답 키워드 (예: 모델뷰티)"
+                    placeholder="정답 키워드 (예: 아임모델 라이브)"
                     maxLength={40}
                   />
                   <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
@@ -1242,7 +1242,7 @@ export default function AdminLiveControlPage({ params }: { params: Promise<{ id:
               ) : (
                 chats.map((c) => (
                   <div key={c.id} className="chat-log-item">
-                    <span className={`chat-log-name${c.nickname === "모델뷰티" ? " admin-official" : ""}`}>
+                    <span className={`chat-log-name${c.nickname === "아임모델 라이브" ? " admin-official" : ""}`}>
                       {c.nickname}:
                     </span>
                     <span className="chat-log-msg">{c.message}</span>
@@ -1257,7 +1257,7 @@ export default function AdminLiveControlPage({ params }: { params: Promise<{ id:
                 className="admin-chat-input"
                 value={adminMessage}
                 onChange={(e) => setAdminMessage(e.target.value)}
-                placeholder="모델뷰티 이름으로 답변 메시지 전송..."
+                placeholder="아임모델 라이브 이름으로 답변 메시지 전송..."
               />
               <button type="submit" className="admin-chat-send-btn">
                 전송

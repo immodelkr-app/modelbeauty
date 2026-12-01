@@ -1,5 +1,5 @@
 // ============================================================
-// API 라우트: IMFF → 모델뷰티 티켓 로그인 (1회용)
+// API 라우트: IMFF → 아임모델 라이브 티켓 로그인 (1회용)
 // GET /api/auth/imff-login?ticket=...
 // ============================================================
 // moca-login과 같은 방식이지만 IMFF 전용 비밀키(IMFF_TICKET_SECRET)를 쓰고,
@@ -19,7 +19,7 @@ import { createSupabaseAdmin, createSupabaseServerClient } from "@/lib/supabase/
 interface TicketPayload {
   phone: string; // 숫자만 (예: 01012345678)
   nickname?: string;
-  path: string; // 모델뷰티 내부 경로
+  path: string; // 아임모델 라이브 내부 경로
   exp: number; // epoch ms
   jti: string; // 1회용 식별자
 }
@@ -45,7 +45,7 @@ function verifyTicket(ticket: string | null): TicketPayload | null {
   }
 }
 
-// 오픈 리다이렉트 방지: 모델뷰티 내부 경로("/...")만 허용
+// 오픈 리다이렉트 방지: 아임모델 라이브 내부 경로("/...")만 허용
 function safePath(path: string | undefined): string {
   return path && path.startsWith("/") && !path.startsWith("//") ? path : "/";
 }
@@ -73,7 +73,7 @@ export async function GET(request: NextRequest) {
 
     const phone = payload.phone;
 
-    // 1. 기존 모델뷰티 계정 조회 (국내형식 → 국제형식 순)
+    // 1. 기존 아임모델 라이브 계정 조회 (국내형식 → 국제형식 순)
     let local: { id: string; email: string | null } | null = null;
     for (const p of [phone, `82${phone.slice(1)}`]) {
       const { data } = await admin.rpc("find_local_auth_user", { p_phone: p, p_nickname: null });

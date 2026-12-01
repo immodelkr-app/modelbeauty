@@ -1,8 +1,8 @@
 import Link from "next/link";
 
 export const metadata = {
-  title: "개인정보처리방침 - MODEL BEAUTY",
-  description: "모델뷰티 쇼핑몰 개인정보처리방침입니다.",
+  title: "개인정보처리방침 - IM MODEL LIVE",
+  description: "아임모델 라이브 쇼핑몰 개인정보처리방침입니다.",
 };
 
 export default function PrivacyPage() {

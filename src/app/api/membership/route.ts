@@ -1,7 +1,7 @@
 // ============================================================
 // GET /api/membership — 로그인 회원 본인 등급 조회 (마이페이지용)
 // ============================================================
-// im-core-auth와 무관하게 모델뷰티 로컬 DB(주문 이력) 기준으로만 계산합니다.
+// im-core-auth와 무관하게 아임모델 라이브 로컬 DB(주문 이력) 기준으로만 계산합니다.
 
 import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";

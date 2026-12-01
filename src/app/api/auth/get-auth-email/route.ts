@@ -39,7 +39,7 @@ export async function POST(request: NextRequest) {
     }
 
     // 2. 로컬 Supabase Auth 유저 단건 조회(DB 함수) 및 email 보정
-    // (타 앱 → 모델뷰티 SSO 연동 시 로컬 계정 email이 비어있거나 형식이 다를 수 있어
+    // (타 앱 → 아임모델 라이브 SSO 연동 시 로컬 계정 email이 비어있거나 형식이 다를 수 있어
     //  보정이 필요함. 예전에는 listUsers로 전체를 끌어와 매 로그인마다 훑었으나
     //  find_local_auth_user 함수로 대체해 단건 조회로 처리한다)
     const adminClient = createSupabaseAdmin();
@@ -86,10 +86,10 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // im-core-auth에는 마스터 유저가 있지만(MOCA·IMFF 등) 모델뷰티 로컬 계정이 아직 없는 경우.
+    // im-core-auth에는 마스터 유저가 있지만(MOCA·IMFF 등) 아임모델 라이브 로컬 계정이 아직 없는 경우.
     // 여기서 authEmail을 임의로 만들어 found:true를 주면, 존재하지도 않는 계정으로
     // signInWithPassword를 시도하게 되어 "비밀번호가 틀렸다"는 오해를 준다.
-    // 실제로는 아직 모델뷰티 비밀번호를 설정한 적이 없는 것이므로, 비밀번호 찾기로
+    // 실제로는 아직 아임모델 라이브 비밀번호를 설정한 적이 없는 것이므로, 비밀번호 찾기로
     // 유도할 수 있도록 별도 플래그를 내려준다.
     if (phoneDigits) {
       return NextResponse.json({ found: false, notActivated: true }, { status: 200 });

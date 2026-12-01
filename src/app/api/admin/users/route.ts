@@ -3,7 +3,7 @@
 // GET /api/admin/users
 // ============================================================
 // im-core-auth 기준 전체 마스터 회원 조회 + Supabase Auth enrichment
-// → MOCA·IMFF·모델뷰티 어느 앱 가입자든 모두 표시
+// → MOCA·IMFF·아임모델 라이브 어느 앱 가입자든 모두 표시
 
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth-admin";
@@ -34,7 +34,7 @@ function aggregateStats(
       const prev = tierCounts.get(u.tier.id) ?? { tierName: u.tier.name, badgeEmoji: u.tier.badge_emoji, count: 0 };
       tierCounts.set(u.tier.id, { ...prev, count: prev.count + 1 });
     }
-    // 모델뷰티 가입 여부
+    // 아임모델 라이브 가입 여부
     if (u.hasModelBeautyAccount) hasModelBeauty++; else noModelBeauty++;
     // 앱별
     for (const app of (u.linkedApps ?? [])) {
@@ -89,7 +89,7 @@ export async function GET(request: NextRequest) {
     }
 
     // ── 3. im-core-auth 회원이 있으면 그것을 기준으로, 없으면 Supabase 기준 폴백 ──
-    // 등급(tier)/잠금 상태는 im-core-auth와 무관하게 모델뷰티 로컬 DB(주문 이력) 기준으로만 계산합니다.
+    // 등급(tier)/잠금 상태는 im-core-auth와 무관하게 아임모델 라이브 로컬 DB(주문 이력) 기준으로만 계산합니다.
     if (masterMembers.length > 0) {
       const tierMap = await getBulkTierMap(masterMembers.map((m) => m.id));
 

@@ -12,7 +12,7 @@ import type { Category, Product } from "@/types";
 
 export const metadata: Metadata = {
   title: "전체 상품",
-  description: "모델뷰티의 엄선된 뷰티 제품을 만나보세요. 스킨케어, 메이크업, 바디, 헤어 등 다양한 카테고리.",
+  description: "아임모델 라이브의 엄선된 뷰티 제품을 만나보세요. 스킨케어, 메이크업, 바디, 헤어 등 다양한 카테고리.",
 };
 
 const PAGE_LIMIT = 20;

@@ -6,7 +6,7 @@ import Link from "next/link";
 
 const SHOP_LINKS = [
   { href: "/products", label: "전체 상품" },
-  { href: "/products?featured=true", label: "모델뷰티 베스트" },
+  { href: "/products?featured=true", label: "아임모델 라이브 베스트" },
   { href: "/products?sort=latest", label: "신상품" },
 ];
 
@@ -28,9 +28,9 @@ export default function Footer() {
       <div className="shop-footer-inner">
         {/* 브랜드 */}
         <div className="shop-footer-brand">
-          <span className="shop-logo-text">MODEL BEAUTY</span>
+          <span className="shop-logo-text">IM MODEL LIVE</span>
           <p className="shop-footer-desc">
-            뷰티의 시작, 모델뷰티.<br />
+            뷰티의 시작, 아임모델 라이브.<br />
             엄선된 뷰티 제품을 합리적인 가격으로 만나보세요.<br />
             피부가 아름다워지는 경험을 선사합니다.
           </p>
@@ -39,7 +39,7 @@ export default function Footer() {
               href="https://www.instagram.com/im_modelbeauty/"
               target="_blank"
               rel="noopener noreferrer"
-              aria-label="모델뷰티 인스타그램"
+              aria-label="아임모델 라이브 인스타그램"
               style={{
                 display: "flex", alignItems: "center", justifyContent: "center",
                 width: "36px", height: "36px", borderRadius: "50%",
@@ -57,7 +57,7 @@ export default function Footer() {
               href="https://www.youtube.com/@IM_MODEL_BEAUTY"
               target="_blank"
               rel="noopener noreferrer"
-              aria-label="모델뷰티 유튜브"
+              aria-label="아임모델 라이브 유튜브"
               style={{
                 display: "flex", alignItems: "center", justifyContent: "center",
                 width: "36px", height: "36px", borderRadius: "50%",
@@ -110,7 +110,7 @@ export default function Footer() {
           운영·반품 주소: 서울특별시 영등포구 영중로159, 7층
           <br />
           <span style={{ fontSize: "0.75rem", display: "inline-block", marginTop: "0.5rem" }}>
-            © {new Date().getFullYear()} Model Beauty. All rights reserved.
+            © {new Date().getFullYear()} IM MODEL LIVE. All rights reserved.
           </span>
         </p>
         <div style={{ display: "flex", gap: "1rem", flexWrap: "wrap" }}>

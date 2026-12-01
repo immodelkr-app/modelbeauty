@@ -10,7 +10,7 @@ import { useAuthStore } from "@/store/auth.store";
 
 const POINT_GUIDE = [
   { icon: "🛒", title: "구매 적립", desc: "구매 금액의 1%를 포인트로 적립해 드립니다." },
-  { icon: "✨", title: "통합 포인트", desc: "MOCA, IMFF, 모델뷰티에서 공통으로 사용할 수 있습니다." },
+  { icon: "✨", title: "통합 포인트", desc: "MOCA, IMFF, 아임모델 라이브에서 공통으로 사용할 수 있습니다." },
   { icon: "📅", title: "유효기간", desc: "포인트는 마지막 사용일로부터 1년간 유효합니다." },
   { icon: "💎", title: "최소 사용", desc: "1,000P 이상부터 사용 가능합니다." },
 ];
@@ -38,7 +38,7 @@ export default function PointsPage() {
           <span className="point-balance-unit">P</span>
         </p>
         <p className="point-balance-info">
-          MOCA · IMFF · 모델뷰티 통합 포인트
+          MOCA · IMFF · 아임모델 라이브 통합 포인트
         </p>
       </div>
 
@@ -50,7 +50,7 @@ export default function PointsPage() {
         <span>
           포인트 내역 상세 조회 및 사용은 결제 단계에서 확인할 수 있습니다.
           <br />
-          포인트는 MOCA, IMFF, 모델뷰티 세 앱에서 통합 관리됩니다.
+          포인트는 MOCA, IMFF, 아임모델 라이브 세 앱에서 통합 관리됩니다.
         </span>
       </div>
 

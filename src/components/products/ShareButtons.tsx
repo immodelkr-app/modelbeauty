@@ -104,12 +104,12 @@ export default function ShareButtons({
     // 크루가 있으면 추천 문구 포함
     const shareDesc = crewNickname
       ? `${crewNickname}님 추천${recommendationNote ? ` — "${recommendationNote}"` : ""}`
-      : (description ?? "모델뷰티에서 만나보세요.");
+      : (description ?? "아임모델 라이브에서 만나보세요.");
 
     window.Kakao.Share.sendDefault({
       objectType: "feed",
       content: {
-        title: `${productName} | 모델뷰티`,
+        title: `${productName} | 아임모델 라이브`,
         description: shareDesc,
         imageUrl: thumbnailUrl ?? "https://www.modelbeauty.kr/og-image.png",
         link: {
@@ -132,8 +132,8 @@ export default function ShareButtons({
   // Web Share API (모바일 OS 공유 시트)
   const handleWebShare = useCallback(async () => {
     const shareDesc = crewNickname
-      ? `${crewNickname}님 추천 — ${productName} | 모델뷰티`
-      : `${productName} | 모델뷰티`;
+      ? `${crewNickname}님 추천 — ${productName} | 아임모델 라이브`
+      : `${productName} | 아임모델 라이브`;
 
     if (navigator.share) {
       try {

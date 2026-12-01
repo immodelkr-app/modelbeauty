@@ -224,7 +224,7 @@ export default function AdminCouponsPage() {
       <div className="admin-card" style={{ padding: "1.5rem", maxWidth: "560px" }}>
         <h2 className="admin-card-title">🎂 생일 쿠폰 자동발급</h2>
         <p style={{ fontSize: "0.8125rem", color: "#6b7280", margin: "0.5rem 0 1rem" }}>
-          매일 오전 9시(KST), 그날 생일인 회원(모델뷰티에 생년월일을 등록한 경우)에게 아래 쿠폰을 자동으로 발급합니다.
+          매일 오전 9시(KST), 그날 생일인 회원(아임모델 라이브에 생년월일을 등록한 경우)에게 아래 쿠폰을 자동으로 발급합니다.
           같은 회원에게는 연 1회만 발급됩니다.
         </p>
 

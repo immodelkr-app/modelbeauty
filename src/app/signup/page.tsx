@@ -466,7 +466,7 @@ export default function SignupPage() {
               </defs>
             </svg>
           </div>
-          <h1 className="login-brand">모델뷰티</h1>
+          <h1 className="login-brand">아임모델 라이브</h1>
           <p className="login-tagline">회원가입</p>
         </div>
 

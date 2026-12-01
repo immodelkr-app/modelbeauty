@@ -40,7 +40,7 @@ function AdminSidebar({ pathname }: { pathname: string }) {
     <aside className="admin-sidebar">
       <div className="admin-sidebar-brand">
         <div className="admin-sidebar-brand-title">
-          <span>💄</span> MODEL BEAUTY
+          <span>💄</span> IM MODEL LIVE
         </div>
         <div className="admin-sidebar-brand-sub">Admin Console</div>
       </div>

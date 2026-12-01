@@ -1,7 +1,7 @@
 // ============================================================
 // PATCH /api/admin/users/[id]/role — 관리자 권한 부여/해제
 // ============================================================
-// 관리자 권한은 이 프로젝트(모델뷰티) Supabase Auth 계정의
+// 관리자 권한은 이 프로젝트(아임모델 라이브) Supabase Auth 계정의
 // app_metadata.role === 'admin' 으로 판별한다(auth-admin.ts 참고).
 // user_metadata가 아니라 app_metadata인 이유: 본인이 클라이언트에서
 // 직접 수정할 수 없고 서비스 롤(이 API)에서만 변경 가능하기 때문.
@@ -29,7 +29,7 @@ export async function PATCH(
 
     const admin = createSupabaseAdmin();
 
-    // ── 대상 회원의 모델뷰티 Supabase Auth 계정 탐색 ─────────────
+    // ── 대상 회원의 아임모델 라이브 Supabase Auth 계정 탐색 ─────────────
     let authUser: { id: string; app_metadata?: Record<string, unknown> } | null = null;
     const { data: byIdData } = await admin.auth.admin.getUserById(id).catch(() => ({ data: { user: null } }));
     if (byIdData?.user) {
@@ -41,7 +41,7 @@ export async function PATCH(
 
     if (!authUser) {
       return NextResponse.json(
-        { success: false, error: "이 회원은 모델뷰티 로그인 계정이 없어 관리자 권한을 부여할 수 없습니다. 먼저 모델뷰티에 가입(로그인)해야 합니다." },
+        { success: false, error: "이 회원은 아임모델 라이브 로그인 계정이 없어 관리자 권한을 부여할 수 없습니다. 먼저 아임모델 라이브에 가입(로그인)해야 합니다." },
         { status: 400 }
       );
     }

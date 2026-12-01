@@ -2,7 +2,7 @@
 // API 라우트: SSO 동기화 프록시
 // POST /api/auth/sync
 // ============================================================
-// 모델뷰티 앱 로그인 시 im-core-auth와 동기화
+// 아임모델 라이브 앱 로그인 시 im-core-auth와 동기화
 // - 전화번호 OTP 로그인: phoneNumber + localUserId (+ name)
 // - 닉네임 설정/업데이트: masterUserId + name
 

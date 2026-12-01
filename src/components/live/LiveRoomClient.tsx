@@ -1004,7 +1004,7 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
             <div className="stream-streamer-avatar">👩‍💼</div>
             <div style={{ flex: 1 }}>
               <div className="streamer-name">{stream.streamerName}</div>
-              <p className="stream-description">{stream.description || "모델뷰티 라이브 쇼핑에 오신 것을 환영합니다!"}</p>
+              <p className="stream-description">{stream.description || "아임모델 라이브 쇼핑에 오신 것을 환영합니다!"}</p>
             </div>
           </div>
         </div>
@@ -1122,10 +1122,10 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
           <div className="chat-messages-box">
             {chats.map((c) => (
               <div key={c.id} className="chat-msg-line">
-                <span className={`chat-user-nick${c.nickname === "모델뷰티" ? " admin-official" : ""}`}>
-                  {c.nickname === "모델뷰티" ? "📢 모델뷰티" : c.nickname}
+                <span className={`chat-user-nick${c.nickname === "아임모델 라이브" ? " admin-official" : ""}`}>
+                  {c.nickname === "아임모델 라이브" ? "📢 아임모델 라이브" : c.nickname}
                 </span>
-                <span className={`chat-user-text${c.nickname === "모델뷰티" ? " admin-official" : ""}`}>
+                <span className={`chat-user-text${c.nickname === "아임모델 라이브" ? " admin-official" : ""}`}>
                   {renderChatMessage(c.message, stream.products, handleOpenPanel)}
                 </span>
               </div>

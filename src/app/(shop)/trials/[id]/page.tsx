@@ -134,7 +134,7 @@ export async function generateMetadata({
   const result = await getCampaign(id);
   if (!result) return { title: "체험단을 찾을 수 없습니다" };
   return {
-    title: `${result.campaign.title} | 모델뷰티 체험단`,
+    title: `${result.campaign.title} | 아임모델 라이브 체험단`,
     description: result.campaign.description ?? (result.campaign.product ? `${result.campaign.product.name} 체험단 모집` : `${result.campaign.title} 체험단 모집`),
   };
 }

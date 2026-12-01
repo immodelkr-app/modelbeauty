@@ -359,7 +359,7 @@ export default function AdminDashboard() {
               {/* 구분선 */}
               <div style={{ width: "1px", background: "#e5e7eb", margin: "0 0.125rem", alignSelf: "stretch" }} />
 
-              {/* 모델뷰티 가입 */}
+              {/* 아임모델 라이브 가입 */}
               <div style={{
                 display: "flex", flexDirection: "column",
                 padding: "0.5rem 1rem", borderRadius: "10px",
@@ -367,7 +367,7 @@ export default function AdminDashboard() {
                 border: "1px solid rgba(236,72,153,0.16)",
                 minWidth: "80px",
               }}>
-                <span style={{ fontSize: "0.65rem", color: "#6b7280", fontWeight: 600 }}>🩷 모델뷰티</span>
+                <span style={{ fontSize: "0.65rem", color: "#6b7280", fontWeight: 600 }}>🩷 아임모델 라이브</span>
                 <span style={{ fontSize: "1.125rem", fontWeight: 800, color: "#db2777", lineHeight: 1.2 }}>
                   {memberStats.hasModelBeauty.toLocaleString()}<span style={{ fontSize: "0.7rem", color: "#6b7280", marginLeft: "2px" }}>명</span>
                 </span>

@@ -1,8 +1,8 @@
 import Link from "next/link";
 
 export const metadata = {
-  title: "이용약관 - MODEL BEAUTY",
-  description: "모델뷰티 쇼핑몰 서비스 이용약관입니다.",
+  title: "이용약관 - IM MODEL LIVE",
+  description: "아임모델 라이브 쇼핑몰 서비스 이용약관입니다.",
 };
 
 export default function TermsPage() {
@@ -17,7 +17,7 @@ export default function TermsPage() {
         <section>
           <h2 style={{ fontSize: "1.125rem", fontWeight: 700, marginBottom: "0.5rem", color: "#111827" }}>제1조 (목적)</h2>
           <p style={{ margin: 0 }}>
-            이 약관은 글로벌아임(이하 &quot;회사&quot;라 합니다)이 운영하는 인터넷 쇼핑몰 모델뷰티(http://modelbeauty.kr, 이하 &quot;몰&quot;이라 합니다)에서 제공하는 인터넷 관련 서비스 및 상품 구매 서비스를 이용함에 있어 몰과 이용자의 권리·의무 및 책임사항을 규정함을 목적으로 합니다.
+            이 약관은 글로벌아임(이하 &quot;회사&quot;라 합니다)이 운영하는 인터넷 쇼핑몰 아임모델 라이브(http://modelbeauty.kr, 이하 &quot;몰&quot;이라 합니다)에서 제공하는 인터넷 관련 서비스 및 상품 구매 서비스를 이용함에 있어 몰과 이용자의 권리·의무 및 책임사항을 규정함을 목적으로 합니다.
           </p>
         </section>
 

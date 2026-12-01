@@ -94,7 +94,7 @@ export async function POST(request: NextRequest) {
     const subtotal = verifiedItems.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
     const shippingFee = subtotal >= SHIPPING_FREE_THRESHOLD ? 0 : SHIPPING_FEE;
 
-    // 회원 등급 할인 계산 (subtotal 기준 자동 적용, 모델뷰티 로컬 등급 기준)
+    // 회원 등급 할인 계산 (subtotal 기준 자동 적용, 아임모델 라이브 로컬 등급 기준)
     let membershipDiscount = 0;
     let membershipTierId = "normal";
     try {

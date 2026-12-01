@@ -70,7 +70,7 @@ export async function generateMetadata({
   const review = await getReview(id);
   if (!review) return { title: "체험 후기를 찾을 수 없습니다" };
   return {
-    title: `${review.title} | 모델뷰티 체험 후기`,
+    title: `${review.title} | 아임모델 라이브 체험 후기`,
     description: review.body.slice(0, 120),
   };
 }

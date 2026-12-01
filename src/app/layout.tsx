@@ -20,12 +20,13 @@ export const metadata: Metadata = {
   metadataBase: new URL(APP_URL),
 
   title: {
-    default: "모델뷰티 | 뷰티의 시작",
-    template: "%s | 모델뷰티",
+    default: "아임모델 라이브 | 뷰티의 시작",
+    template: "%s | 아임모델 라이브",
   },
   description:
-    "뷰티의 시작, 모델뷰티. 엄선된 스킨케어·메이크업·헤어·바디 제품을 합리적인 가격으로 만나보세요.",
+    "뷰티의 시작, 아임모델 라이브. 엄선된 스킨케어·메이크업·헤어·바디 제품을 합리적인 가격으로 만나보세요.",
   keywords: [
+    "아임모델 라이브",
     "모델뷰티",
     "뷰티쇼핑몰",
     "화장품",
@@ -42,16 +43,16 @@ export const metadata: Metadata = {
     type: "website",
     locale: "ko_KR",
     url: APP_URL,
-    siteName: "모델뷰티",
-    title: "모델뷰티 | 뷰티의 시작",
+    siteName: "아임모델 라이브",
+    title: "아임모델 라이브 | 뷰티의 시작",
     description:
-      "뷰티의 시작, 모델뷰티. 엄선된 뷰티 제품을 합리적인 가격으로 만나보세요.",
+      "뷰티의 시작, 아임모델 라이브. 엄선된 뷰티 제품을 합리적인 가격으로 만나보세요.",
     images: [
       {
         url: OG_IMAGE,
         width: 1200,
         height: 630,
-        alt: "모델뷰티 — 뷰티의 시작",
+        alt: "아임모델 라이브 — 뷰티의 시작",
         type: "image/png",
       },
     ],
@@ -60,8 +61,8 @@ export const metadata: Metadata = {
   // ── 트위터 카드 ────────────────────────────────────────────
   twitter: {
     card: "summary_large_image",
-    title: "모델뷰티 | 뷰티의 시작",
-    description: "뷰티의 시작, 모델뷰티. 엄선된 뷰티 제품을 합리적인 가격으로 만나보세요.",
+    title: "아임모델 라이브 | 뷰티의 시작",
+    description: "뷰티의 시작, 아임모델 라이브. 엄선된 뷰티 제품을 합리적인 가격으로 만나보세요.",
     images: [OG_IMAGE],
   },
 
@@ -87,10 +88,10 @@ export const metadata: Metadata = {
   },
 
   // ── 앱 메타 ────────────────────────────────────────────────
-  applicationName: "모델뷰티",
-  authors: [{ name: "모델뷰티", url: APP_URL }],
-  creator: "모델뷰티",
-  publisher: "모델뷰티",
+  applicationName: "아임모델 라이브",
+  authors: [{ name: "아임모델 라이브", url: APP_URL }],
+  creator: "아임모델 라이브",
+  publisher: "아임모델 라이브",
   category: "쇼핑",
 };
 

@@ -127,7 +127,7 @@ export async function GET(
 /**
  * DELETE /api/admin/users/[id] — 관리자 권한 회원 강제 탈퇴/삭제
  * [id]는 Supabase uid 또는 masterUserId 어느 쪽이 와도 처리합니다.
- * (어드민 회원 목록은 모델뷰티 계정이 없는 MOCA·IMFF 전용 회원의 경우
+ * (어드민 회원 목록은 아임모델 라이브 계정이 없는 MOCA·IMFF 전용 회원의 경우
  * masterUserId를 id로 대신 내려주기 때문 — GET 핸들러와 동일한 방식)
  */
 export async function DELETE(
@@ -157,10 +157,10 @@ export async function DELETE(
     await anonymizeOrderPII(masterUserId);
 
     if (!authUser) {
-      // 모델뷰티 로그인 계정이 애초에 없는 회원 (MOCA·IMFF 전용) — 삭제할 로컬 계정이 없음
+      // 아임모델 라이브 로그인 계정이 애초에 없는 회원 (MOCA·IMFF 전용) — 삭제할 로컬 계정이 없음
       return NextResponse.json({
         success: true,
-        message: "이 회원은 모델뷰티 로그인 계정이 없어 별도로 삭제할 계정이 없습니다. 주문에 남아있던 개인정보는 익명화 처리되었습니다.",
+        message: "이 회원은 아임모델 라이브 로그인 계정이 없어 별도로 삭제할 계정이 없습니다. 주문에 남아있던 개인정보는 익명화 처리되었습니다.",
       });
     }
 

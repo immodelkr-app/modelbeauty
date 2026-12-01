@@ -2,7 +2,7 @@
 // GET  /api/cron/birthday-coupons — Vercel Cron 전용 (CRON_SECRET 인증)
 // POST /api/cron/birthday-coupons — 관리자 수동 실행 (테스트/누락분 처리용)
 // ============================================================
-// 매일 오늘이 생일인 회원(모델뷰티 로컬 계정에 birth_date가 등록된 경우)에게
+// 매일 오늘이 생일인 회원(아임모델 라이브 로컬 계정에 birth_date가 등록된 경우)에게
 // 관리자 설정(system_settings.birthday_coupon_template_id)에 지정된 쿠폰을
 // 아임모델 공화국을 통해 자동 발급. 같은 회원에게 연 1회만 발급되도록
 // birthday_coupon_issues(master_user_id, year) UNIQUE 제약으로 중복 방지.
@@ -45,7 +45,7 @@ async function runBirthdayCouponJob() {
   let page = 1;
   const perPage = 200;
 
-  // Supabase Auth 전체 유저를 페이지네이션으로 순회 (모델뷰티 로컬 가입자만 대상 —
+  // Supabase Auth 전체 유저를 페이지네이션으로 순회 (아임모델 라이브 로컬 가입자만 대상 —
   // 생년월일은 im-core-auth가 아니라 이 앱의 user_metadata에만 저장됨)
   while (true) {
     const { data, error } = await admin.auth.admin.listUsers({ page, perPage });

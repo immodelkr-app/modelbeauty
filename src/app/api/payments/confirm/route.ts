@@ -161,7 +161,7 @@ export async function POST(request: NextRequest) {
         const address = `${order.address_main} ${order.address_detail || ""}`.trim();
         const memo = order.delivery_memo || "없음";
 
-        const text = `[모델뷰티] 주문이 완료되었습니다.
+        const text = `[아임모델 라이브] 주문이 완료되었습니다.
 - 주문번호: ${order.order_number}
 - 상품명: ${productName}
 - 결제금액: ${formattedAmount}원

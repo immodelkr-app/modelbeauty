@@ -282,7 +282,7 @@ export default function TrialApplyPanel({ campaignId, isClosed, initialApplied }
               />
               <span style={{ fontSize: "0.78125rem", color: "var(--mb-gray-600)", lineHeight: 1.5 }}>
                 <span style={{ color: "var(--mb-pink-600)", fontWeight: 700, marginRight: "4px" }}>[필수]</span>
-                체험단 활동 중 촬영된 사진·영상 등 콘텐츠를 브랜드/모델뷰티의 홍보 및 마케팅 목적으로 사용하는 것에 동의하며,
+                체험단 활동 중 촬영된 사진·영상 등 콘텐츠를 브랜드/아임모델 라이브의 홍보 및 마케팅 목적으로 사용하는 것에 동의하며,
                 이에 대한 초상권 및 저작권 사용을 허락합니다.
               </span>
             </label>

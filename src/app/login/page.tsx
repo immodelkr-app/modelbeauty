@@ -529,7 +529,7 @@ function LoginForm() {
       const emailData = await emailRes.json();
 
       if (emailData.notActivated) {
-        setError("모카(MOCA)·IMFF에 가입된 닉네임이에요. 아래 '비밀번호 찾기'로 모델뷰티 비밀번호를 설정하면 바로 로그인할 수 있어요.");
+        setError("모카(MOCA)·IMFF에 가입된 닉네임이에요. 아래 '비밀번호 찾기'로 아임모델 라이브 비밀번호를 설정하면 바로 로그인할 수 있어요.");
         return;
       }
 
@@ -841,8 +841,8 @@ export default function LoginPage() {
               </defs>
             </svg>
           </div>
-          <h1 className="login-brand">모델뷰티</h1>
-          <p className="login-tagline">뷰티의 시작, 모델뷰티</p>
+          <h1 className="login-brand">아임모델 라이브</h1>
+          <p className="login-tagline">뷰티의 시작, 아임모델 라이브</p>
         </div>
 
         <Suspense

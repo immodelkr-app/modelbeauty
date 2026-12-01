@@ -101,7 +101,7 @@ export async function POST(
     }
 
     if (admin) {
-      nickname = "모델뷰티";
+      nickname = "아임모델 라이브";
     } else if (isCrew) {
       nickname = `🎤 ${crewNickname}`;
     } else if (user.phone) {

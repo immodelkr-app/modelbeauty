@@ -1,9 +1,9 @@
 // ============================================================
-// API 라우트: 모카 → 모델뷰티 티켓 로그인
+// API 라우트: 모카 → 아임모델 라이브 티켓 로그인
 // GET /api/auth/moca-login?ticket=...
 // ============================================================
-// 모카 서버가 서명한 60초짜리 티켓을 검증하고, 해당 전화번호의 모델뷰티 계정으로
-// 세션을 만든 뒤 티켓에 담긴 경로로 이동시킨다. 모델뷰티 계정이 없으면 새로 만든다.
+// 모카 서버가 서명한 60초짜리 티켓을 검증하고, 해당 전화번호의 아임모델 라이브 계정으로
+// 세션을 만든 뒤 티켓에 담긴 경로로 이동시킨다. 아임모델 라이브 계정이 없으면 새로 만든다.
 // 티켓이 잘못되면 일반 로그인 화면으로 보낸다(로그인 우회는 절대 하지 않는다).
 //
 // shortcut: 티켓은 60초 만료만 있고 1회용 처리는 없음(서버리스라 사용 기록 저장소가 없음).
@@ -18,7 +18,7 @@ import { createSupabaseAdmin, createSupabaseServerClient } from "@/lib/supabase/
 interface TicketPayload {
   phone: string; // 숫자만 (예: 01012345678)
   nickname?: string;
-  path: string; // 모델뷰티 내부 경로
+  path: string; // 아임모델 라이브 내부 경로
   exp: number; // epoch ms
 }
 
@@ -42,7 +42,7 @@ function verifyTicket(ticket: string | null): TicketPayload | null {
   }
 }
 
-// 오픈 리다이렉트 방지: 모델뷰티 내부 경로("/...")만 허용
+// 오픈 리다이렉트 방지: 아임모델 라이브 내부 경로("/...")만 허용
 function safePath(path: string | undefined): string {
   return path && path.startsWith("/") && !path.startsWith("//") ? path : "/";
 }
@@ -62,7 +62,7 @@ export async function GET(request: NextRequest) {
     const admin = createSupabaseAdmin();
     const phone = payload.phone;
 
-    // 1. 기존 모델뷰티 계정 조회 (국내형식 → 국제형식 순)
+    // 1. 기존 아임모델 라이브 계정 조회 (국내형식 → 국제형식 순)
     let local: { id: string; email: string | null } | null = null;
     for (const p of [phone, `82${phone.slice(1)}`]) {
       const { data } = await admin.rpc("find_local_auth_user", { p_phone: p, p_nickname: null });

@@ -8,8 +8,8 @@ import TrialsGrid from "@/components/trials/TrialsGrid";
 import type { TrialCampaign } from "@/types";
 
 export const metadata: Metadata = {
-  title: "체험단 모집 | 모델뷰티",
-  description: "모델뷰티 제품을 무료 또는 참가비로 체험하고 리뷰를 남겨보세요.",
+  title: "체험단 모집 | 아임모델 라이브",
+  description: "아임모델 라이브 제품을 무료 또는 참가비로 체험하고 리뷰를 남겨보세요.",
 };
 
 async function getCampaigns(): Promise<{ campaigns: TrialCampaign[]; myApplications: string[] }> {
@@ -114,7 +114,7 @@ export default async function TrialsPage() {
             marginBottom: "0.9rem",
           }}
         >
-          🎁 MODEL BEAUTY 체험단
+          🎁 IM MODEL LIVE 체험단
         </span>
         <h1 style={{ fontSize: "1.75rem", fontWeight: 800, margin: "0 0 0.6rem", color: "var(--mb-gray-900)" }}>
           제품을 먼저 만나보고 후기를 남겨주세요

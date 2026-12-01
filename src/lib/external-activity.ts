@@ -148,7 +148,7 @@ export function crewScheduleInput(
 ) {
   const platforms: string[] = Array.isArray(body?.platforms) ? [...new Set(body.platforms.map(String))] as string[] : [];
   if (platforms.some((p) => p === "modelbeauty" && !existing.some((c) => c.platform === p))) {
-    return { error: "모델뷰티 앱 채널은 관리자에게 요청해주세요." };
+    return { error: "아임모델 라이브 앱 채널은 관리자에게 요청해주세요." };
   }
   if (existing.some((c) => c.live_stream_id && !platforms.includes(c.platform))) {
     return { error: "관리자가 연결한 앱 라이브 채널은 뺄 수 없습니다." };

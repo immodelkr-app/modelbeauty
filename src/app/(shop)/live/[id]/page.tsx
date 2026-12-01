@@ -22,7 +22,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
   if (!data) return { title: "라이브 방송을 찾을 수 없습니다" };
   return {
-    title: `${data.title} - 라이브 쇼핑 | 모델뷰티`,
+    title: `${data.title} - 라이브 쇼핑 | 아임모델 라이브`,
     description: `${data.streamer_name}와 함께하는 실시간 뷰티 쇼핑!`,
   };
 }

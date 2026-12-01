@@ -30,7 +30,7 @@ async function coreAuthFetch(
 
 /**
  * 전화번호로 마스터 유저 생성/연결 (SSO 핵심)
- * 모델뷰티 앱 로그인 시 호출
+ * 아임모델 라이브 앱 로그인 시 호출
  */
 export async function syncMasterUser(params: {
   phoneNumber: string;
@@ -183,7 +183,7 @@ export async function getMasterUserByPhone(
 
 /**
  * 닉네임(name) 등 마스터 유저 정보 업데이트
- * 모든 연동 앱(모카, IMFF, 모델뷰티)에 즉시 반영됨
+ * 모든 연동 앱(모카, IMFF, 아임모델 라이브)에 즉시 반영됨
  */
 export async function updateMasterUser(
   masterUserId: string,

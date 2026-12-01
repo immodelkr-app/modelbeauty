@@ -96,7 +96,7 @@ export async function PATCH(
             await messageService.send({
               to: toPhone,
               from: senderNumber,
-              text: `[모델뷰티] ${bodyText}`,
+              text: `[아임모델 라이브] ${bodyText}`,
             });
             smsResult = "sent";
           } else {

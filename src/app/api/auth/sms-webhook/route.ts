@@ -43,7 +43,7 @@ export async function POST(request: NextRequest) {
     const response = await messageService.send({
       to: toPhone,
       from: SENDER_NUMBER,
-      text: `[모델뷰티] 인증번호 [${sms.otp}]를 입력해주세요.`,
+      text: `[아임모델 라이브] 인증번호 [${sms.otp}]를 입력해주세요.`,
     });
 
     console.log("[sms-webhook] 솔라피 발송 완료:", response);

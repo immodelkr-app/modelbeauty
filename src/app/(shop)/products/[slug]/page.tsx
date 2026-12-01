@@ -35,7 +35,7 @@ export async function generateMetadata({
   if (!data) return { title: "상품을 찾을 수 없습니다" };
 
   const title = `${data.name}`;
-  const description = data.description ?? `모델뷰티의 ${data.name}`;
+  const description = data.description ?? `아임모델 라이브의 ${data.name}`;
   const productUrl = `${APP_URL}/products/${slug}`;
   const images = (data.images as { url: string }[] | null) ?? [];
   const ogImage = images[0]?.url ?? `${APP_URL}/og-image.png`;
@@ -48,8 +48,8 @@ export async function generateMetadata({
       type: "website",
       locale: "ko_KR",
       url: productUrl,
-      siteName: "모델뷰티",
-      title: `${title} | 모델뷰티`,
+      siteName: "아임모델 라이브",
+      title: `${title} | 아임모델 라이브`,
       description,
       images: [
         {
@@ -62,7 +62,7 @@ export async function generateMetadata({
     },
     twitter: {
       card: "summary_large_image",
-      title: `${title} | 모델뷰티`,
+      title: `${title} | 아임모델 라이브`,
       description,
       images: [ogImage],
     },
@@ -377,12 +377,12 @@ export default async function ProductDetailPage({
     "@context": "https://schema.org",
     "@type": "Product",
     name: product.name,
-    description: product.description ?? `모델뷰티의 ${product.name}`,
+    description: product.description ?? `아임모델 라이브의 ${product.name}`,
     image: images.map((img: { url: string }) => img.url),
     url: `${APP_URL}/products/${product.slug}`,
     brand: {
       "@type": "Brand",
-      name: "모델뷰티",
+      name: "아임모델 라이브",
     },
     offers: {
       "@type": "Offer",
@@ -394,7 +394,7 @@ export default async function ProductDetailPage({
           : "https://schema.org/OutOfStock",
       seller: {
         "@type": "Organization",
-        name: "모델뷰티",
+        name: "아임모델 라이브",
       },
       url: `${APP_URL}/products/${product.slug}`,
     },

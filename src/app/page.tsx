@@ -1,5 +1,5 @@
 // ============================================================
-// 홈 랜딩 페이지 — 모델뷰티 메인
+// 홈 랜딩 페이지 — 아임모델 라이브 메인
 // Hero + 카테고리 섹션 + 추천 상품 섹션
 // ============================================================
 
@@ -17,9 +17,9 @@ import { getModelBeautyInstagramPosts, type InstagramPost } from "@/lib/instagra
 import type { Category, Product, TrialReview } from "@/types";
 
 export const metadata: Metadata = {
-  title: "모델뷰티 | 뷰티의 시작",
+  title: "아임모델 라이브 | 뷰티의 시작",
   description:
-    "뷰티의 시작, 모델뷰티. 엄선된 뷰티 제품을 합리적인 가격으로 만나보세요.",
+    "뷰티의 시작, 아임모델 라이브. 엄선된 뷰티 제품을 합리적인 가격으로 만나보세요.",
 };
 
 // ── 카테고리 아이콘 매핑 ─────────────────────────────────
@@ -262,8 +262,8 @@ export default async function HomePage() {
   const organizationJsonLd = {
     "@context": "https://schema.org",
     "@type": "Organization",
-    name: "모델뷰티",
-    alternateName: "Model Beauty",
+    name: "아임모델 라이브",
+    alternateName: "IM MODEL LIVE",
     url: APP_URL,
     logo: `${APP_URL}/og-image.png`,
     contactPoint: {
@@ -277,7 +277,7 @@ export default async function HomePage() {
   const websiteJsonLd = {
     "@context": "https://schema.org",
     "@type": "WebSite",
-    name: "모델뷰티",
+    name: "아임모델 라이브",
     url: APP_URL,
     potentialAction: {
       "@type": "SearchAction",
@@ -326,9 +326,9 @@ export default async function HomePage() {
               )}
 
               <h1 className="hero-title">
-                모델뷰티의 시작,
+                아임모델 라이브의 시작,
                 <br />
-                <span className="hero-title-accent">MODEL BEAUTY</span>
+                <span className="hero-title-accent">IM MODEL LIVE</span>
               </h1>
 
               <div className="hero-stats">
@@ -381,7 +381,7 @@ export default async function HomePage() {
                   </Link>
                 )}
                 <Link href="/products?featured=true" className="hero-cta-secondary">
-                  모델뷰티 아이템
+                  아임모델 라이브 아이템
                 </Link>
               </div>
             </div>
@@ -502,7 +502,7 @@ export default async function HomePage() {
 
         {/* ── 체험단 모집중 섹션 (포스터 카드 + 신청 진입점) ─── */}
         {trialCampaigns.length > 0 && (
-          <section className="products-section" aria-label="모델뷰티 체험단 모집중">
+          <section className="products-section" aria-label="아임모델 라이브 체험단 모집중">
             <div className="section-header">
               <div>
                 <p className="section-eyebrow">Trial Recruiting</p>
@@ -561,11 +561,11 @@ export default async function HomePage() {
 
         {/* ── 추천 상품 섹션 ──────────────────────────── */}
         {featured.length > 0 && (
-          <section className="products-section" aria-label="모델뷰티 베스트">
+          <section className="products-section" aria-label="아임모델 라이브 베스트">
             <div className="section-header">
               <div>
-                <p className="section-eyebrow">Model Beauty Best</p>
-                <h2 className="section-title">모델뷰티 베스트</h2>
+                <p className="section-eyebrow">IM MODEL LIVE Best</p>
+                <h2 className="section-title">아임모델 라이브 베스트</h2>
               </div>
               <Link href="/products?featured=true" className="section-link">
                 전체 보기 →
@@ -581,11 +581,11 @@ export default async function HomePage() {
 
         {/* ── 전체 상품 섹션 (모바일 2열 → 데스크탑 8열, 컴팩트 카드) ─────────── */}
         {allProducts.length > 0 && (
-          <section className="products-section" aria-label="모델뷰티 전체상품">
+          <section className="products-section" aria-label="아임모델 라이브 전체상품">
             <div className="section-header">
               <div>
                 <p className="section-eyebrow">All Products</p>
-                <h2 className="section-title">모델뷰티 전체상품</h2>
+                <h2 className="section-title">아임모델 라이브 전체상품</h2>
               </div>
               <Link href="/products" className="section-link">
                 전체 보기 →
@@ -647,7 +647,7 @@ export default async function HomePage() {
 
         {/* ── 체험 후기 섹션 (체험단이 직접 쓴 블로그형 후기) ─── */}
         {trialReviews.length > 0 && (
-          <section className="products-section" aria-label="모델뷰티 체험 후기">
+          <section className="products-section" aria-label="아임모델 라이브 체험 후기">
             <div className="section-header">
               <div>
                 <p className="section-eyebrow">Trial Reviews</p>
@@ -698,11 +698,11 @@ export default async function HomePage() {
 
         {/* ── 유튜브 섹션 (#모델뷰티 해시태그 영상) ─────── */}
         {youtubeVideos.length > 0 && (
-          <section className="products-section" aria-label="모델뷰티 유튜브">
+          <section className="products-section" aria-label="아임모델 라이브 유튜브">
             <div className="section-header">
               <div>
                 <p className="section-eyebrow">YouTube</p>
-                <h2 className="section-title">📺 모델뷰티 유튜브</h2>
+                <h2 className="section-title">📺 아임모델 라이브 유튜브</h2>
               </div>
               <a
                 href="https://www.youtube.com/@IM_MODEL_BEAUTY"
@@ -741,11 +741,11 @@ export default async function HomePage() {
 
         {/* ── 인스타그램 섹션 (@im_modelbeauty 자체 게시물) ─── */}
         {instagramPosts.length > 0 && (
-          <section className="products-section" aria-label="모델뷰티 인스타그램">
+          <section className="products-section" aria-label="아임모델 라이브 인스타그램">
             <div className="section-header">
               <div>
                 <p className="section-eyebrow">Instagram</p>
-                <h2 className="section-title">📷 모델뷰티 인스타그램</h2>
+                <h2 className="section-title">📷 아임모델 라이브 인스타그램</h2>
               </div>
               <a
                 href="https://www.instagram.com/im_modelbeauty"
@@ -767,7 +767,7 @@ export default async function HomePage() {
                 >
                   <Image unoptimized
                     src={post.imageUrl}
-                    alt={post.caption.slice(0, 60) || "모델뷰티 인스타그램 게시물"}
+                    alt={post.caption.slice(0, 60) || "아임모델 라이브 인스타그램 게시물"}
                     fill
                     sizes="(min-width: 1024px) 16.6vw, 33vw"
                     style={{ objectFit: "cover" }}

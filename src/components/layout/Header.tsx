@@ -30,8 +30,8 @@ export default async function Header() {
     <header className="shop-header">
       <div className="shop-header-inner">
         {/* 로고: 항상 워드마크 텍스트로 노출 (앱 아이콘 배지 전환 없음) */}
-        <Link href="/" className="shop-logo" aria-label="MODEL BEAUTY 홈으로">
-          <span className="shop-logo-text" aria-hidden="true">MODEL BEAUTY</span>
+        <Link href="/" className="shop-logo" aria-label="IM MODEL LIVE 홈으로">
+          <span className="shop-logo-text" aria-hidden="true">IM MODEL LIVE</span>
           <span className="shop-logo-dot" aria-hidden="true" />
         </Link>
 

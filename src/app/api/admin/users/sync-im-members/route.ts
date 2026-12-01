@@ -1,8 +1,8 @@
 // ============================================================
-// API 라우트: 아임모델 공화국 회원 → 모델뷰티 자동 동기화
+// API 라우트: 아임모델 공화국 회원 → 아임모델 라이브 자동 동기화
 // POST /api/admin/users/sync-im-members
 // ============================================================
-// im-core-auth 전체 회원을 조회하여 모델뷰티 Supabase Auth에
+// im-core-auth 전체 회원을 조회하여 아임모델 라이브 Supabase Auth에
 // 미등록 회원은 신규 생성하고 기존 회원은 닉네임/이메일 최신화합니다.
 // ============================================================
 
@@ -52,7 +52,7 @@ export async function POST() {
     return NextResponse.json({ success: true, result: { total: 0, created: 0, updated: 0, skipped: 0, failed: 0 } });
   }
 
-  // ── 2. 기존 모델뷰티 Supabase Auth 회원 전체 조회 ───────
+  // ── 2. 기존 아임모델 라이브 Supabase Auth 회원 전체 조회 ───────
   // master_user_id → supabase user id 매핑 테이블 구성
   const { data: { users: supabaseUsers }, error: listErr } = await admin.auth.admin.listUsers({ perPage: 1000 });
   if (listErr) {

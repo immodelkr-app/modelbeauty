@@ -33,7 +33,7 @@ export async function POST(
     const origin = process.env.NEXT_PUBLIC_APP_URL ?? new URL(request.url).origin;
     const linkUrl = `${origin}/live/${streamId}`;
     const friendTalkText = [
-      `🔴 [모델뷰티] 라이브 방송 시작!`,
+      `🔴 [아임모델 라이브] 라이브 방송 시작!`,
       stream.title,
       stream.description?.trim() || null,
       "",

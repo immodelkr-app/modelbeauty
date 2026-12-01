@@ -34,7 +34,7 @@ export async function POST(
     const origin = process.env.NEXT_PUBLIC_APP_URL ?? new URL(request.url).origin;
     const linkUrl = `${origin}/trials/${campaignId}`;
     const friendTalkText = [
-      `🎁 [모델뷰티] 신규 체험단 모집`,
+      `🎁 [아임모델 라이브] 신규 체험단 모집`,
       campaign.title,
       campaign.description?.trim() || null,
       "",

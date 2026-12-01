@@ -5,7 +5,7 @@ import Link from "next/link";
 import { LOCATIONS, LOCATION_LABEL, locationText } from "@/lib/external-activity";
 
 const PLATFORM_LABEL: Record<string, string> = {
-  youtube: "유튜브", naver: "네이버 쇼핑라이브", coupang: "쿠팡 라이브", grip: "그립", modelbeauty: "모델뷰티 앱",
+  youtube: "유튜브", naver: "네이버 쇼핑라이브", coupang: "쿠팡 라이브", grip: "그립", modelbeauty: "아임모델 라이브 앱",
   tiktok: "틱톡", band: "밴드", instagram: "인스타", etc: "기타",
 };
 const STATUS_LABEL: Record<string, string> = { scheduled: "예정", done: "완료", canceled: "취소" };
@@ -36,7 +36,7 @@ const toLocalInput = (iso: string) => {
   const d = new Date(iso);
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
-// 크루가 고를 수 있는 채널 (모델뷰티 앱 라이브 연결은 관리자만)
+// 크루가 고를 수 있는 채널 (아임모델 라이브 앱 방송 연결은 관리자만)
 const CREW_PLATFORMS = ["youtube", "naver", "coupang", "grip", "tiktok", "band", "instagram", "etc"];
 const EMPTY_SCHEDULE = { crew_label: "", title: "", scheduled_at: "", ended_at: "", vendor_id: "", location_type: "studio", location_detail: "", platforms: [] as string[], url: "", memo: "" };
 const when = (b: Broadcast) => {
@@ -186,7 +186,7 @@ export default function CrewHomePage() {
       ) : error ? (
         <div style={{ ...card, textAlign: "center", padding: "2rem 1rem" }}>
           <p style={{ margin: "0 0 1rem", fontSize: "1rem" }}>{error}</p>
-          <Link href="/" style={{ color: "#db2777", fontWeight: 700 }}>모델뷰티 홈으로</Link>
+          <Link href="/" style={{ color: "#db2777", fontWeight: 700 }}>아임모델 라이브 홈으로</Link>
         </div>
       ) : (
         <>

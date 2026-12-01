@@ -112,7 +112,7 @@ export default function InquiryDetailPage({ params }: { params: Promise<{ id: st
       {inquiry.status === "answered" && inquiry.answer ? (
         <div style={{ background: "var(--mb-pink-50)", borderRadius: "16px", padding: "1.5rem" }}>
           <p style={{ margin: "0 0 0.6rem", fontSize: "0.8125rem", fontWeight: 800, color: "var(--mb-pink-600)" }}>
-            💬 모델뷰티 답변
+            💬 아임모델 라이브 답변
             {inquiry.answeredAt && (
               <span style={{ fontWeight: 500, color: "var(--mb-gray-400)", marginLeft: "0.5rem" }}>
                 {new Date(inquiry.answeredAt).toLocaleString("ko-KR")}

@@ -5,7 +5,7 @@
 // [1단계] nickname + realName + phone → 본인확인 (앱 구분 없이 마스터 유저 레벨 검증)
 //         → MOCA·IMFF에만 가입된 유저도 통과 가능
 // [2단계] masterUserId + uid(optional) + newPassword → 비밀번호 변경
-//         → 모델뷰티 Supabase Auth 계정 없으면 im-core-auth sync 후 자동 생성
+//         → 아임모델 라이브 Supabase Auth 계정 없으면 im-core-auth sync 후 자동 생성
 
 import { NextRequest, NextResponse } from "next/server";
 import { getMasterUserByNickname, getMasterUser, syncMasterUser, getMasterUserByPhone } from "@/lib/core-auth";
@@ -38,7 +38,7 @@ export async function POST(request: NextRequest) {
       const cleanPhone = phoneDigits.length > 11 ? phoneDigits.slice(-11) : phoneDigits;
       const authEmail = cleanPhone ? `${cleanPhone}@modelbeauty.kr` : undefined;
 
-      // ── 모델뷰티 Supabase Auth에서 master_user_id로 기존 계정 탐색 ──
+      // ── 아임모델 라이브 Supabase Auth에서 master_user_id로 기존 계정 탐색 ──
       const { data: { users: allUsers } } = await adminClient.auth.admin.listUsers({ perPage: 1000 });
       const existingUser = allUsers.find(
         (u) => u.user_metadata?.master_user_id === masterUserId
@@ -63,7 +63,7 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ success: true }, { status: 200 });
       }
 
-      // ── 모델뷰티 Supabase Auth 계정이 없는 경우 (MOCA·IMFF 전용 유저) ──
+      // ── 아임모델 라이브 Supabase Auth 계정이 없는 경우 (MOCA·IMFF 전용 유저) ──
       // im-core-auth에 MODEL_BEAUTY 연동 생성 후 Supabase Auth 계정 신규 생성
       if (!phoneDigits || !authEmail) {
         return NextResponse.json(
@@ -72,7 +72,7 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      console.log(`[reset-password] 신규 모델뷰티 계정 생성 진행. masterUserId: ${masterUserId}, email: ${authEmail}`);
+      console.log(`[reset-password] 신규 아임모델 라이브 계정 생성 진행. masterUserId: ${masterUserId}, email: ${authEmail}`);
 
       // Supabase Auth 계정 신규 생성
       const { data: newUserData, error: createError } = await adminClient.auth.admin.createUser({
@@ -236,7 +236,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // ── 모델뷰티 Supabase Auth에서 로컬 uid 조회 시도 ──────────
+    // ── 아임모델 라이브 Supabase Auth에서 로컬 uid 조회 시도 ──────────
     // master_user_id metadata로 매핑된 계정이 있는지 확인
     const adminClient = createSupabaseAdmin();
     const { data: { users: allUsers } } = await adminClient.auth.admin.listUsers({ perPage: 1000 });

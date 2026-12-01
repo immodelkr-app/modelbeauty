@@ -31,7 +31,7 @@ export async function GET() {
     const error = acts.error ?? channels.error ?? orders.error ?? crews.error ?? vendors.error ?? streams.error ?? streamCrews.error ?? streamProducts.error;
     if (error) throw error;
 
-    // 모델뷰티 앱 라이브: 결제완료 주문(배송비 제외)·시청자 수를 자동 계산
+    // 아임모델 라이브 앱 방송: 결제완료 주문(배송비 제외)·시청자 수를 자동 계산
     const streamIds = (streams.data ?? []).map((s) => s.id);
     const appSales = new Map<string, number>();
     if (streamIds.length) {
@@ -62,7 +62,7 @@ export async function GET() {
         return {
           id: `app:${s.id}`,
           source: "internal",
-          crew_label: "모델뷰티 앱 라이브",
+          crew_label: "아임모델 라이브 앱 방송",
           crew_ids: (streamCrews.data ?? []).filter((c) => c.stream_id === s.id).map((c) => c.crew_id),
           vendor_id: vendorIds.length === 1 ? vendorIds[0] : null,
           location_type: "app",

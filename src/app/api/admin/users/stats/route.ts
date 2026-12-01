@@ -77,7 +77,7 @@ export async function GET() {
         tierCounts.set(dto.id, { ...prev, count: prev.count + 1 });
       }
 
-      // 모델뷰티 가입 여부
+      // 아임모델 라이브 가입 여부
       const normalizedPhone = (m.phoneNumber || "").replace(/\D/g, "");
       const hasAcc =
         supabaseByMasterId.has(m.id) ||

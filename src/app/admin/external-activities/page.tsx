@@ -8,13 +8,13 @@ const PLATFORM_LABEL: Record<string, string> = {
   naver: "네이버 쇼핑라이브",
   coupang: "쿠팡 라이브",
   grip: "그립",
-  modelbeauty: "모델뷰티 앱",
+  modelbeauty: "아임모델 라이브 앱",
   tiktok: "틱톡",
   band: "밴드",
   instagram: "인스타",
   etc: "기타",
 };
-// 내부 = 모델뷰티 앱 채널, 외부 = 그 외 채널 + 구글폼 주문
+// 내부 = 아임모델 라이브 앱 채널, 외부 = 그 외 채널 + 구글폼 주문
 const SCOPE_LABEL = { all: "외부+내부", external: "외부", internal: "내부" } as const;
 type Scope = keyof typeof SCOPE_LABEL;
 const isInternalCh = (c: { platform: string }) => c.platform === "modelbeauty";
@@ -417,7 +417,7 @@ export default function AdminExternalActivitiesPage() {
           )}
         </div>
         <p style={{ margin: 0, padding: "0.5rem 1rem 0.75rem", fontSize: "0.75rem", color: "#6b7280" }}>
-          내부 = 모델뷰티 앱 라이브(결제완료 주문·시청자 자동, 등록 안 한 앱 라이브도 자동 포함) · 외부 = 그 외 채널 입력값 + 구글폼 입금완료분.
+          내부 = 아임모델 라이브 앱 방송(결제완료 주문·시청자 자동, 등록 안 한 앱 라이브도 자동 포함) · 외부 = 그 외 채널 입력값 + 구글폼 입금완료분.
           취소된 방송 제외. 공동 방송은 크루별 집계에서 각 크루에 전액 반영됩니다.
         </p>
       </div>
@@ -519,7 +519,7 @@ export default function AdminExternalActivitiesPage() {
                       </td>
                       <td>
                         {a.source === "internal" ? (
-                          <span style={{ fontSize: "0.72rem", color: "#2563eb" }} title="라이브 관리의 앱 방송이 자동으로 들어온 행입니다. 장소·브랜드를 지정하려면 방송 등록에서 모델뷰티 앱 채널로 연결하세요.">앱 라이브 자동</span>
+                          <span style={{ fontSize: "0.72rem", color: "#2563eb" }} title="라이브 관리의 앱 방송이 자동으로 들어온 행입니다. 장소·브랜드를 지정하려면 방송 등록에서 아임모델 라이브 앱 채널로 연결하세요.">앱 라이브 자동</span>
                         ) : (
                         <div style={{ display: "flex", gap: "0.35rem" }}>
                           <button onClick={() => openForm(a)} className="admin-btn admin-btn-secondary admin-btn-sm">수정</button>
@@ -624,7 +624,7 @@ export default function AdminExternalActivitiesPage() {
                           <option value="">(앱 라이브 연결 안 함 · 수기 입력)</option>
                           {streams.map((st) => <option key={st.id} value={st.id}>{st.scheduled_at ? `${localDate(st.scheduled_at)} ` : ""}{st.title}</option>)}
                         </select>
-                        {!c.live_stream_id && <input className="admin-input" inputMode="numeric" placeholder="매출(원)" value={c.sales} onChange={(e) => setChannel(c.platform, { sales: e.target.value })} aria-label="모델뷰티 앱 매출" />}
+                        {!c.live_stream_id && <input className="admin-input" inputMode="numeric" placeholder="매출(원)" value={c.sales} onChange={(e) => setChannel(c.platform, { sales: e.target.value })} aria-label="아임모델 라이브 앱 매출" />}
                       </>
                     ) : (
                       <>
@@ -635,7 +635,7 @@ export default function AdminExternalActivitiesPage() {
                   </div>
                 ))}
                 <p className="admin-input-hint">
-                  방송 후 각 플랫폼 화면을 보고 입력하세요. 비워두면 &quot;결과 미입력&quot;으로 표시됩니다. 모델뷰티 앱 라이브를 연결하면 결제완료 매출·시청자가 자동 집계됩니다.
+                  방송 후 각 플랫폼 화면을 보고 입력하세요. 비워두면 &quot;결과 미입력&quot;으로 표시됩니다. 아임모델 라이브 앱 방송를 연결하면 결제완료 매출·시청자가 자동 집계됩니다.
                   구글폼으로 받은 주문은 자동 합산되니 채널 매출에 중복 입력하지 마세요.
                 </p>
               </div>

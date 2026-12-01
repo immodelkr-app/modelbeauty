@@ -2,7 +2,7 @@
 // GET /api/admin/membership/[userId] — 특정 회원 등급 상세 조회
 // PUT  /api/admin/membership/[userId] — 회원 등급 수동 변경 / 잠금 설정
 // ============================================================
-// im-core-auth와 무관하게 모델뷰티 로컬 DB(주문 이력) 기준으로만 계산합니다.
+// im-core-auth와 무관하게 아임모델 라이브 로컬 DB(주문 이력) 기준으로만 계산합니다.
 
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth-admin";

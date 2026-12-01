@@ -4,7 +4,7 @@ import { createSupabaseAdmin } from "@/lib/supabase/server";
 
 type Ctx = { params: Promise<{ id: string }> };
 
-/** POST /api/admin/crews/[id]/link - 크루에 등록된 휴대폰 번호로 모델뷰티 로그인 계정을 찾아 연결 */
+/** POST /api/admin/crews/[id]/link - 크루에 등록된 휴대폰 번호로 아임모델 라이브 로그인 계정을 찾아 연결 */
 export async function POST(_request: NextRequest, { params }: Ctx) {
   const notAllowed = await requireAdmin();
   if (notAllowed) return notAllowed;
@@ -22,7 +22,7 @@ export async function POST(_request: NextRequest, { params }: Ctx) {
     const { data: users, error: fErr } = await admin.rpc("find_local_auth_user", { p_phone: phone, p_nickname: null });
     if (fErr) throw fErr;
     const user = users?.[0];
-    if (!user) return NextResponse.json({ success: false, error: "이 연락처로 가입된 모델뷰티 계정이 없습니다. 크루가 먼저 회원가입해야 합니다." }, { status: 404 });
+    if (!user) return NextResponse.json({ success: false, error: "이 연락처로 가입된 아임모델 라이브 계정이 없습니다. 크루가 먼저 회원가입해야 합니다." }, { status: 404 });
 
     const { error: uErr } = await admin.from("live_crews").update({ auth_user_id: user.id }).eq("id", id);
     if (uErr) {

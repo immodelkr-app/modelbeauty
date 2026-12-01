@@ -63,7 +63,7 @@ export async function PUT(request: NextRequest) {
 
 /**
  * POST /api/admin/membership — 전체 회원 등급 일괄 재산정
- * 1월/7월 재산정 시 관리자가 클릭. 모델뷰티 로컬 주문 이력만 기준으로 계산하며
+ * 1월/7월 재산정 시 관리자가 클릭. 아임모델 라이브 로컬 주문 이력만 기준으로 계산하며
  * im-core-auth와는 무관합니다 (grade_locked가 아니라 로컬 user_memberships.is_locked로 잠금 판정).
  */
 export async function POST() {

@@ -4,7 +4,7 @@
 // (롱폼은 시청률이 낮아 제외 — 재생시간 3분 이하를 숏츠로 간주)
 // ============================================================
 
-const CHANNEL_ID = "UCxRR2d4fu-sWhFe5rLKqKbg"; // 모델뷰티 크루 (youtube.com/@IM_MODEL_BEAUTY)
+const CHANNEL_ID = "UCxRR2d4fu-sWhFe5rLKqKbg"; // 아임모델 라이브 크루 (youtube.com/@IM_MODEL_BEAUTY)
 export const UPLOADS_PLAYLIST_ID = "UU" + CHANNEL_ID.slice(2);
 const HASHTAG = "#모델뷰티";
 const SHORTS_MAX_SECONDS = 180; // 유튜브 숏츠 최대 재생시간 기준

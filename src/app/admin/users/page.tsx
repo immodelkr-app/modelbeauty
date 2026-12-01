@@ -46,7 +46,7 @@ interface UserDetail extends UserSummary {
 
 // 연동 앱 뱃지 렌더러
 const APP_BADGE: Record<string, { emoji: string; label: string; color: string; text: string }> = {
-  MODEL_BEAUTY: { emoji: "🩷", label: "모델뷰티", color: "rgba(236,72,153,0.12)", text: "#9d174d" },
+  MODEL_BEAUTY: { emoji: "🩷", label: "아임모델 라이브", color: "rgba(236,72,153,0.12)", text: "#9d174d" },
   MOCA:         { emoji: "🟠", label: "MOCA",    color: "rgba(249,115,22,0.12)", text: "#9a3412" },
   IMFF:         { emoji: "🔵", label: "IMFF",    color: "rgba(59,130,246,0.12)", text: "#1e40af" },
 };
@@ -647,12 +647,12 @@ export default function AdminUsersPage() {
               );
             })}
 
-            {/* 모델뷰티 직접 가입 */}
+            {/* 아임모델 라이브 직접 가입 */}
             <button
               onClick={() => setAppFilter(appFilter === "mb_only" ? "all" : "mb_only")}
               style={statCardStyle(appFilter === "mb_only", STAT_PALETTES.mb)}
             >
-              <span style={{ fontSize: "0.8rem", color: STAT_PALETTES.mb.text, fontWeight: 700 }}>🩷 모델뷰티 가입</span>
+              <span style={{ fontSize: "0.8rem", color: STAT_PALETTES.mb.text, fontWeight: 700 }}>🩷 아임모델 라이브 가입</span>
               <span style={{ fontSize: "1.75rem", fontWeight: 900, color: STAT_PALETTES.mb.text, lineHeight: 1.25, marginTop: "0.25rem" }}>
                 {stats.hasModelBeauty.toLocaleString()}<span style={{ fontSize: "0.9rem", fontWeight: 600, marginLeft: "3px" }}>명</span>
               </span>
@@ -672,7 +672,7 @@ export default function AdminUsersPage() {
             {/* 앱별 연동 수 */}
             {Object.entries(stats.byApp).map(([app, cnt]) => {
               const APP_LABEL: Record<string, { emoji: string; label: string }> = {
-                MODEL_BEAUTY: { emoji: "🩷", label: "모델뷰티" },
+                MODEL_BEAUTY: { emoji: "🩷", label: "아임모델 라이브" },
                 MOCA:         { emoji: "🟠", label: "MOCA" },
                 IMFF:         { emoji: "🔵", label: "IMFF" },
               };
@@ -733,8 +733,8 @@ export default function AdminUsersPage() {
           }}
         >
           <option value="all">전체 회원</option>
-          <option value="mb_only">모델뷰티 가입자만</option>
-          <option value="no_mb">모델뷰티 미가입자</option>
+          <option value="mb_only">아임모델 라이브 가입자만</option>
+          <option value="no_mb">아임모델 라이브 미가입자</option>
         </select>
         <button
           onClick={handleSyncImMembers}
@@ -1008,14 +1008,14 @@ export default function AdminUsersPage() {
                       <LinkedAppBadges apps={(selectedUser as any).linkedApps ?? []} />
                     </div>
                   </div>
-                  {/* 모델뷰티 미가입자 안내 */}
+                  {/* 아임모델 라이브 미가입자 안내 */}
                   {!(selectedUser as any).hasModelBeautyAccount && (
                     <div style={{
                       marginTop: "0.75rem", padding: "0.75rem 1rem",
                       background: "rgba(239,68,68,0.08)", border: "1px solid rgba(239,68,68,0.25)",
                       borderRadius: "8px", fontSize: "0.8125rem", color: "#fca5a5",
                     }}>
-                      ⚠️ 이 회원은 모델뷰티에 아직 직접 가입하지 않았습니다. (MOCA·IMFF 통합 회원) 비밀번호 찾기를 통해 모델뷰티 계정을 생성할 수 있습니다.
+                      ⚠️ 이 회원은 아임모델 라이브에 아직 직접 가입하지 않았습니다. (MOCA·IMFF 통합 회원) 비밀번호 찾기를 통해 아임모델 라이브 계정을 생성할 수 있습니다.
                     </div>
                   )}
                   {/* 관리자 권한 부여/해제 */}
@@ -1044,7 +1044,7 @@ export default function AdminUsersPage() {
                         {togglingAdmin ? "⏳ 처리 중..." : selectedUser.isAdmin ? "🛡️ 관리자 권한 해제" : "🛡️ 관리자로 지정"}
                       </button>
                     ) : (
-                      <span style={{ fontSize: "0.75rem", color: "#64748b" }}>모델뷰티 로그인 계정이 있어야 지정할 수 있어요</span>
+                      <span style={{ fontSize: "0.75rem", color: "#64748b" }}>아임모델 라이브 로그인 계정이 있어야 지정할 수 있어요</span>
                     )}
                   </div>
                   {/* 강제 탈퇴 위험 버튼 */}
@@ -1229,7 +1229,7 @@ export default function AdminUsersPage() {
                       {selectedUser.points.toLocaleString()} <span style={{ fontSize: "0.875rem", fontWeight: 500 }}>P</span>
                     </div>
                     <div style={{ fontSize: "0.75rem", color: "#fbcfe8", opacity: 0.6, marginTop: "0.25rem" }}>
-                      MOCA · IMFF · 모델뷰티 통합
+                      MOCA · IMFF · 아임모델 라이브 통합
                     </div>
                   </div>
 
@@ -1277,7 +1277,7 @@ export default function AdminUsersPage() {
                 {/* 쇼핑 주문 요약 */}
                 <section>
                   <h4 style={{ fontSize: "0.875rem", fontWeight: 700, color: "#94a3b8", marginBottom: "0.5rem" }}>
-                    🛍️ 모델뷰티 쇼핑 주문 내역 ({selectedUser.ordersSummary.count}건)
+                    🛍️ 아임모델 라이브 쇼핑 주문 내역 ({selectedUser.ordersSummary.count}건)
                   </h4>
                   <div style={{ background: "rgba(15,23,42,0.6)", padding: "1rem", borderRadius: "10px", border: "1px solid rgba(255,255,255,0.03)" }}>
                     <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.875rem", marginBottom: "0.75rem", borderBottom: "1px solid rgba(255,255,255,0.05)", paddingBottom: "0.5rem" }}>
@@ -1826,7 +1826,7 @@ export default function AdminUsersPage() {
                       </select>
                     </div>
                     <span style={{ fontSize: "0.7rem", color: "#64748b", marginTop: "0.2rem", display: "block" }}>
-                      🎂 생일날 모델뷰티 생일 쿠폰이 자동 발행됩니다.
+                      🎂 생일날 아임모델 라이브 생일 쿠폰이 자동 발행됩니다.
                     </span>
                   </div>
 

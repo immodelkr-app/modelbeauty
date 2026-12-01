@@ -154,7 +154,7 @@ export default function AdminVendorsPage() {
             <div className="admin-empty">
               <div className="admin-empty-icon">🏢</div>
               <p className="admin-empty-title">등록된 업체가 없습니다</p>
-              <p className="admin-empty-desc">모델뷰티(자사) 및 입점 업체를 등록해 주세요.</p>
+              <p className="admin-empty-desc">아임모델 라이브(자사) 및 입점 업체를 등록해 주세요.</p>
             </div>
           ) : (
             <table className="admin-table">
@@ -258,7 +258,7 @@ export default function AdminVendorsPage() {
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.75rem" }}>
                     <div className="admin-field" style={{ gridColumn: "1/-1" }}>
                       <label className="admin-label admin-label-required">업체명</label>
-                      <input className="admin-input" value={form.name} onChange={e => setF("name", e.target.value)} required placeholder="예) ㈜코스맥스, 모델뷰티(자사)" />
+                      <input className="admin-input" value={form.name} onChange={e => setF("name", e.target.value)} required placeholder="예) ㈜코스맥스, 아임모델 라이브(자사)" />
                     </div>
                     <div className="admin-field">
                       <label className="admin-label">사업자등록번호</label>

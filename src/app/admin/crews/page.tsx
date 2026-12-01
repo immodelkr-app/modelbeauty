@@ -211,11 +211,11 @@ export default function AdminCrewsPage() {
     }
   };
 
-  // 크루 전용 화면(/crew) 로그인용 계정 연결 — 크루 연락처로 가입된 모델뷰티 계정을 찾는다
+  // 크루 전용 화면(/crew) 로그인용 계정 연결 — 크루 연락처로 가입된 아임모델 라이브 계정을 찾는다
   const handleLink = async (crew: LiveCrew) => {
     const linked = !!crew.auth_user_id;
     if (!confirm(linked ? `"${crew.nickname}" 크루의 앱 계정 연결을 해제할까요?
-해제하면 크루 화면(/crew)에 들어갈 수 없습니다.` : `"${crew.nickname}" 크루의 연락처(${crew.phone})로 가입된 모델뷰티 계정을 찾아 연결할까요?`)) return;
+해제하면 크루 화면(/crew)에 들어갈 수 없습니다.` : `"${crew.nickname}" 크루의 연락처(${crew.phone})로 가입된 아임모델 라이브 계정을 찾아 연결할까요?`)) return;
     try {
       const res = await fetch(`/api/admin/crews/${crew.id}/link`, { method: linked ? "DELETE" : "POST" });
       const result = await res.json();

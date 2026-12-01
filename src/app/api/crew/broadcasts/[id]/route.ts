@@ -1,13 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 import { getCrew } from "@/lib/auth-crew";
-import { parseResults, crewScheduleInput, saveChannels } from "@/lib/external-activity";
+import { parseReport, crewScheduleInput, saveChannels } from "@/lib/external-activity";
 
 type Ctx = { params: Promise<{ id: string }> };
 
 /**
- * PUT /api/crew/broadcasts/[id] - 크루가 본인 방송의 채널별 매출·조회수 입력
- * 채널 추가/삭제, 앱 라이브 연결 채널(자동 집계)은 수정 불가 — 관리자만.
+ * PUT /api/crew/broadcasts/[id] - 크루의 방송 후 기재: 실제 시작·종료, 채널별 조회수, 특이사항
+ * 매출은 크루가 넣지 않는다. 채널 추가/삭제, 앱 라이브 연결 채널(자동 집계)은 수정 불가 — 관리자만.
+ * 기재(수정 포함)할 때마다 관리자 "확인" 표시가 다시 켜진다.
  */
 export async function PUT(request: NextRequest, { params }: Ctx) {
   const crew = await getCrew();
@@ -15,8 +16,8 @@ export async function PUT(request: NextRequest, { params }: Ctx) {
 
   try {
     const { id } = await params;
-    const { results, error: invalid } = parseResults(await request.json());
-    if (!results) return NextResponse.json({ success: false, error: invalid }, { status: 400 });
+    const { report, error: invalid } = parseReport(await request.json());
+    if (!report) return NextResponse.json({ success: false, error: invalid }, { status: 400 });
 
     const admin = createSupabaseAdmin();
     const { data: act, error } = await admin
@@ -29,21 +30,29 @@ export async function PUT(request: NextRequest, { params }: Ctx) {
     if (act.status === "canceled") return NextResponse.json({ success: false, error: "취소된 방송입니다." }, { status: 400 });
 
     const editable = new Set((act.channels ?? []).filter((c) => !c.live_stream_id).map((c) => c.platform));
-    for (const r of results) {
+    for (const r of report.views) {
       if (!editable.has(r.platform)) return NextResponse.json({ success: false, error: "입력할 수 없는 채널입니다." }, { status: 400 });
     }
-    for (const r of results) {
+    for (const r of report.views) {
       const { error: uErr } = await admin
         .from("crew_external_activity_channels")
-        .update({ sales: r.sales, views: r.views })
+        .update({ views: r.views })
         .eq("activity_id", id)
         .eq("platform", r.platform);
       if (uErr) throw uErr;
     }
-    if (act.status === "scheduled") {
-      const { error: sErr } = await admin.from("crew_external_activities").update({ status: "done" }).eq("id", id);
-      if (sErr) throw sErr;
-    }
+    const { error: sErr } = await admin
+      .from("crew_external_activities")
+      .update({
+        scheduled_at: report.scheduled_at,
+        ended_at: report.ended_at,
+        report_note: report.note,
+        reported_at: new Date().toISOString(),
+        report_checked_at: null,
+        ...(act.status === "scheduled" ? { status: "done" } : {}),
+      })
+      .eq("id", id);
+    if (sErr) throw sErr;
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("[PUT /api/crew/broadcasts/[id]]", error);

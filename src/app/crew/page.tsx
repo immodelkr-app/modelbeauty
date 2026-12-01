@@ -16,6 +16,8 @@ interface Broadcast {
   crew_label: string;
   title: string;
   memo: string | null;
+  report_note: string | null;
+  reported_at: string | null;
   vendor_id: string | null;
   url: string | null;
   status: string;
@@ -54,7 +56,7 @@ export default function CrewHomePage() {
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<"upcoming" | "past">("upcoming");
   const [editing, setEditing] = useState<string | null>(null);
-  const [form, setForm] = useState<Record<string, { sales: string; views: string }>>({});
+  const [form, setForm] = useState({ scheduled_at: "", ended_at: "", note: "", views: {} as Record<string, string> });
   const [saving, setSaving] = useState(false);
   const [labels, setLabels] = useState<string[]>([]);
   const [vendors, setVendors] = useState<{ id: string; name: string }[]>([]);
@@ -90,7 +92,12 @@ export default function CrewHomePage() {
 
   const openResult = (b: Broadcast) => {
     setEditing(b.id);
-    setForm(Object.fromEntries(b.channels.filter((c) => !c.live_stream_id).map((c) => [c.platform, { sales: c.sales?.toString() ?? "", views: c.views?.toString() ?? "" }])));
+    setForm({
+      scheduled_at: toLocalInput(b.scheduled_at),
+      ended_at: b.ended_at ? toLocalInput(b.ended_at) : "",
+      note: b.report_note ?? "",
+      views: Object.fromEntries(b.channels.filter((c) => !c.live_stream_id).map((c) => [c.platform, c.views?.toString() ?? ""])),
+    });
   };
 
   const saveResult = async (id: string) => {
@@ -99,7 +106,12 @@ export default function CrewHomePage() {
       const res = await fetch(`/api/crew/broadcasts/${id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ results: Object.entries(form).map(([platform, v]) => ({ platform, ...v })) }),
+        body: JSON.stringify({
+          scheduled_at: form.scheduled_at ? new Date(form.scheduled_at).toISOString() : "",
+          ended_at: form.ended_at ? new Date(form.ended_at).toISOString() : "",
+          note: form.note,
+          views: Object.entries(form.views).map(([platform, views]) => ({ platform, views })),
+        }),
       });
       const result = await res.json();
       if (result.success) {
@@ -204,7 +216,7 @@ export default function CrewHomePage() {
             {list.map((b) => {
               const started = Date.parse(b.scheduled_at) <= Date.now();
               const editableChannels = b.channels.filter((c) => !c.live_stream_id);
-              const missing = editableChannels.some((c) => c.sales == null && c.views == null);
+              const missing = !b.reported_at;
               return (
                 <article key={b.id} style={{ ...card, opacity: b.status === "canceled" ? 0.55 : 1 }}>
                   <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "flex-start" }}>
@@ -225,15 +237,21 @@ export default function CrewHomePage() {
                       {b.channels.map((c) => (
                         <div key={c.platform}>
                           {PLATFORM_LABEL[c.platform] ?? c.platform}
-                          {started && (
-                            <span style={{ color: c.live_stream_id ? "#2563eb" : c.sales == null && c.views == null ? "#b45309" : "#374151", fontSize: "0.85rem" }}>
+                          {started && (c.live_stream_id || c.views != null) && (
+                            <span style={{ color: c.live_stream_id ? "#2563eb" : "#374151", fontSize: "0.85rem" }}>
                               {" · "}
-                              {c.live_stream_id ? "자동 집계" : c.sales == null && c.views == null ? "결과 미입력" : `${won(c.sales ?? 0)} · 조회 ${(c.views ?? 0).toLocaleString("ko-KR")}`}
+                              {c.live_stream_id ? "자동 집계" : `조회 ${(c.views ?? 0).toLocaleString("ko-KR")}`}
                             </span>
                           )}
                         </div>
                       ))}
                     </dd>
+                    {b.report_note && (
+                      <>
+                        <dt style={{ color: "#6b7280" }}>특이사항</dt>
+                        <dd style={{ margin: 0, whiteSpace: "pre-wrap" }}>{b.report_note}</dd>
+                      </>
+                    )}
                     {b.orders.count > 0 && (
                       <>
                         <dt style={{ color: "#6b7280" }}>폼 주문</dt>
@@ -242,40 +260,51 @@ export default function CrewHomePage() {
                     )}
                   </dl>
 
-                  {b.status === "scheduled" && !b.channels.some((c) => c.sales != null || c.views != null) && (
+                  {b.status === "scheduled" && !b.reported_at && (
                     <button onClick={() => openSchedule(b)} style={{ float: "right", padding: "0.35rem 0.75rem", borderRadius: 8, border: "1px solid #d1d5db", background: "#fff", fontSize: "0.85rem" }}>
                       일정 수정
                     </button>
                   )}
                   {b.url && <a href={b.url} target="_blank" rel="noopener noreferrer" style={{ display: "inline-block", fontSize: "0.9rem", color: "#2563eb", marginBottom: "0.5rem" }}>방송 링크 열기 ↗</a>}
 
-                  {started && b.status !== "canceled" && editableChannels.length > 0 && (
+                  {started && b.status !== "canceled" && (
                     editing === b.id ? (
                       <div style={{ borderTop: "1px solid #f3f4f6", paddingTop: "0.75rem", display: "flex", flexDirection: "column", gap: "0.6rem" }}>
-                        {editableChannels.map((c) => (
-                          <fieldset key={c.platform} style={{ border: 0, margin: 0, padding: 0 }}>
-                            <legend style={{ fontWeight: 700, fontSize: "0.95rem", marginBottom: 4 }}>{PLATFORM_LABEL[c.platform] ?? c.platform}</legend>
-                            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-                              <label style={{ fontSize: "0.8rem", color: "#6b7280" }}>
-                                매출(원)
-                                <input style={input} inputMode="numeric" value={form[c.platform]?.sales ?? ""} onChange={(e) => setForm((f) => ({ ...f, [c.platform]: { ...f[c.platform], sales: e.target.value } }))} />
+                        <p style={{ margin: 0, fontWeight: 700, fontSize: "0.95rem" }}>실제 방송 시간</p>
+                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                          <label style={{ fontSize: "0.8rem", color: "#6b7280" }}>
+                            시작
+                            <input style={input} type="datetime-local" value={form.scheduled_at} onChange={(e) => setForm((f) => ({ ...f, scheduled_at: e.target.value }))} />
+                          </label>
+                          <label style={{ fontSize: "0.8rem", color: "#6b7280" }}>
+                            종료
+                            <input style={input} type="datetime-local" value={form.ended_at} min={form.scheduled_at || undefined} onChange={(e) => setForm((f) => ({ ...f, ended_at: e.target.value }))} />
+                          </label>
+                        </div>
+                        {editableChannels.length > 0 && (
+                          <>
+                            <p style={{ margin: "0.25rem 0 0", fontWeight: 700, fontSize: "0.95rem" }}>채널별 조회수</p>
+                            {editableChannels.map((c) => (
+                              <label key={c.platform} style={{ display: "grid", gridTemplateColumns: "7.5rem 1fr", alignItems: "center", gap: 8, fontSize: "0.9rem" }}>
+                                {PLATFORM_LABEL[c.platform] ?? c.platform}
+                                <input style={input} inputMode="numeric" placeholder="조회수" value={form.views[c.platform] ?? ""} onChange={(e) => setForm((f) => ({ ...f, views: { ...f.views, [c.platform]: e.target.value } }))} />
                               </label>
-                              <label style={{ fontSize: "0.8rem", color: "#6b7280" }}>
-                                조회수
-                                <input style={input} inputMode="numeric" value={form[c.platform]?.views ?? ""} onChange={(e) => setForm((f) => ({ ...f, [c.platform]: { ...f[c.platform], views: e.target.value } }))} />
-                              </label>
-                            </div>
-                          </fieldset>
-                        ))}
-                        <p style={{ margin: 0, fontSize: "0.78rem", color: "#6b7280" }}>각 플랫폼 방송 결과 화면의 숫자를 그대로 적어주세요. 구글폼 주문은 자동 집계되니 빼고 입력하세요.</p>
+                            ))}
+                          </>
+                        )}
+                        <label style={{ fontWeight: 700, fontSize: "0.95rem", display: "flex", flexDirection: "column", gap: 4 }}>
+                          특이사항
+                          <textarea style={{ ...input, minHeight: 90, fontWeight: 400 }} maxLength={2000} value={form.note} onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))} placeholder="현장 이슈, 고객 반응, 재고·업체 요청 등" />
+                        </label>
+                        <p style={{ margin: 0, fontSize: "0.78rem", color: "#6b7280" }}>매출은 입력하지 않아도 됩니다. 구글폼 주문은 자동으로 집계됩니다.</p>
                         <div style={{ display: "grid", gridTemplateColumns: "1fr 2fr", gap: 8 }}>
                           <button onClick={() => setEditing(null)} style={{ padding: "0.8rem", borderRadius: 10, border: "1px solid #d1d5db", background: "#fff", fontSize: "1rem" }}>취소</button>
-                          <button onClick={() => saveResult(b.id)} disabled={saving} style={{ padding: "0.8rem", borderRadius: 10, border: 0, background: "#db2777", color: "#fff", fontWeight: 700, fontSize: "1rem" }}>{saving ? "저장 중..." : "결과 저장"}</button>
+                          <button onClick={() => saveResult(b.id)} disabled={saving} style={{ padding: "0.8rem", borderRadius: 10, border: 0, background: "#db2777", color: "#fff", fontWeight: 700, fontSize: "1rem" }}>{saving ? "저장 중..." : "기재 완료"}</button>
                         </div>
                       </div>
                     ) : (
                       <button onClick={() => openResult(b)} style={{ width: "100%", padding: "0.8rem", borderRadius: 10, border: 0, fontWeight: 700, fontSize: "1rem", background: missing ? "#db2777" : "#f3f4f6", color: missing ? "#fff" : "#374151" }}>
-                        {missing ? "방송 결과 입력하기" : "결과 수정"}
+                        {missing ? "방송 결과 기재하기" : "기재 내용 수정"}
                       </button>
                     )
                   )}

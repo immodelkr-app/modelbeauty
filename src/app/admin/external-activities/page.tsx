@@ -50,6 +50,9 @@ interface Activity {
   url: string | null;
   status: string;
   memo: string | null;
+  report_note?: string | null;
+  reported_at?: string | null;
+  report_checked_at?: string | null;
 }
 interface SheetOrder {
   submitted_at: string | null;
@@ -260,6 +263,19 @@ export default function AdminExternalActivitiesPage() {
     }
   };
 
+  // 크루가 기재한 결과는 관리자가 "확인"을 누를 때까지 표시
+  const isUnchecked = (a: Activity) => !!a.reported_at && !a.report_checked_at;
+  const handleCheck = async (a: Activity) => {
+    try {
+      const res = await fetch(`/api/admin/external-activities/${a.id}/check`, { method: "POST" });
+      const result = await res.json();
+      if (result.success) setActivities((list) => list.map((x) => (x.id === a.id ? { ...x, report_checked_at: new Date().toISOString() } : x)));
+      else alert(result.error ?? "확인 처리에 실패했습니다.");
+    } catch {
+      alert("네트워크 오류가 발생했습니다.");
+    }
+  };
+
   const handleDelete = async (a: Activity) => {
     if (!confirm(`"${a.title}" 활동을 삭제하시겠습니까?`)) return;
     try {
@@ -301,6 +317,8 @@ export default function AdminExternalActivitiesPage() {
         "미입금건": s.unpaid,
         "발송대기건": s.unshipped,
         "메모": a.memo ?? "",
+        "특이사항": a.report_note ?? "",
+        "크루기재": a.reported_at ? new Date(a.reported_at).toLocaleString("ko-KR") : "",
       };
     });
     const crewRows = byCrew.map((c) => ({ "크루": c.label, "주문수": c.count, "주문합계": c.total, "입금완료금액": c.paidTotal, "미입금건": c.unpaid, "발송대기건": c.unshipped, "단가미입력건": c.noPrice }));
@@ -357,6 +375,7 @@ export default function AdminExternalActivitiesPage() {
         {lastSyncedAt ? <b>{new Date(lastSyncedAt).toLocaleString("ko-KR")}</b> : <b style={{ color: "#b45309" }}>아직 주문 데이터가 없거나 시트가 연결되지 않았습니다</b>}
         {" · "}시트 주문은 10분마다 자동 반영되며 고객 이름·연락처·주소는 가져오지 않습니다.
         {unmatchedCount > 0 && <span style={{ color: "#b45309" }}> · 일정이 등록되지 않은 방송날짜의 주문 {unmatchedCount}건</span>}
+        {activities.some(isUnchecked) && <span style={{ color: "#db2777", fontWeight: 700 }}> · 확인 안 한 크루 기재 {activities.filter(isUnchecked).length}건</span>}
       </p>
 
       <div className="admin-card" style={{ marginBottom: "1rem" }}>
@@ -474,6 +493,16 @@ export default function AdminExternalActivitiesPage() {
                       <td style={{ maxWidth: 240, fontSize: "0.85rem" }}>
                         {a.url ? <a href={a.url} target="_blank" rel="noopener noreferrer" style={{ color: "#2563eb" }}>{a.title}</a> : a.title}
                         {a.memo && <div style={{ fontSize: "0.72rem", color: "#9ca3af", whiteSpace: "pre-wrap" }}>{a.memo}</div>}
+                        {a.reported_at && (
+                          <div style={{ marginTop: 4, padding: "4px 6px", borderRadius: 6, fontSize: "0.74rem", whiteSpace: "pre-wrap", background: isUnchecked(a) ? "#fdf2f8" : "#f9fafb", color: "#374151" }}>
+                            📝 {a.report_note || "특이사항 없음"}
+                            {isUnchecked(a) && (
+                              <button onClick={() => handleCheck(a)} className="admin-btn admin-btn-sm" style={{ marginLeft: 6, fontSize: "0.68rem", padding: "1px 8px", color: "#db2777", borderColor: "#f9a8d4" }}>
+                                새 기재 · 확인
+                              </button>
+                            )}
+                          </div>
+                        )}
                       </td>
                       <td>
                         <span style={{ display: "inline-block", padding: "2px 8px", borderRadius: 9999, fontSize: "0.75rem", fontWeight: 700, background: st.bg, color: st.fg }}>

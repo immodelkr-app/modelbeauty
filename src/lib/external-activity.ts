@@ -112,20 +112,30 @@ export async function saveChannels(admin: ReturnType<typeof createSupabaseAdmin>
   if (delErr) throw delErr;
 }
 
-// 크루 화면의 결과 입력: [{ platform, sales, views }]만 받는다
-export function parseResults(body: any): { results?: { platform: string; sales: number | null; views: number | null }[]; error?: string } {
-  const raw: any[] = Array.isArray(body?.results) ? body.results : [];
-  if (raw.length === 0 || raw.length > PLATFORMS.length) return { error: "입력할 채널이 없습니다." };
-  const results: { platform: string; sales: number | null; views: number | null }[] = [];
+// 크루 방송 후 기재: 실제 시작·종료, 채널별 조회수, 특이사항. 매출은 받지 않는다(구글폼·앱 자동, 플랫폼 매출은 관리자).
+export function parseReport(body: any): {
+  report?: { scheduled_at: string; ended_at: string; note: string | null; views: { platform: string; views: number | null }[] };
+  error?: string;
+} {
+  const start = Date.parse(String(body?.scheduled_at ?? ""));
+  const end = Date.parse(String(body?.ended_at ?? ""));
+  if (Number.isNaN(start) || Number.isNaN(end)) return { error: "실제 시작·종료 시각을 입력해주세요." };
+  if (end <= start) return { error: "종료 시각은 시작 시각보다 뒤여야 합니다." };
+  if (end - start > 24 * 3600_000) return { error: "방송 시간이 24시간을 넘습니다. 날짜를 확인해주세요." };
+  const note = String(body?.note ?? "").trim();
+  if (note.length > 2000) return { error: "특이사항은 2000자 이내로 입력해주세요." };
+
+  const raw: any[] = Array.isArray(body?.views) ? body.views : [];
+  if (raw.length > PLATFORMS.length) return { error: "채널 값이 올바르지 않습니다." };
+  const views: { platform: string; views: number | null }[] = [];
   for (const r of raw) {
     if (!PLATFORMS.includes(r?.platform)) return { error: "채널 값이 올바르지 않습니다." };
-    if (results.some((x) => x.platform === r.platform)) return { error: "같은 채널이 중복되었습니다." };
-    const sales = optInt(r?.sales);
-    const views = optInt(r?.views);
-    if (sales === undefined || views === undefined) return { error: "매출·조회수는 0 이상의 숫자로 입력해주세요." };
-    results.push({ platform: r.platform as string, sales, views });
+    if (views.some((x) => x.platform === r.platform)) return { error: "같은 채널이 중복되었습니다." };
+    const v = optInt(r?.views);
+    if (v === undefined) return { error: "조회수는 0 이상의 숫자로 입력해주세요." };
+    views.push({ platform: r.platform as string, views: v });
   }
-  return { results };
+  return { report: { scheduled_at: new Date(start).toISOString(), ended_at: new Date(end).toISOString(), note: note || null, views } };
 }
 
 // 크루가 등록·수정하는 일정 → parseActivity 입력으로 변환.

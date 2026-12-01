@@ -1,6 +1,7 @@
 import { requireAdmin } from "@/lib/auth-admin";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 import { CARRIER_CODES } from "@/lib/sweettracker";
+import { loadShipping } from "@/lib/shipping";
 import * as XLSX from "xlsx";
 
 export async function POST(request: Request) {
@@ -29,6 +30,7 @@ export async function POST(request: Request) {
     }
 
     const admin = createSupabaseAdmin();
+    const defaultCarrier = (await loadShipping(admin)).carrierCode; // 택배사코드 칸이 비면 기본 택배사
     let successCount = 0;
     const errors: { row: number; orderNumber?: string; reason: string }[] = [];
 
@@ -40,7 +42,7 @@ export async function POST(request: Request) {
       // 다양한 컬럼 헤더 이름 지원 (한글/영문 대응)
       const orderId = (row["주문ID"] ?? row["주문 ID"] ?? row["orderId"] ?? row["id"])?.toString().trim();
       const orderNumber = (row["주문번호"] ?? row["주문 번호"] ?? row["orderNumber"] ?? row["order_number"])?.toString().trim();
-      const carrierCode = (row["택배사코드"] ?? row["택배사 코드"] ?? row["carrierCode"] ?? row["carrier_code"])?.toString().trim();
+      const carrierCode = (row["택배사코드"] ?? row["택배사 코드"] ?? row["carrierCode"] ?? row["carrier_code"])?.toString().trim() || defaultCarrier;
       const trackingNumber = (row["운송장번호"] ?? row["운송장 번호"] ?? row["trackingNumber"] ?? row["tracking_number"])?.toString().trim();
 
       // 필수값 검증

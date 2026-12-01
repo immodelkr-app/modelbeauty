@@ -5,6 +5,7 @@
 
 import { requireAdmin } from "@/lib/auth-admin";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
+import { parseShipping } from "@/lib/shipping";
 
 export async function GET() {
   const notAllowed = await requireAdmin();
@@ -33,7 +34,8 @@ export async function PATCH(request: Request) {
 
   try {
     const body = await request.json();
-    const { key, value } = body;
+    const { key } = body;
+    const value = key === "shipping" ? parseShipping(body.value) : body.value;
 
     if (!key || typeof key !== "string") {
       return Response.json({ success: false, error: "key가 필요합니다." }, { status: 400 });

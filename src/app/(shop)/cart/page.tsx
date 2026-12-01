@@ -10,13 +10,13 @@ import { useRouter } from "next/navigation";
 import { useCartStore } from "@/store/cart.store";
 import { useAuthStore } from "@/store/auth.store";
 import CartItemRow from "@/components/cart/CartItem";
+import { calcShippingFee } from "@/lib/shipping";
+import { useShippingSettings } from "@/lib/use-shipping";
 import type { Metadata } from "next";
 
 // ── 메타데이터는 서버 컴포넌트에서만 export 가능하므로
 // 이 파일은 전체를 클라이언트로 처리하고 layout.tsx에서 title을 지정합니다.
 
-const SHIPPING_FREE_THRESHOLD = 50000;
-const SHIPPING_FEE = 3000;
 
 function formatPrice(price: number): string {
   return price.toLocaleString("ko-KR") + "원";
@@ -45,9 +45,10 @@ export default function CartPage() {
   );
 
   const isAllChecked = items.length > 0 && checkedIds.size === items.length;
-  const shippingFee = selectedTotal >= SHIPPING_FREE_THRESHOLD || selectedTotal === 0 ? 0 : SHIPPING_FEE;
+  const shipping = useShippingSettings();
+  const shippingFee = calcShippingFee(selectedTotal, shipping);
   const finalTotal = selectedTotal + shippingFee;
-  const remainForFreeShipping = SHIPPING_FREE_THRESHOLD - selectedTotal;
+  const remainForFreeShipping = shipping.freeThreshold > 0 ? shipping.freeThreshold - selectedTotal : 0;
 
   const toggleAll = () => {
     if (isAllChecked) {
@@ -247,7 +248,7 @@ export default function CartPage() {
                 <div
                   style={{
                     height: "100%",
-                    width: `${Math.min(100, (selectedTotal / SHIPPING_FREE_THRESHOLD) * 100)}%`,
+                    width: `${Math.min(100, (selectedTotal / shipping.freeThreshold) * 100)}%`,
                     background: "var(--mb-gradient)",
                     borderRadius: "100px",
                     transition: "width 0.4s ease",

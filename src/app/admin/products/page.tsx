@@ -7,6 +7,7 @@
 import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import ShippingSettingsPanel from "@/components/admin/ShippingSettingsPanel";
 
 interface ProductRow {
   id: string;
@@ -198,6 +199,8 @@ export default function AdminProductsPage() {
           </Link>
         </div>
       </div>
+
+      <ShippingSettingsPanel />
 
       {/* 필터 바 */}
       <div className="admin-filter-bar">

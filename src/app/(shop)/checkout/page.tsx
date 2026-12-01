@@ -10,9 +10,9 @@ import { useRouter } from "next/navigation";
 import { useCartStore } from "@/store/cart.store";
 import { useAuthStore } from "@/store/auth.store";
 import Link from "next/link";
+import { calcShippingFee } from "@/lib/shipping";
+import { useShippingSettings } from "@/lib/use-shipping";
 
-const SHIPPING_FREE_THRESHOLD = 50_000;
-const SHIPPING_FEE = 3_000;
 const POINT_REWARD_RATE = 0.01; // 구매금액의 1% 적립
 
 function fmt(n: number) {
@@ -26,6 +26,7 @@ export default function CheckoutPage() {
   const { items, clearCart, updateQuantity } = useCartStore();
   const { masterUser, isLoggedIn, isLoading: authLoading } = useAuthStore();
 
+  const shipping = useShippingSettings();
   const [isDirect, setIsDirect] = useState(false);
   const [directItemId, setDirectItemId] = useState<string | null>(null);
   const [isLoaded, setIsLoaded] = useState(false);
@@ -90,7 +91,7 @@ export default function CheckoutPage() {
 
   // 메인 금액 계산
   const subtotal = checkoutItems.reduce((s, i) => s + i.subtotal, 0);
-  const shippingFee = subtotal >= SHIPPING_FREE_THRESHOLD ? 0 : SHIPPING_FEE;
+  const shippingFee = calcShippingFee(subtotal, shipping);
 
   // 회원 등급 할인 (자동 적용)
   const membershipDiscountRate = membershipInfo?.currentTier?.discount_rate ?? 0;

@@ -5,7 +5,8 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import type { Metadata } from "next";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { createSupabaseServerClient, createSupabaseAdmin } from "@/lib/supabase/server";
+import { loadShipping, SHIPPING_DEFAULT } from "@/lib/shipping";
 import ProductGallery from "@/components/products/ProductGallery";
 import ProductOptions from "@/components/products/ProductOptions";
 import ProductCard from "@/components/products/ProductCard";
@@ -357,11 +358,12 @@ export default async function ProductDetailPage({
   const product = await getProduct(slug);
   if (!product) notFound();
 
-  const [{ options, variants }, videos, relatedProducts, reviewData] = await Promise.all([
+  const [{ options, variants }, videos, relatedProducts, reviewData, shipping] = await Promise.all([
     getProductOptions(product.id),
     getProductVideos(product.id),
     getRelatedProducts(product.id, product.categoryId ?? null),
     getProductReviews(product.id),
+    loadShipping(createSupabaseAdmin()).catch(() => SHIPPING_DEFAULT),
   ]);
 
   const displayPrice = product.salePrice ?? product.basePrice;
@@ -535,7 +537,7 @@ export default async function ProductDetailPage({
               }}
             >
               {[
-                { icon: "🚚", text: "50,000원 이상 구매 시 무료배송" },
+                { icon: "🚚", text: shipping.fee === 0 ? "전 상품 무료배송" : shipping.freeThreshold > 0 ? `${shipping.freeThreshold.toLocaleString("ko-KR")}원 이상 구매 시 무료배송` : `배송비 ${shipping.fee.toLocaleString("ko-KR")}원` },
                 { icon: "✨", text: "구매 시 포인트 1% 적립" },
               ].map((item) => (
                 <div

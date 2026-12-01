@@ -127,7 +127,7 @@ export default async function LiveShoppingPage() {
         <section className="live-hero">
           <div className="live-hero-inner">
             <span className="live-hero-badge">IM MODEL LIVE</span>
-            <h1 className="live-hero-title">아임모델 라이브 크루들의<br />라이브 쇼핑</h1>
+            <h1 className="live-hero-title"><span style={{ whiteSpace: "nowrap" }}>아임모델 라이브</span><br />크루들의 라이브 쇼핑</h1>
             <p className="live-hero-desc">엄선된 인기 뷰티 상품을 특별 혜택가로 만나보세요.</p>
           </div>
         </section>

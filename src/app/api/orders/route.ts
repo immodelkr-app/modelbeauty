@@ -9,9 +9,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseServerClient, createSupabaseAdmin } from "@/lib/supabase/server";
 import { generateOrderNumber } from "@/lib/tosspayments";
 import { getMembershipStatus } from "@/lib/membership";
+import { calcShippingFee, loadShipping } from "@/lib/shipping";
 
-const SHIPPING_FREE_THRESHOLD = 50000;
-const SHIPPING_FEE = 3000;
 
 export async function POST(request: NextRequest) {
   try {
@@ -92,7 +91,7 @@ export async function POST(request: NextRequest) {
 
     // 금액 계산 (서버 검증된 unitPrice 기준)
     const subtotal = verifiedItems.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
-    const shippingFee = subtotal >= SHIPPING_FREE_THRESHOLD ? 0 : SHIPPING_FEE;
+    const shippingFee = calcShippingFee(subtotal, await loadShipping(createSupabaseAdmin()));
 
     // 회원 등급 할인 계산 (subtotal 기준 자동 적용, 아임모델 라이브 로컬 등급 기준)
     let membershipDiscount = 0;

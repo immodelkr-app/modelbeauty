@@ -40,6 +40,10 @@ export default function AdminOrderDetailPage({ params }: { params: Promise<{ id:
   const [shipTracking, setShipTracking] = useState("");
   const [shipSaving, setShipSaving] = useState(false);
   const [shipSaved, setShipSaved] = useState(false);
+  // 기본 택배사는 상품 관리 > 배송 설정 값
+  useEffect(() => {
+    fetch("/api/shipping").then((r) => r.json()).then((res) => res.success && setShipCarrier(res.data.carrierCode)).catch(() => {});
+  }, []);
   const [shipError, setShipError] = useState("");
 
   useEffect(() => {

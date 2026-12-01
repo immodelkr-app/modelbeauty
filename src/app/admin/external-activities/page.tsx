@@ -4,11 +4,18 @@ import { useState, useEffect, useCallback, useMemo } from "react";
 
 const PLATFORM_LABEL: Record<string, string> = {
   youtube: "유튜브",
+  naver: "네이버 쇼핑라이브",
+  coupang: "쿠팡 라이브",
+  grip: "그립",
+  modelbeauty: "모델뷰티 앱",
   tiktok: "틱톡",
   band: "밴드",
   instagram: "인스타",
   etc: "기타",
 };
+const LOCATION_LABEL: Record<string, string> = { studio: "당산 스튜디오", onsite: "출장" };
+const GROUP_LABEL = { vendor: "브랜드별", crew: "크루별", channel: "채널별", location: "장소별", slot: "시간대별" } as const;
+type GroupKey = keyof typeof GROUP_LABEL;
 const STATUS_LABEL: Record<string, string> = { scheduled: "예정", done: "완료", canceled: "취소" };
 const STATUS_STYLE: Record<string, { bg: string; fg: string }> = {
   scheduled: { bg: "#dbeafe", fg: "#1d4ed8" },
@@ -16,12 +23,24 @@ const STATUS_STYLE: Record<string, { bg: string; fg: string }> = {
   canceled: { bg: "#f3f4f6", fg: "#6b7280" },
 };
 
+interface Channel {
+  platform: string;
+  live_stream_id: string | null;
+  sales: number | null;
+  views: number | null;
+  auto_sales: number | null;
+  auto_views: number | null;
+}
 interface Activity {
   id: string;
   crew_label: string;
   crew_ids: string[];
-  platform: string;
+  vendor_id: string | null;
+  location_type: string;
+  location_detail: string | null;
   scheduled_at: string;
+  ended_at: string | null;
+  channels: Channel[];
   title: string;
   url: string | null;
   status: string;
@@ -40,6 +59,9 @@ interface SheetOrder {
   shipped: boolean;
 }
 interface Crew { id: string; name: string; nickname: string | null }
+interface Vendor { id: string; name: string; is_active: boolean }
+interface Stream { id: string; title: string; scheduled_at: string | null }
+type FormChannel = { platform: string; live_stream_id: string; sales: string; views: string };
 
 type Stats = { count: number; total: number; paidTotal: number; unpaid: number; unshipped: number; noPrice: number };
 
@@ -53,6 +75,17 @@ const toDatetimeLocal = (iso: string) => {
   return `${localDate(iso)}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
+const num = (n: number) => n.toLocaleString("ko-KR");
+
+// 앱 라이브와 연결된 채널은 자동값, 나머지는 수기값(미입력=0)
+const chSales = (c: Channel) => (c.live_stream_id ? c.auto_sales ?? 0 : c.sales ?? 0);
+const chViews = (c: Channel) => (c.live_stream_id ? c.auto_views ?? 0 : c.views ?? 0);
+const durationMin = (a: Activity) => (a.ended_at ? Math.round((Date.parse(a.ended_at) - Date.parse(a.scheduled_at)) / 60000) : 0);
+const slotOf = (iso: string) => {
+  const h = new Date(iso).getHours();
+  return h >= 6 && h < 12 ? "오전 (06~12시)" : h >= 12 && h < 18 ? "오후 (12~18시)" : h >= 18 && h < 22 ? "저녁 (18~22시)" : "심야 (22~06시)";
+};
+const fmtTime = (iso: string) => new Date(iso).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false });
 
 function statsOf(orders: SheetOrder[]): Stats {
   const s: Stats = { count: 0, total: 0, paidTotal: 0, unpaid: 0, unshipped: 0, noPrice: 0 };
@@ -67,12 +100,19 @@ function statsOf(orders: SheetOrder[]): Stats {
   return s;
 }
 
-const EMPTY_FORM = { crew_label: "", crew_ids: [] as string[], platform: "youtube", scheduled_at: "", title: "", url: "", status: "scheduled", memo: "" };
+const EMPTY_FORM = {
+  crew_label: "", crew_ids: [] as string[], vendor_id: "", location_type: "studio", location_detail: "",
+  scheduled_at: "", ended_at: "", title: "", url: "", status: "scheduled", memo: "",
+  channels: [{ platform: "youtube", live_stream_id: "", sales: "", views: "" }] as FormChannel[],
+};
 
 export default function AdminExternalActivitiesPage() {
   const [activities, setActivities] = useState<Activity[]>([]);
   const [orders, setOrders] = useState<SheetOrder[]>([]);
   const [crews, setCrews] = useState<Crew[]>([]);
+  const [vendors, setVendors] = useState<Vendor[]>([]);
+  const [streams, setStreams] = useState<Stream[]>([]);
+  const [groupBy, setGroupBy] = useState<GroupKey>("vendor");
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const now = new Date();
@@ -91,6 +131,8 @@ export default function AdminExternalActivitiesPage() {
         setActivities(result.data.activities);
         setOrders(result.data.orders);
         setCrews(result.data.crews);
+        setVendors(result.data.vendors);
+        setStreams(result.data.streams);
         setLastSyncedAt(result.data.lastSyncedAt);
       } else alert(result.error ?? "불러올 수 없습니다.");
     } catch {
@@ -117,10 +159,42 @@ export default function AdminExternalActivitiesPage() {
     [activities, month, crewFilter] // eslint-disable-line react-hooks/exhaustive-deps
   );
 
+  const vendorName = (id: string | null) => (id ? vendors.find((v) => v.id === id)?.name ?? "(삭제된 브랜드)" : "(브랜드 미지정)");
   const crewNames = (a: Activity) => a.crew_ids.map((id) => { const c = crews.find((x) => x.id === id); return c ? c.nickname || c.name : "(삭제된 크루)"; }).join(" + ");
 
   // 활동 ↔ 주문 매칭: 같은 폼 크루 이름 + 같은 방송 날짜
   const ordersOf = (a: Activity) => monthOrders.filter((o) => o.crew_label === a.crew_label && o.broadcast_date === localDate(a.scheduled_at));
+
+  // 방송 매출 = 채널별(수기/앱 자동) + 구글폼 주문 중 입금완료분
+  const metricsOf = (a: Activity) => {
+    const form = statsOf(ordersOf(a));
+    const channelSales = a.channels.reduce((t, c) => t + chSales(c), 0);
+    return { form, sales: channelSales + form.paidTotal, views: a.channels.reduce((t, c) => t + chViews(c), 0), minutes: durationMin(a) };
+  };
+
+  const summary = useMemo(() => {
+    const rows = new Map<string, { count: number; minutes: number; sales: number; views: number }>();
+    const add = (key: string, sales: number, views: number, minutes: number, count = 1) => {
+      const r = rows.get(key) ?? { count: 0, minutes: 0, sales: 0, views: 0 };
+      rows.set(key, { count: r.count + count, minutes: r.minutes + minutes, sales: r.sales + sales, views: r.views + views });
+    };
+    for (const a of monthActivities) {
+      if (a.status === "canceled") continue;
+      const m = metricsOf(a);
+      if (groupBy === "channel") {
+        for (const c of a.channels) add(PLATFORM_LABEL[c.platform] ?? c.platform, chSales(c), chViews(c), m.minutes);
+        if (m.form.paidTotal) add("구글폼 주문 (채널 미구분)", m.form.paidTotal, 0, 0, 0);
+        continue;
+      }
+      const keys =
+        groupBy === "vendor" ? [vendorName(a.vendor_id)]
+        : groupBy === "location" ? [LOCATION_LABEL[a.location_type] ?? a.location_type]
+        : groupBy === "slot" ? [slotOf(a.scheduled_at)]
+        : a.crew_ids.length ? crewNames(a).split(" + ") : [a.crew_label];
+      for (const k of keys) add(k, m.sales, m.views, m.minutes);
+    }
+    return [...rows.entries()].map(([label, r]) => ({ label, ...r })).sort((x, y) => y.sales - x.sales);
+  }, [monthActivities, monthOrders, groupBy, vendors, crews]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const byCrew = useMemo(() => {
     const groups = new Map<string, SheetOrder[]>();
@@ -139,7 +213,12 @@ export default function AdminExternalActivitiesPage() {
     setForm(
       a === "new"
         ? { ...EMPTY_FORM, crew_label: crewFilter !== "all" ? crewFilter : "" }
-        : { crew_label: a.crew_label, crew_ids: a.crew_ids ?? [], platform: a.platform, scheduled_at: toDatetimeLocal(a.scheduled_at), title: a.title, url: a.url ?? "", status: a.status, memo: a.memo ?? "" }
+        : {
+            crew_label: a.crew_label, crew_ids: a.crew_ids ?? [], vendor_id: a.vendor_id ?? "", location_type: a.location_type, location_detail: a.location_detail ?? "",
+            scheduled_at: toDatetimeLocal(a.scheduled_at), ended_at: a.ended_at ? toDatetimeLocal(a.ended_at) : "",
+            title: a.title, url: a.url ?? "", status: a.status, memo: a.memo ?? "",
+            channels: a.channels.map((c) => ({ platform: c.platform, live_stream_id: c.live_stream_id ?? "", sales: c.sales?.toString() ?? "", views: c.views?.toString() ?? "" })),
+          }
     );
   };
 
@@ -151,7 +230,11 @@ export default function AdminExternalActivitiesPage() {
       const res = await fetch(isNew ? "/api/admin/external-activities" : `/api/admin/external-activities/${editing.id}`, {
         method: isNew ? "POST" : "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...form, scheduled_at: form.scheduled_at ? new Date(form.scheduled_at).toISOString() : "" }),
+        body: JSON.stringify({
+          ...form,
+          scheduled_at: form.scheduled_at ? new Date(form.scheduled_at).toISOString() : "",
+          ended_at: form.ended_at ? new Date(form.ended_at).toISOString() : null,
+        }),
       });
       const result = await res.json();
       if (result.success) {
@@ -182,12 +265,20 @@ export default function AdminExternalActivitiesPage() {
     const XLSX = await import("xlsx");
     const wb = XLSX.utils.book_new();
     const actRows = monthActivities.map((a) => {
-      const s = statsOf(ordersOf(a));
+      const m = metricsOf(a);
+      const s = m.form;
       return {
         "방송일시": new Date(a.scheduled_at).toLocaleString("ko-KR"),
+        "종료": a.ended_at ? fmtTime(a.ended_at) : "",
+        "방송시간(분)": m.minutes || "",
+        "시간대": slotOf(a.scheduled_at),
         "크루": a.crew_label,
         "출연크루": crewNames(a),
-        "플랫폼": PLATFORM_LABEL[a.platform] ?? a.platform,
+        "브랜드": vendorName(a.vendor_id),
+        "장소": `${LOCATION_LABEL[a.location_type] ?? a.location_type}${a.location_detail ? ` (${a.location_detail})` : ""}`,
+        "채널": a.channels.map((c) => PLATFORM_LABEL[c.platform] ?? c.platform).join(", "),
+        "총매출": m.sales,
+        "조회수": m.views,
         "제목": a.title,
         "링크": a.url ?? "",
         "상태": STATUS_LABEL[a.status] ?? a.status,
@@ -212,20 +303,29 @@ export default function AdminExternalActivitiesPage() {
       "입금확인": o.paid ? "O" : "",
       "발송": o.shipped ? "O" : "",
     }));
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(actRows), "외부활동");
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(actRows), "방송목록");
+    XLSX.utils.book_append_sheet(
+      wb,
+      XLSX.utils.json_to_sheet(summary.map((r) => ({ [GROUP_LABEL[groupBy]]: r.label, "방송수": r.count, "방송시간(분)": r.minutes, "매출": r.sales, "조회수": r.views, "시간당매출": r.minutes ? Math.round((r.sales / r.minutes) * 60) : "" }))),
+      `집계_${GROUP_LABEL[groupBy]}`
+    );
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(crewRows), "크루별집계");
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(orderRows), "주문내역");
-    XLSX.writeFile(wb, `외부활동_${crewFilter === "all" ? "전체" : crewFilter}_${month}.xlsx`);
+    XLSX.writeFile(wb, `크루방송_${crewFilter === "all" ? "전체" : crewFilter}_${month}.xlsx`);
   };
 
-  const set = (k: Exclude<keyof typeof EMPTY_FORM, "crew_ids">) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
+  const set = (k: Exclude<keyof typeof EMPTY_FORM, "crew_ids" | "channels">) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
     setForm((f) => ({ ...f, [k]: e.target.value }));
+  const setChannel = (platform: string, patch: Partial<FormChannel>) =>
+    setForm((f) => ({ ...f, channels: f.channels.map((c) => (c.platform === platform ? { ...c, ...patch } : c)) }));
+  const toggleChannel = (platform: string, on: boolean) =>
+    setForm((f) => ({ ...f, channels: on ? [...f.channels, { platform, live_stream_id: "", sales: "", views: "" }] : f.channels.filter((c) => c.platform !== platform) }));
 
   return (
     <>
       <div className="admin-section-header">
         <h1 className="admin-section-title">
-          크루 외부 활동{" "}
+          크루 방송 관리{" "}
           <span style={{ fontSize: "0.9rem", fontWeight: 500, color: "#9ca3af" }}>({monthActivities.length}건)</span>
         </h1>
         <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", alignItems: "center" }}>
@@ -235,7 +335,7 @@ export default function AdminExternalActivitiesPage() {
             {crewLabels.map((l) => <option key={l} value={l}>{l}</option>)}
           </select>
           <button className="admin-btn admin-btn-secondary admin-btn-sm" onClick={handleExcel} disabled={loading}>📥 엑셀 다운로드</button>
-          <button className="admin-btn admin-btn-primary admin-btn-sm" onClick={() => openForm("new")}>+ 활동 등록</button>
+          <button className="admin-btn admin-btn-primary admin-btn-sm" onClick={() => openForm("new")}>+ 방송 등록</button>
         </div>
       </div>
 
@@ -245,6 +345,42 @@ export default function AdminExternalActivitiesPage() {
         {" · "}시트 주문은 10분마다 자동 반영되며 고객 이름·연락처·주소는 가져오지 않습니다.
         {unmatchedCount > 0 && <span style={{ color: "#b45309" }}> · 일정이 등록되지 않은 방송날짜의 주문 {unmatchedCount}건</span>}
       </p>
+
+      <div className="admin-card" style={{ marginBottom: "1rem" }}>
+        <div style={{ display: "flex", gap: "0.35rem", flexWrap: "wrap", padding: "0.75rem 1rem 0" }}>
+          {(Object.keys(GROUP_LABEL) as GroupKey[]).map((k) => (
+            <button key={k} onClick={() => setGroupBy(k)} className={`admin-btn admin-btn-sm ${groupBy === k ? "admin-btn-primary" : "admin-btn-secondary"}`} aria-pressed={groupBy === k}>
+              {GROUP_LABEL[k]}
+            </button>
+          ))}
+        </div>
+        <div className="admin-table-wrap">
+          {summary.length === 0 ? (
+            <div style={{ padding: "1.5rem", textAlign: "center", color: "#9ca3af", fontSize: "0.85rem" }}>이 달 집계할 방송이 없습니다</div>
+          ) : (
+            <table className="admin-table">
+              <thead>
+                <tr><th>{GROUP_LABEL[groupBy].replace("별", "")}</th><th>방송수</th><th>방송시간</th><th>매출</th><th>조회수</th><th>시간당 매출</th></tr>
+              </thead>
+              <tbody>
+                {summary.map((r) => (
+                  <tr key={r.label}>
+                    <td style={{ fontWeight: 700 }}>{r.label}</td>
+                    <td>{r.count}회</td>
+                    <td>{r.minutes ? `${Math.floor(r.minutes / 60)}시간 ${r.minutes % 60}분` : "-"}</td>
+                    <td style={{ color: "#15803d", fontWeight: 700 }}>{won(r.sales)}</td>
+                    <td>{num(r.views)}</td>
+                    <td>{r.minutes ? won(Math.round((r.sales / r.minutes) * 60)) : "-"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+        <p style={{ margin: 0, padding: "0.5rem 1rem 0.75rem", fontSize: "0.75rem", color: "#6b7280" }}>
+          매출 = 채널별 입력 매출(모델뷰티 앱은 결제완료 주문 자동) + 구글폼 주문 중 입금완료분. 취소된 방송 제외. 공동 방송은 크루별 집계에서 각 크루에 전액 반영됩니다.
+        </p>
+      </div>
 
       {byCrew.length > 0 && (
         <div className="admin-card" style={{ marginBottom: "1rem" }}>
@@ -278,25 +414,42 @@ export default function AdminExternalActivitiesPage() {
           ) : monthActivities.length === 0 ? (
             <div className="admin-empty">
               <div className="admin-empty-icon">📅</div>
-              <p className="admin-empty-title">이 달에 등록된 외부 활동이 없습니다</p>
+              <p className="admin-empty-title">이 달에 등록된 방송이 없습니다</p>
             </div>
           ) : (
             <table className="admin-table">
               <thead>
-                <tr><th>방송일시</th><th>크루</th><th>플랫폼</th><th>제목</th><th>상태</th><th>주문</th><th>입금완료</th><th>미입금</th><th>발송대기</th><th>관리</th></tr>
+                <tr><th>방송일시</th><th>크루</th><th>브랜드·장소</th><th>채널 (매출·조회수)</th><th>제목</th><th>상태</th><th>구글폼 주문</th><th>총매출</th><th>관리</th></tr>
               </thead>
               <tbody>
                 {monthActivities.map((a) => {
-                  const s = statsOf(ordersOf(a));
+                  const m = metricsOf(a);
+                  const s = m.form;
                   const st = STATUS_STYLE[a.status] ?? STATUS_STYLE.canceled;
                   return (
                     <tr key={a.id}>
-                      <td style={{ fontSize: "0.8rem", whiteSpace: "nowrap" }}>{new Date(a.scheduled_at).toLocaleString("ko-KR", { month: "numeric", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit" })}</td>
+                      <td style={{ fontSize: "0.8rem", whiteSpace: "nowrap" }}>
+                        {new Date(a.scheduled_at).toLocaleString("ko-KR", { month: "numeric", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit" })}
+                        {a.ended_at && <div style={{ fontSize: "0.72rem", color: "#6b7280" }}>~ {fmtTime(a.ended_at)} ({m.minutes}분)</div>}
+                      </td>
                       <td style={{ fontSize: "0.82rem", fontWeight: 700 }}>
                         {a.crew_label}
                         {a.crew_ids.length > 0 && <div style={{ fontSize: "0.72rem", fontWeight: 500, color: "#6b7280" }}>{crewNames(a)}</div>}
                       </td>
-                      <td style={{ fontSize: "0.8rem" }}>{PLATFORM_LABEL[a.platform] ?? a.platform}</td>
+                      <td style={{ fontSize: "0.8rem" }}>
+                        <div style={{ fontWeight: 700 }}>{vendorName(a.vendor_id)}</div>
+                        <div style={{ fontSize: "0.72rem", color: "#6b7280" }}>{LOCATION_LABEL[a.location_type] ?? a.location_type}{a.location_detail ? ` · ${a.location_detail}` : ""}</div>
+                      </td>
+                      <td style={{ fontSize: "0.78rem", whiteSpace: "nowrap" }}>
+                        {a.channels.map((c) => (
+                          <div key={c.platform}>
+                            <b>{PLATFORM_LABEL[c.platform] ?? c.platform}</b>{" "}
+                            {c.live_stream_id
+                              ? <span style={{ color: "#2563eb" }}>{won(chSales(c))} · {num(chViews(c))}명 (자동)</span>
+                              : <span style={{ color: c.sales == null && c.views == null ? "#b45309" : undefined }}>{c.sales == null && c.views == null ? "결과 미입력" : `${won(c.sales ?? 0)} · ${num(c.views ?? 0)}회`}</span>}
+                          </div>
+                        ))}
+                      </td>
                       <td style={{ maxWidth: 240, fontSize: "0.85rem" }}>
                         {a.url ? <a href={a.url} target="_blank" rel="noopener noreferrer" style={{ color: "#2563eb" }}>{a.title}</a> : a.title}
                         {a.memo && <div style={{ fontSize: "0.72rem", color: "#9ca3af", whiteSpace: "pre-wrap" }}>{a.memo}</div>}
@@ -306,10 +459,14 @@ export default function AdminExternalActivitiesPage() {
                           {STATUS_LABEL[a.status] ?? a.status}
                         </span>
                       </td>
-                      <td style={{ fontSize: "0.82rem" }}>{s.count}건 · {won(s.total)}</td>
-                      <td style={{ fontSize: "0.82rem", color: "#15803d", fontWeight: 700 }}>{won(s.paidTotal)}</td>
-                      <td style={{ fontSize: "0.82rem" }}>{s.unpaid}건</td>
-                      <td style={{ fontSize: "0.82rem" }}>{s.unshipped}건</td>
+                      <td style={{ fontSize: "0.78rem", whiteSpace: "nowrap" }}>
+                        {s.count}건 · 입금 {won(s.paidTotal)}
+                        {(s.unpaid > 0 || s.unshipped > 0) && <div style={{ fontSize: "0.72rem", color: "#6b7280" }}>미입금 {s.unpaid} · 발송대기 {s.unshipped}</div>}
+                      </td>
+                      <td style={{ fontSize: "0.85rem", color: "#15803d", fontWeight: 700, whiteSpace: "nowrap" }}>
+                        {won(m.sales)}
+                        <div style={{ fontSize: "0.72rem", fontWeight: 500, color: "#6b7280" }}>조회 {num(m.views)}</div>
+                      </td>
                       <td>
                         <div style={{ display: "flex", gap: "0.35rem" }}>
                           <button onClick={() => openForm(a)} className="admin-btn admin-btn-secondary admin-btn-sm">수정</button>
@@ -327,9 +484,9 @@ export default function AdminExternalActivitiesPage() {
 
       {editing && (
         <div className="admin-modal-overlay">
-          <div className="admin-modal-container" style={{ maxWidth: 560 }}>
+          <div className="admin-modal-container" style={{ maxWidth: 620 }}>
             <div className="admin-modal-header">
-              <h2 className="admin-modal-title">{editing === "new" ? "외부 활동 등록" : "외부 활동 수정"}</h2>
+              <h2 className="admin-modal-title">{editing === "new" ? "방송 등록" : "방송 수정"}</h2>
               <button onClick={() => setEditing(null)} className="admin-modal-close-btn" aria-label="닫기">✕</button>
             </div>
             <div className="admin-modal-body" style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
@@ -356,10 +513,12 @@ export default function AdminExternalActivitiesPage() {
               </div>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.75rem" }}>
                 <div className="admin-field">
-                  <label className="admin-label admin-label-required" htmlFor="ea-platform">플랫폼</label>
-                  <select id="ea-platform" className="admin-select" value={form.platform} onChange={set("platform")}>
-                    {Object.entries(PLATFORM_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                  <label className="admin-label" htmlFor="ea-vendor">브랜드</label>
+                  <select id="ea-vendor" className="admin-select" value={form.vendor_id} onChange={set("vendor_id")}>
+                    <option value="">(선택 안 함)</option>
+                    {vendors.filter((v) => v.is_active || v.id === form.vendor_id).map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
                   </select>
+                  <p className="admin-input-hint">브랜드는 &quot;업체 관리&quot;에서 추가합니다.</p>
                 </div>
                 <div className="admin-field">
                   <label className="admin-label admin-label-required" htmlFor="ea-status">상태</label>
@@ -368,9 +527,61 @@ export default function AdminExternalActivitiesPage() {
                   </select>
                 </div>
               </div>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 2fr", gap: "0.75rem" }}>
+                <div className="admin-field">
+                  <label className="admin-label admin-label-required" htmlFor="ea-loc">장소</label>
+                  <select id="ea-loc" className="admin-select" value={form.location_type} onChange={set("location_type")}>
+                    {Object.entries(LOCATION_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                  </select>
+                </div>
+                <div className="admin-field">
+                  <label className="admin-label" htmlFor="ea-locd">장소 상세</label>
+                  <input id="ea-locd" className="admin-input" value={form.location_detail} onChange={set("location_detail")} maxLength={200} placeholder={form.location_type === "onsite" ? "예: 소고 성수 매장" : "예: A룸"} />
+                </div>
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.75rem" }}>
+                <div className="admin-field">
+                  <label className="admin-label admin-label-required" htmlFor="ea-at">시작</label>
+                  <input id="ea-at" type="datetime-local" className="admin-input" value={form.scheduled_at} onChange={set("scheduled_at")} />
+                </div>
+                <div className="admin-field">
+                  <label className="admin-label" htmlFor="ea-end">종료</label>
+                  <input id="ea-end" type="datetime-local" className="admin-input" value={form.ended_at} onChange={set("ended_at")} min={form.scheduled_at || undefined} />
+                </div>
+              </div>
               <div className="admin-field">
-                <label className="admin-label admin-label-required" htmlFor="ea-at">방송 일시</label>
-                <input id="ea-at" type="datetime-local" className="admin-input" value={form.scheduled_at} onChange={set("scheduled_at")} />
+                <span className="admin-label admin-label-required">송출 채널 · 결과</span>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem 1rem", marginBottom: "0.5rem" }}>
+                  {Object.entries(PLATFORM_LABEL).map(([v, l]) => (
+                    <label key={v} style={{ display: "flex", alignItems: "center", gap: "0.3rem", fontSize: "0.85rem", cursor: "pointer" }}>
+                      <input type="checkbox" checked={form.channels.some((c) => c.platform === v)} onChange={(e) => toggleChannel(v, e.target.checked)} />
+                      {l}
+                    </label>
+                  ))}
+                </div>
+                {form.channels.map((c) => (
+                  <div key={c.platform} style={{ display: "grid", gridTemplateColumns: "7rem 1fr 1fr", gap: "0.5rem", alignItems: "center", marginBottom: "0.4rem" }}>
+                    <b style={{ fontSize: "0.82rem" }}>{PLATFORM_LABEL[c.platform]}</b>
+                    {c.platform === "modelbeauty" ? (
+                      <>
+                        <select className="admin-select" value={c.live_stream_id} onChange={(e) => setChannel(c.platform, { live_stream_id: e.target.value })} aria-label="연결할 앱 라이브" style={{ gridColumn: c.live_stream_id ? "span 2" : undefined }}>
+                          <option value="">(앱 라이브 연결 안 함 · 수기 입력)</option>
+                          {streams.map((st) => <option key={st.id} value={st.id}>{st.scheduled_at ? `${localDate(st.scheduled_at)} ` : ""}{st.title}</option>)}
+                        </select>
+                        {!c.live_stream_id && <input className="admin-input" inputMode="numeric" placeholder="매출(원)" value={c.sales} onChange={(e) => setChannel(c.platform, { sales: e.target.value })} aria-label="모델뷰티 앱 매출" />}
+                      </>
+                    ) : (
+                      <>
+                        <input className="admin-input" inputMode="numeric" placeholder="매출(원)" value={c.sales} onChange={(e) => setChannel(c.platform, { sales: e.target.value })} aria-label={`${PLATFORM_LABEL[c.platform]} 매출`} />
+                        <input className="admin-input" inputMode="numeric" placeholder="조회수" value={c.views} onChange={(e) => setChannel(c.platform, { views: e.target.value })} aria-label={`${PLATFORM_LABEL[c.platform]} 조회수`} />
+                      </>
+                    )}
+                  </div>
+                ))}
+                <p className="admin-input-hint">
+                  방송 후 각 플랫폼 화면을 보고 입력하세요. 비워두면 &quot;결과 미입력&quot;으로 표시됩니다. 모델뷰티 앱 라이브를 연결하면 결제완료 매출·시청자가 자동 집계됩니다.
+                  구글폼으로 받은 주문은 자동 합산되니 채널 매출에 중복 입력하지 마세요.
+                </p>
               </div>
               <div className="admin-field">
                 <label className="admin-label admin-label-required" htmlFor="ea-title">제목·내용</label>

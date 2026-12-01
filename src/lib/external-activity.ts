@@ -1,13 +1,21 @@
-// 크루 외부 활동 입력 검증 (POST/PATCH 공용)
+// 크루 외부 방송(방송 1건) 입력 검증 (POST/PATCH 공용)
 
-export const PLATFORMS = ["youtube", "tiktok", "band", "instagram", "etc"] as const;
+import type { createSupabaseAdmin } from "@/lib/supabase/server";
+
+export const PLATFORMS = ["youtube", "naver", "coupang", "grip", "modelbeauty", "tiktok", "band", "instagram", "etc"] as const;
 export const STATUSES = ["scheduled", "done", "canceled"] as const;
+export const LOCATIONS = ["studio", "onsite"] as const;
+
+export type ChannelInput = { platform: string; live_stream_id: string | null; sales: number | null; views: number | null };
 
 export type ActivityInput = {
   crew_label: string;
   crew_ids: string[];
-  platform: string;
+  vendor_id: string | null;
+  location_type: string;
+  location_detail: string | null;
   scheduled_at: string;
+  ended_at: string | null;
   title: string;
   url: string | null;
   status: string;
@@ -16,33 +24,78 @@ export type ActivityInput = {
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function parseActivity(body: any): { data?: ActivityInput; error?: string } {
+// 빈칸 = 미입력(null), 그 외엔 0 이상 정수만
+function optInt(v: unknown): number | null | undefined {
+  if (v == null || String(v).trim() === "") return null;
+  const n = Number(String(v).replace(/,/g, ""));
+  return Number.isSafeInteger(n) && n >= 0 && n < 2_000_000_000 ? n : undefined;
+}
+
+export function parseActivity(body: any): { data?: ActivityInput; channels?: ChannelInput[]; error?: string } {
   const crew_label = String(body?.crew_label ?? "").trim();
   const title = String(body?.title ?? "").trim();
   const url = String(body?.url ?? "").trim();
   const memo = String(body?.memo ?? "").trim();
+  const location_detail = String(body?.location_detail ?? "").trim();
+  const vendor_id = String(body?.vendor_id ?? "").trim() || null;
   const crew_ids: string[] = Array.isArray(body?.crew_ids) ? [...new Set(body.crew_ids.map(String))] as string[] : [];
   const ts = Date.parse(String(body?.scheduled_at ?? ""));
+  const endTs = body?.ended_at ? Date.parse(String(body.ended_at)) : null;
 
   if (!crew_label || crew_label.length > 100) return { error: "구글폼 크루 이름을 입력해주세요." };
   if (!title || title.length > 200) return { error: "제목을 입력해주세요. (200자 이내)" };
-  if (!PLATFORMS.includes(body?.platform)) return { error: "플랫폼을 선택해주세요." };
   if (!STATUSES.includes(body?.status ?? "scheduled")) return { error: "상태 값이 올바르지 않습니다." };
-  if (Number.isNaN(ts)) return { error: "방송 일시를 입력해주세요." };
+  if (!LOCATIONS.includes(body?.location_type ?? "studio")) return { error: "장소 값이 올바르지 않습니다." };
+  if (Number.isNaN(ts)) return { error: "방송 시작 시각을 입력해주세요." };
+  if (endTs !== null && (Number.isNaN(endTs) || endTs <= ts)) return { error: "종료 시각은 시작 시각보다 뒤여야 합니다." };
   if (crew_ids.length > 10 || crew_ids.some((c) => !UUID_RE.test(c))) return { error: "크루 선택이 올바르지 않습니다." };
+  if (vendor_id && !UUID_RE.test(vendor_id)) return { error: "브랜드 선택이 올바르지 않습니다." };
   if (url && !/^https?:\/\//i.test(url)) return { error: "링크는 http:// 또는 https:// 로 시작해야 합니다." };
   if (memo.length > 2000) return { error: "메모는 2000자 이내로 입력해주세요." };
+  if (location_detail.length > 200) return { error: "장소 상세는 200자 이내로 입력해주세요." };
+
+  const rawChannels: any[] = Array.isArray(body?.channels) ? body.channels : [];
+  if (rawChannels.length === 0) return { error: "송출 채널을 하나 이상 선택해주세요." };
+  const channels: ChannelInput[] = [];
+  for (const c of rawChannels) {
+    if (!PLATFORMS.includes(c?.platform)) return { error: "채널 값이 올바르지 않습니다." };
+    if (channels.some((x) => x.platform === c.platform)) return { error: "같은 채널이 중복되었습니다." };
+    const sales = optInt(c?.sales);
+    const views = optInt(c?.views);
+    if (sales === undefined || views === undefined) return { error: "매출·조회수는 0 이상의 숫자로 입력해주세요." };
+    const live_stream_id = c.platform === "modelbeauty" ? String(c?.live_stream_id ?? "").trim() || null : null;
+    if (live_stream_id && !UUID_RE.test(live_stream_id)) return { error: "앱 라이브 선택이 올바르지 않습니다." };
+    channels.push({ platform: c.platform, live_stream_id, sales, views });
+  }
 
   return {
+    channels,
     data: {
       crew_label,
       crew_ids,
-      platform: body.platform,
+      vendor_id,
+      location_type: body?.location_type ?? "studio",
+      location_detail: location_detail || null,
       scheduled_at: new Date(ts).toISOString(),
+      ended_at: endTs === null ? null : new Date(endTs).toISOString(),
       title,
       url: url || null,
       status: body?.status ?? "scheduled",
       memo: memo || null,
     },
   };
+}
+
+// 채널 행 교체: 먼저 upsert 후 빠진 채널만 삭제 → 중간 실패해도 기존 입력값이 사라지지 않음
+export async function saveChannels(admin: ReturnType<typeof createSupabaseAdmin>, activityId: string, channels: ChannelInput[]) {
+  const { error } = await admin
+    .from("crew_external_activity_channels")
+    .upsert(channels.map((c) => ({ ...c, activity_id: activityId })), { onConflict: "activity_id,platform" });
+  if (error) throw error;
+  const { error: delErr } = await admin
+    .from("crew_external_activity_channels")
+    .delete()
+    .eq("activity_id", activityId)
+    .not("platform", "in", `(${channels.map((c) => c.platform).join(",")})`);
+  if (delErr) throw delErr;
 }

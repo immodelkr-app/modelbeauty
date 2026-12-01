@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth-admin";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
-import { parseActivity } from "@/lib/external-activity";
+import { parseActivity, saveChannels } from "@/lib/external-activity";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -12,12 +12,14 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
 
   try {
     const { id } = await params;
-    const { data, error: invalid } = parseActivity(await request.json());
-    if (!data) return NextResponse.json({ success: false, error: invalid }, { status: 400 });
+    const { data, channels, error: invalid } = parseActivity(await request.json());
+    if (!data || !channels) return NextResponse.json({ success: false, error: invalid }, { status: 400 });
 
     const admin = createSupabaseAdmin();
-    const { error } = await admin.from("crew_external_activities").update(data).eq("id", id);
+    const { data: rows, error } = await admin.from("crew_external_activities").update(data).eq("id", id).select("id");
     if (error) throw error;
+    if (!rows?.length) return NextResponse.json({ success: false, error: "방송을 찾을 수 없습니다." }, { status: 404 });
+    await saveChannels(admin, id, channels);
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("[PATCH /api/admin/external-activities/[id]]", error);

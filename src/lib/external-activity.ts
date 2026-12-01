@@ -99,3 +99,19 @@ export async function saveChannels(admin: ReturnType<typeof createSupabaseAdmin>
     .not("platform", "in", `(${channels.map((c) => c.platform).join(",")})`);
   if (delErr) throw delErr;
 }
+
+// 크루 화면의 결과 입력: [{ platform, sales, views }]만 받는다
+export function parseResults(body: any): { results?: { platform: string; sales: number | null; views: number | null }[]; error?: string } {
+  const raw: any[] = Array.isArray(body?.results) ? body.results : [];
+  if (raw.length === 0 || raw.length > PLATFORMS.length) return { error: "입력할 채널이 없습니다." };
+  const results: { platform: string; sales: number | null; views: number | null }[] = [];
+  for (const r of raw) {
+    if (!PLATFORMS.includes(r?.platform)) return { error: "채널 값이 올바르지 않습니다." };
+    if (results.some((x) => x.platform === r.platform)) return { error: "같은 채널이 중복되었습니다." };
+    const sales = optInt(r?.sales);
+    const views = optInt(r?.views);
+    if (sales === undefined || views === undefined) return { error: "매출·조회수는 0 이상의 숫자로 입력해주세요." };
+    results.push({ platform: r.platform as string, sales, views });
+  }
+  return { results };
+}

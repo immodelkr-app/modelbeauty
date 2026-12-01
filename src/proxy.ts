@@ -8,7 +8,7 @@ import type { NextRequest } from "next/server";
 import { createServerClient } from "@supabase/ssr";
 
 // 로그인이 필요한 보호 경로
-const PROTECTED_PATHS = ["/account", "/orders", "/checkout", "/mypage", "/points", "/coupons"];
+const PROTECTED_PATHS = ["/account", "/orders", "/checkout", "/mypage", "/points", "/coupons", "/crew"];
 
 // 로그인 상태에서 접근 불가한 경로 (로그인 페이지)
 const AUTH_PATHS = ["/login"];

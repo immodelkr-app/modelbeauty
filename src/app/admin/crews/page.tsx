@@ -15,6 +15,7 @@ interface LiveCrew {
   ivs_ingest_endpoint: string | null;
   ivs_stream_key: string | null;
   ivs_playback_url: string | null;
+  auth_user_id: string | null;
   created_at: string;
 }
 
@@ -210,6 +211,23 @@ export default function AdminCrewsPage() {
     }
   };
 
+  // 크루 전용 화면(/crew) 로그인용 계정 연결 — 크루 연락처로 가입된 모델뷰티 계정을 찾는다
+  const handleLink = async (crew: LiveCrew) => {
+    const linked = !!crew.auth_user_id;
+    if (!confirm(linked ? `"${crew.nickname}" 크루의 앱 계정 연결을 해제할까요?
+해제하면 크루 화면(/crew)에 들어갈 수 없습니다.` : `"${crew.nickname}" 크루의 연락처(${crew.phone})로 가입된 모델뷰티 계정을 찾아 연결할까요?`)) return;
+    try {
+      const res = await fetch(`/api/admin/crews/${crew.id}/link`, { method: linked ? "DELETE" : "POST" });
+      const result = await res.json();
+      if (!result.success) return alert(result.error ?? "처리에 실패했습니다.");
+      if (!linked) alert(`✅ 연결된 계정: ${result.data.account}
+본인 계정이 맞는지 확인해 주세요. 크루는 로그인 후 modelbeauty.kr/crew 에서 방송을 확인합니다.`);
+      fetchCrews();
+    } catch {
+      alert("네트워크 오류가 발생했습니다.");
+    }
+  };
+
   // Handle decryption request for a specific crew member
   const handleDecrypt = async (crewId: string) => {
     if (decryptedValues[crewId]) {
@@ -279,6 +297,7 @@ export default function AdminCrewsPage() {
                   <th>이름 (실명)</th>
                   <th>닉네임</th>
                   <th>연락처</th>
+                  <th>앱 계정</th>
                   <th>주민등록번호</th>
                   <th>정산 은행</th>
                   <th>계좌번호</th>
@@ -306,6 +325,16 @@ export default function AdminCrewsPage() {
                         <td style={{ fontWeight: 600 }}>{crew.name}</td>
                         <td>{crew.nickname}</td>
                         <td className="admin-text-mono">{crew.phone}</td>
+                        <td>
+                          <button
+                            onClick={() => handleLink(crew)}
+                            className="admin-btn admin-btn-sm"
+                            style={{ fontSize: "0.72rem", fontWeight: 700, ...(crew.auth_user_id ? { background: "#f0fdf4", color: "#15803d", borderColor: "#86efac" } : {}) }}
+                            title={crew.auth_user_id ? "클릭하면 연결 해제" : "크루 연락처로 가입된 계정을 찾아 연결"}
+                          >
+                            {crew.auth_user_id ? "✅ 연결됨" : "🔗 계정 연결"}
+                          </button>
+                        </td>
                         <td className="admin-text-mono" style={{ whiteSpace: "nowrap" }}>
                           <span style={{ color: isDecrypted ? "#ef4444" : "inherit" }}>
                             {displayRRN}
@@ -384,7 +413,7 @@ export default function AdminCrewsPage() {
                       {/* IVS 채널 정보 확장 행 */}
                       {isExpanded && hasIvs && (
                         <tr key={`${crew.id}-ivs`} style={{ background: "#f0f9ff" }}>
-                          <td colSpan={10} style={{ padding: "1rem 1.5rem" }}>
+                          <td colSpan={11} style={{ padding: "1rem 1.5rem" }}>
                             <div style={{ fontSize: "0.8125rem", color: "#1e40af", fontWeight: 700, marginBottom: "0.75rem" }}>
                               📡 {crew.nickname} — 전용 송출 정보 (프리즘 라이브 앱에 1회만 입력)
                             </div>

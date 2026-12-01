@@ -851,8 +851,8 @@ body {
 /* SVG 글자(HeroTitle) — 칸 폭에 맞춰 통째로 늘고 줄어든다. 앱의 글자 크기 확대 영향 없음 */
 .hero-title-svg {
   display: block;
-  width: 92%;
-  max-width: 30rem;
+  width: 70%; /* 모바일에서 LIVE가 화면을 다 덮지 않게 */
+  max-width: 22rem;
   height: auto;
   overflow: visible;
   fill: var(--mb-gray-900);

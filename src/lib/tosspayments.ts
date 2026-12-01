@@ -178,6 +178,22 @@ export async function getPaymentByOrderId(
   return data as TossPaymentResponse;
 }
 
+/**
+ * orderId로 결제 조회 — 토스에 결제 기록이 아예 없으면(404) null.
+ * 그 외 오류는 throw (호출 측에서 "모르면 건드리지 않기"로 처리)
+ */
+export async function findPaymentByOrderId(
+  orderId: string
+): Promise<TossPaymentResponse | null> {
+  const res = await tossApiFetch(`/payments/orders/${orderId}`);
+  if (res.status === 404) return null;
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.message || `토스페이먼츠 결제 조회 실패: ${res.status}`);
+  }
+  return data as TossPaymentResponse;
+}
+
 // ── 유틸리티 ──────────────────────────────────────────────
 
 /**

@@ -2,12 +2,12 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { LOCATIONS, LOCATION_LABEL, locationText } from "@/lib/external-activity";
 
 const PLATFORM_LABEL: Record<string, string> = {
   youtube: "유튜브", naver: "네이버 쇼핑라이브", coupang: "쿠팡 라이브", grip: "그립", modelbeauty: "모델뷰티 앱",
   tiktok: "틱톡", band: "밴드", instagram: "인스타", etc: "기타",
 };
-const LOCATION_LABEL: Record<string, string> = { studio: "당산 스튜디오", onsite: "출장" };
 const STATUS_LABEL: Record<string, string> = { scheduled: "예정", done: "완료", canceled: "취소" };
 
 interface Channel { platform: string; live_stream_id: string | null; sales: number | null; views: number | null }
@@ -219,7 +219,7 @@ export default function CrewHomePage() {
 
                   <dl style={{ display: "grid", gridTemplateColumns: "4.5rem 1fr", gap: "0.3rem 0.5rem", margin: "0.5rem 0", fontSize: "0.92rem" }}>
                     <dt style={{ color: "#6b7280" }}>브랜드</dt><dd style={{ margin: 0, fontWeight: 600 }}>{b.vendor?.name ?? "-"}</dd>
-                    <dt style={{ color: "#6b7280" }}>장소</dt><dd style={{ margin: 0 }}>{LOCATION_LABEL[b.location_type] ?? b.location_type}{b.location_detail ? ` · ${b.location_detail}` : ""}</dd>
+                    <dt style={{ color: "#6b7280" }}>장소</dt><dd style={{ margin: 0 }}>{locationText(b.location_type, b.location_detail)}</dd>
                     <dt style={{ color: "#6b7280" }}>채널</dt>
                     <dd style={{ margin: 0 }}>
                       {b.channels.map((c) => (
@@ -324,19 +324,28 @@ export default function CrewHomePage() {
                 {vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
               </select>
             </label>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: 8 }}>
-              <label style={field}>
-                장소
-                <select style={input} value={sForm.location_type} onChange={setS("location_type")}>
-                  <option value="studio">당산 스튜디오</option>
-                  <option value="onsite">출장</option>
-                </select>
-              </label>
-              <label style={field}>
-                장소 상세
-                <input style={input} value={sForm.location_detail} onChange={setS("location_detail")} maxLength={200} placeholder={sForm.location_type === "onsite" ? "업체 매장명" : "선택"} />
-              </label>
-            </div>
+            <fieldset style={{ border: 0, margin: 0, padding: 0 }}>
+              <legend style={{ ...field, marginBottom: 6 }}>방송 장소</legend>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
+                {LOCATIONS.map((v) => {
+                  const on = sForm.location_type === v;
+                  return (
+                    <button
+                      key={v}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => setSForm((f) => ({ ...f, location_type: v }))}
+                      style={{ padding: "0.7rem 0.5rem", borderRadius: 12, fontSize: "0.92rem", border: on ? "2px solid #db2777" : "1px solid #d1d5db", background: on ? "#fdf2f8" : "#fff", color: on ? "#be185d" : "#374151", fontWeight: on ? 700 : 500 }}
+                    >
+                      {v === "onsite" ? "기타 (직접 입력)" : LOCATION_LABEL[v]}
+                    </button>
+                  );
+                })}
+              </div>
+              {sForm.location_type === "onsite" && (
+                <input style={{ ...input, marginTop: 8 }} value={sForm.location_detail} onChange={setS("location_detail")} maxLength={200} placeholder="장소를 입력해주세요 (예: 소고 성수 매장)" aria-label="기타 장소" />
+              )}
+            </fieldset>
             <fieldset style={{ border: 0, margin: 0, padding: 0 }}>
               <legend style={{ ...field, marginBottom: 6 }}>송출 채널 (여러 개 선택 가능)</legend>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>

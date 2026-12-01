@@ -4,7 +4,18 @@ import type { createSupabaseAdmin } from "@/lib/supabase/server";
 
 export const PLATFORMS = ["youtube", "naver", "coupang", "grip", "modelbeauty", "tiktok", "band", "instagram", "etc"] as const;
 export const STATUSES = ["scheduled", "done", "canceled"] as const;
-export const LOCATIONS = ["studio", "onsite"] as const;
+// 방송실: studio(=당산, 초기값 호환) · jamsil · namdaemun, 그 외 장소는 onsite + location_detail 필수
+export const LOCATIONS = ["jamsil", "namdaemun", "studio", "onsite"] as const;
+export const LOCATION_LABEL: Record<string, string> = {
+  jamsil: "잠실 스튜디오 (SOGO)",
+  namdaemun: "헤이남대문 스튜디오",
+  studio: "당산 스튜디오",
+  onsite: "기타 장소",
+  app: "앱 라이브 (장소 미지정)",
+};
+// 화면 표시: 기타 장소는 입력한 장소명을 그대로
+export const locationText = (type: string, detail: string | null) =>
+  type === "onsite" ? detail || "기타 장소" : `${LOCATION_LABEL[type] ?? type}${detail ? ` · ${detail}` : ""}`;
 
 export type ChannelInput = { platform: string; live_stream_id: string | null; sales: number | null; views: number | null };
 
@@ -52,7 +63,8 @@ export function parseActivity(body: any): { data?: ActivityInput; channels?: Cha
   if (vendor_id && !UUID_RE.test(vendor_id)) return { error: "브랜드 선택이 올바르지 않습니다." };
   if (url && !/^https?:\/\//i.test(url)) return { error: "링크는 http:// 또는 https:// 로 시작해야 합니다." };
   if (memo.length > 2000) return { error: "메모는 2000자 이내로 입력해주세요." };
-  if (location_detail.length > 200) return { error: "장소 상세는 200자 이내로 입력해주세요." };
+  if (location_detail.length > 200) return { error: "장소는 200자 이내로 입력해주세요." };
+  if ((body?.location_type ?? "studio") === "onsite" && !location_detail) return { error: "기타 장소를 입력해주세요." };
 
   const rawChannels: any[] = Array.isArray(body?.channels) ? body.channels : [];
   if (rawChannels.length === 0) return { error: "송출 채널을 하나 이상 선택해주세요." };
@@ -75,7 +87,7 @@ export function parseActivity(body: any): { data?: ActivityInput; channels?: Cha
       crew_ids,
       vendor_id,
       location_type: body?.location_type ?? "studio",
-      location_detail: location_detail || null,
+      location_detail: body?.location_type === "onsite" ? location_detail : null, // 방송실은 이름만으로 충분
       scheduled_at: new Date(ts).toISOString(),
       ended_at: endTs === null ? null : new Date(endTs).toISOString(),
       title,

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useMemo } from "react";
+import { LOCATIONS, LOCATION_LABEL, locationText } from "@/lib/external-activity";
 
 const PLATFORM_LABEL: Record<string, string> = {
   youtube: "유튜브",
@@ -13,7 +14,6 @@ const PLATFORM_LABEL: Record<string, string> = {
   instagram: "인스타",
   etc: "기타",
 };
-const LOCATION_LABEL: Record<string, string> = { studio: "당산 스튜디오", onsite: "출장", app: "앱 라이브 (장소 미지정)" };
 // 내부 = 모델뷰티 앱 채널, 외부 = 그 외 채널 + 구글폼 주문
 const SCOPE_LABEL = { all: "외부+내부", external: "외부", internal: "내부" } as const;
 type Scope = keyof typeof SCOPE_LABEL;
@@ -200,7 +200,7 @@ export default function AdminExternalActivitiesPage() {
       }
       const keys =
         groupBy === "vendor" ? [vendorName(a.vendor_id)]
-        : groupBy === "location" ? [LOCATION_LABEL[a.location_type] ?? a.location_type]
+        : groupBy === "location" ? [locationText(a.location_type, a.location_detail)]
         : groupBy === "slot" ? [slotOf(a.scheduled_at)]
         : a.crew_ids.length ? crewNames(a).split(" + ") : [a.crew_label];
       for (const k of keys) add(k, m.sales, m.views, m.minutes);
@@ -288,7 +288,7 @@ export default function AdminExternalActivitiesPage() {
         "크루": a.crew_label,
         "출연크루": crewNames(a),
         "브랜드": vendorName(a.vendor_id),
-        "장소": `${LOCATION_LABEL[a.location_type] ?? a.location_type}${a.location_detail ? ` (${a.location_detail})` : ""}`,
+        "장소": locationText(a.location_type, a.location_detail),
         "채널": m.chs.map((c) => PLATFORM_LABEL[c.platform] ?? c.platform).join(", "),
         "총매출": m.sales,
         "조회수": m.views,
@@ -459,7 +459,7 @@ export default function AdminExternalActivitiesPage() {
                       </td>
                       <td style={{ fontSize: "0.8rem" }}>
                         <div style={{ fontWeight: 700 }}>{vendorName(a.vendor_id)}</div>
-                        <div style={{ fontSize: "0.72rem", color: "#6b7280" }}>{LOCATION_LABEL[a.location_type] ?? a.location_type}{a.location_detail ? ` · ${a.location_detail}` : ""}</div>
+                        <div style={{ fontSize: "0.72rem", color: "#6b7280" }}>{locationText(a.location_type, a.location_detail)}</div>
                       </td>
                       <td style={{ fontSize: "0.78rem", whiteSpace: "nowrap" }}>
                         {m.chs.map((c) => (
@@ -556,13 +556,15 @@ export default function AdminExternalActivitiesPage() {
                 <div className="admin-field">
                   <label className="admin-label admin-label-required" htmlFor="ea-loc">장소</label>
                   <select id="ea-loc" className="admin-select" value={form.location_type} onChange={set("location_type")}>
-                    {Object.entries(LOCATION_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                    {LOCATIONS.map((v) => <option key={v} value={v}>{v === "onsite" ? "기타 장소 (직접 입력)" : LOCATION_LABEL[v]}</option>)}
                   </select>
                 </div>
-                <div className="admin-field">
-                  <label className="admin-label" htmlFor="ea-locd">장소 상세</label>
-                  <input id="ea-locd" className="admin-input" value={form.location_detail} onChange={set("location_detail")} maxLength={200} placeholder={form.location_type === "onsite" ? "예: 소고 성수 매장" : "예: A룸"} />
-                </div>
+                {form.location_type === "onsite" && (
+                  <div className="admin-field">
+                    <label className="admin-label admin-label-required" htmlFor="ea-locd">장소 입력</label>
+                    <input id="ea-locd" className="admin-input" value={form.location_detail} onChange={set("location_detail")} maxLength={200} placeholder="예: 소고 성수 매장" />
+                  </div>
+                )}
               </div>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.75rem" }}>
                 <div className="admin-field">

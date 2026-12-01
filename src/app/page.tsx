@@ -11,6 +11,7 @@ import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import ProductCard from "@/components/products/ProductCard";
 import HeroVideoCard from "@/components/home/HeroVideoCard";
+import HeroTitle from "@/components/home/HeroTitle";
 import { StarRatingDisplay } from "@/components/trials/StarRating";
 import { getModelBeautyYoutubeVideos, type YoutubeVideo } from "@/lib/youtube";
 import { getModelBeautyInstagramPosts, type InstagramPost } from "@/lib/instagram";
@@ -325,12 +326,7 @@ export default async function HomePage() {
                 </div>
               )}
 
-              <h1 className="hero-title">
-                {/* 1·3줄 양끝 맞춤: 제목 폭(cqi) 기준 글자 크기, 비율은 실제 폰트로 측정 */}
-                <span className="hero-title-line">IM MODEL</span>
-                <span className="hero-title-line hero-title-accent">LIVE</span>
-                <span className="hero-title-line hero-title-ko">아임모델 라이브</span>
-              </h1>
+              <HeroTitle />
 
               <div className="hero-stats">
                 {[

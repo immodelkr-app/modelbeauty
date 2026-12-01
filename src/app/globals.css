@@ -858,6 +858,7 @@ body {
 .hero-title-line {
   display: block;
   white-space: nowrap;
+  width: max-content; /* 폭 = 글자 폭 (HeroTitle이 재서 맞춤) */
   font-size: min(19.4cqi, 7rem); /* "IM MODEL"이 칸 폭의 약 98% */
 }
 .hero-title-ko {

@@ -8,7 +8,7 @@ export const STATUSES = ["scheduled", "done", "canceled"] as const;
 export const LOCATIONS = ["jamsil", "namdaemun", "studio", "onsite"] as const;
 export const LOCATION_LABEL: Record<string, string> = {
   jamsil: "잠실 스튜디오",
-  namdaemun: "헤이남대문 스튜디오",
+  namdaemun: "남대문 스튜디오",
   studio: "당산 스튜디오",
   onsite: "기타 장소",
   app: "앱 라이브 (장소 미지정)",

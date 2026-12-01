@@ -845,20 +845,26 @@ body {
 }
 
 .hero-title {
-  font-size: clamp(2rem, 11vw, 3.75rem); /* = 셋째 줄(IM MODEL LIVE) 크기 */
+  /* 글자 크기를 화면(vw)이 아니라 제목 칸 폭(cqi)에 맞춘다 — 줄이 칸을 밀어 넓히지도 않음 */
+  container-type: inline-size;
+  font-size: 1rem;
   font-weight: 900;
-  line-height: 1.05;
+  line-height: 0.95;
   letter-spacing: -0.04em;
   color: var(--mb-gray-900);
-  margin: 0 0 1.25rem;
+  margin: 0 0 1.5rem;
 }
 
 .hero-title-line {
   display: block;
   white-space: nowrap;
+  font-size: min(19.4cqi, 7rem); /* "IM MODEL"이 칸 폭의 약 98% */
 }
-.hero-title-l1 { font-size: 2.01em; }
-.hero-title-l2 { font-size: 1.25em; }
+.hero-title-ko {
+  font-size: min(15.05cqi, 5.43rem); /* 위 크기의 0.776배 → "아임모델 라이브"가 "IM MODEL"과 같은 폭 */
+  line-height: 1.2;
+  margin-top: 0.15em;
+}
 
 .hero-title-accent {
   background: var(--mb-gradient);

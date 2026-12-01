@@ -326,10 +326,10 @@ export default async function HomePage() {
               )}
 
               <h1 className="hero-title">
-                {/* 세 줄 양끝 맞춤: 줄마다 글자 크기를 달리해 폭을 같게 (비율은 실제 폰트로 측정) */}
-                <span className="hero-title-line hero-title-l1">아임모델</span>
-                <span className="hero-title-line hero-title-l2">라이브의 시작,</span>
-                <span className="hero-title-line hero-title-accent">IM MODEL LIVE</span>
+                {/* 1·3줄 양끝 맞춤: 제목 폭(cqi) 기준 글자 크기, 비율은 실제 폰트로 측정 */}
+                <span className="hero-title-line">IM MODEL</span>
+                <span className="hero-title-line hero-title-accent">LIVE</span>
+                <span className="hero-title-line hero-title-ko">아임모델 라이브</span>
               </h1>
 
               <div className="hero-stats">

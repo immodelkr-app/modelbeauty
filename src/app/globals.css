@@ -845,26 +845,31 @@ body {
 }
 
 .hero-title {
-  /* 글자 크기를 화면(vw)이 아니라 제목 칸 폭(cqi)에 맞춘다 — 줄이 칸을 밀어 넓히지도 않음 */
-  container-type: inline-size;
-  font-size: 1rem;
-  font-weight: 900;
-  line-height: 0.95;
-  letter-spacing: -0.04em;
-  color: var(--mb-gray-900);
   margin: 0 0 1.5rem;
 }
 
-.hero-title-line {
+/* SVG 글자(HeroTitle) — 칸 폭에 맞춰 통째로 늘고 줄어든다. 앱의 글자 크기 확대 영향 없음 */
+.hero-title-svg {
   display: block;
-  white-space: nowrap;
-  width: max-content; /* 폭 = 글자 폭 (HeroTitle이 재서 맞춤) */
-  font-size: min(19.4cqi, 7rem); /* "IM MODEL"이 칸 폭의 약 98% */
+  width: 92%;
+  max-width: 30rem;
+  height: auto;
+  overflow: visible;
+  fill: var(--mb-gray-900);
+  font-family: var(--font-geist-sans, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif);
+  font-weight: 900;
 }
-.hero-title-ko {
-  font-size: min(15.05cqi, 5.43rem); /* 위 크기의 0.776배 → "아임모델 라이브"가 "IM MODEL"과 같은 폭 */
-  line-height: 1.2;
-  margin-top: 0.15em;
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 .hero-title-accent {

@@ -845,7 +845,8 @@ body {
 }
 
 .hero-title {
-  font-size: clamp(2.25rem, 5vw, 4rem);
+  font-size: clamp(1.6rem, 7.2vw, 3rem); /* 모바일에서 "아임모델 라이브의 시작," 한 줄 유지 */
+  word-break: keep-all;
   font-weight: 900;
   line-height: 1.1;
   letter-spacing: -0.04em;

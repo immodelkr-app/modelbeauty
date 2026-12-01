@@ -381,7 +381,7 @@ export default async function HomePage() {
                   </Link>
                 )}
                 <Link href="/products?featured=true" className="hero-cta-secondary">
-                  아임모델 라이브 아이템
+                  추천 아이템
                 </Link>
               </div>
             </div>

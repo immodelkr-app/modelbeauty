@@ -13,7 +13,11 @@ const PLATFORM_LABEL: Record<string, string> = {
   instagram: "인스타",
   etc: "기타",
 };
-const LOCATION_LABEL: Record<string, string> = { studio: "당산 스튜디오", onsite: "출장" };
+const LOCATION_LABEL: Record<string, string> = { studio: "당산 스튜디오", onsite: "출장", app: "앱 라이브 (장소 미지정)" };
+// 내부 = 모델뷰티 앱 채널, 외부 = 그 외 채널 + 구글폼 주문
+const SCOPE_LABEL = { all: "외부+내부", external: "외부", internal: "내부" } as const;
+type Scope = keyof typeof SCOPE_LABEL;
+const isInternalCh = (c: { platform: string }) => c.platform === "modelbeauty";
 const GROUP_LABEL = { vendor: "브랜드별", crew: "크루별", channel: "채널별", location: "장소별", slot: "시간대별" } as const;
 type GroupKey = keyof typeof GROUP_LABEL;
 const STATUS_LABEL: Record<string, string> = { scheduled: "예정", done: "완료", canceled: "취소" };
@@ -33,6 +37,7 @@ interface Channel {
 }
 interface Activity {
   id: string;
+  source: "registered" | "internal";
   crew_label: string;
   crew_ids: string[];
   vendor_id: string | null;
@@ -113,6 +118,7 @@ export default function AdminExternalActivitiesPage() {
   const [vendors, setVendors] = useState<Vendor[]>([]);
   const [streams, setStreams] = useState<Stream[]>([]);
   const [groupBy, setGroupBy] = useState<GroupKey>("vendor");
+  const [scope, setScope] = useState<Scope>("all");
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const now = new Date();
@@ -154,9 +160,15 @@ export default function AdminExternalActivitiesPage() {
     !!date && date.startsWith(month) && (crewFilter === "all" || label === crewFilter);
 
   const monthOrders = useMemo(() => orders.filter((o) => inScope(o.crew_label, o.broadcast_date)), [orders, month, crewFilter]); // eslint-disable-line react-hooks/exhaustive-deps
+  const scopedChannels = (a: Activity) => a.channels.filter((c) => scope === "all" || (scope === "internal") === isInternalCh(c));
   const monthActivities = useMemo(
-    () => activities.filter((a) => inScope(a.crew_label, localDate(a.scheduled_at))).sort((a, b) => a.scheduled_at.localeCompare(b.scheduled_at)),
-    [activities, month, crewFilter] // eslint-disable-line react-hooks/exhaustive-deps
+    () =>
+      activities
+        .filter((a) => inScope(a.crew_label, localDate(a.scheduled_at)))
+        // 외부/내부 보기에서는 해당 채널(외부는 구글폼 주문 포함)이 있는 방송만
+        .filter((a) => scope === "all" || scopedChannels(a).length > 0 || (scope === "external" && monthOrders.some((o) => o.crew_label === a.crew_label && o.broadcast_date === localDate(a.scheduled_at))))
+        .sort((a, b) => a.scheduled_at.localeCompare(b.scheduled_at)),
+    [activities, month, crewFilter, scope] // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   const vendorName = (id: string | null) => (id ? vendors.find((v) => v.id === id)?.name ?? "(삭제된 브랜드)" : "(브랜드 미지정)");
@@ -167,9 +179,9 @@ export default function AdminExternalActivitiesPage() {
 
   // 방송 매출 = 채널별(수기/앱 자동) + 구글폼 주문 중 입금완료분
   const metricsOf = (a: Activity) => {
-    const form = statsOf(ordersOf(a));
-    const channelSales = a.channels.reduce((t, c) => t + chSales(c), 0);
-    return { form, sales: channelSales + form.paidTotal, views: a.channels.reduce((t, c) => t + chViews(c), 0), minutes: durationMin(a) };
+    const form = statsOf(scope === "internal" ? [] : ordersOf(a));
+    const chs = scopedChannels(a);
+    return { form, chs, sales: chs.reduce((t, c) => t + chSales(c), 0) + form.paidTotal, views: chs.reduce((t, c) => t + chViews(c), 0), minutes: durationMin(a) };
   };
 
   const summary = useMemo(() => {
@@ -182,7 +194,7 @@ export default function AdminExternalActivitiesPage() {
       if (a.status === "canceled") continue;
       const m = metricsOf(a);
       if (groupBy === "channel") {
-        for (const c of a.channels) add(PLATFORM_LABEL[c.platform] ?? c.platform, chSales(c), chViews(c), m.minutes);
+        for (const c of m.chs) add(PLATFORM_LABEL[c.platform] ?? c.platform, chSales(c), chViews(c), m.minutes);
         if (m.form.paidTotal) add("구글폼 주문 (채널 미구분)", m.form.paidTotal, 0, 0, 0);
         continue;
       }
@@ -194,7 +206,7 @@ export default function AdminExternalActivitiesPage() {
       for (const k of keys) add(k, m.sales, m.views, m.minutes);
     }
     return [...rows.entries()].map(([label, r]) => ({ label, ...r })).sort((x, y) => y.sales - x.sales);
-  }, [monthActivities, monthOrders, groupBy, vendors, crews]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [monthActivities, monthOrders, groupBy, scope, vendors, crews]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const byCrew = useMemo(() => {
     const groups = new Map<string, SheetOrder[]>();
@@ -272,11 +284,12 @@ export default function AdminExternalActivitiesPage() {
         "종료": a.ended_at ? fmtTime(a.ended_at) : "",
         "방송시간(분)": m.minutes || "",
         "시간대": slotOf(a.scheduled_at),
+        "구분": a.source === "internal" ? "내부(앱 라이브)" : "등록 방송",
         "크루": a.crew_label,
         "출연크루": crewNames(a),
         "브랜드": vendorName(a.vendor_id),
         "장소": `${LOCATION_LABEL[a.location_type] ?? a.location_type}${a.location_detail ? ` (${a.location_detail})` : ""}`,
-        "채널": a.channels.map((c) => PLATFORM_LABEL[c.platform] ?? c.platform).join(", "),
+        "채널": m.chs.map((c) => PLATFORM_LABEL[c.platform] ?? c.platform).join(", "),
         "총매출": m.sales,
         "조회수": m.views,
         "제목": a.title,
@@ -347,7 +360,14 @@ export default function AdminExternalActivitiesPage() {
       </p>
 
       <div className="admin-card" style={{ marginBottom: "1rem" }}>
-        <div style={{ display: "flex", gap: "0.35rem", flexWrap: "wrap", padding: "0.75rem 1rem 0" }}>
+        <div style={{ display: "flex", gap: "0.35rem", flexWrap: "wrap", padding: "0.75rem 1rem 0", alignItems: "center" }}>
+          <div role="group" aria-label="방송 구분" style={{ display: "flex", gap: 2, background: "#f3f4f6", padding: 2, borderRadius: 8, marginRight: "0.5rem" }}>
+            {(Object.keys(SCOPE_LABEL) as Scope[]).map((k) => (
+              <button key={k} onClick={() => setScope(k)} aria-pressed={scope === k} className="admin-btn admin-btn-sm" style={{ border: 0, fontWeight: 700, background: scope === k ? "#111827" : "transparent", color: scope === k ? "#fff" : "#4b5563" }}>
+                {SCOPE_LABEL[k]}
+              </button>
+            ))}
+          </div>
           {(Object.keys(GROUP_LABEL) as GroupKey[]).map((k) => (
             <button key={k} onClick={() => setGroupBy(k)} className={`admin-btn admin-btn-sm ${groupBy === k ? "admin-btn-primary" : "admin-btn-secondary"}`} aria-pressed={groupBy === k}>
               {GROUP_LABEL[k]}
@@ -378,7 +398,8 @@ export default function AdminExternalActivitiesPage() {
           )}
         </div>
         <p style={{ margin: 0, padding: "0.5rem 1rem 0.75rem", fontSize: "0.75rem", color: "#6b7280" }}>
-          매출 = 채널별 입력 매출(모델뷰티 앱은 결제완료 주문 자동) + 구글폼 주문 중 입금완료분. 취소된 방송 제외. 공동 방송은 크루별 집계에서 각 크루에 전액 반영됩니다.
+          내부 = 모델뷰티 앱 라이브(결제완료 주문·시청자 자동, 등록 안 한 앱 라이브도 자동 포함) · 외부 = 그 외 채널 입력값 + 구글폼 입금완료분.
+          취소된 방송 제외. 공동 방송은 크루별 집계에서 각 크루에 전액 반영됩니다.
         </p>
       </div>
 
@@ -441,7 +462,7 @@ export default function AdminExternalActivitiesPage() {
                         <div style={{ fontSize: "0.72rem", color: "#6b7280" }}>{LOCATION_LABEL[a.location_type] ?? a.location_type}{a.location_detail ? ` · ${a.location_detail}` : ""}</div>
                       </td>
                       <td style={{ fontSize: "0.78rem", whiteSpace: "nowrap" }}>
-                        {a.channels.map((c) => (
+                        {m.chs.map((c) => (
                           <div key={c.platform}>
                             <b>{PLATFORM_LABEL[c.platform] ?? c.platform}</b>{" "}
                             {c.live_stream_id
@@ -468,10 +489,14 @@ export default function AdminExternalActivitiesPage() {
                         <div style={{ fontSize: "0.72rem", fontWeight: 500, color: "#6b7280" }}>조회 {num(m.views)}</div>
                       </td>
                       <td>
+                        {a.source === "internal" ? (
+                          <span style={{ fontSize: "0.72rem", color: "#2563eb" }} title="라이브 관리의 앱 방송이 자동으로 들어온 행입니다. 장소·브랜드를 지정하려면 방송 등록에서 모델뷰티 앱 채널로 연결하세요.">앱 라이브 자동</span>
+                        ) : (
                         <div style={{ display: "flex", gap: "0.35rem" }}>
                           <button onClick={() => openForm(a)} className="admin-btn admin-btn-secondary admin-btn-sm">수정</button>
                           <button onClick={() => handleDelete(a)} className="admin-btn admin-btn-sm" style={{ borderColor: "#ef4444", color: "#ef4444", backgroundColor: "#fef2f2", fontSize: "0.72rem" }}>삭제</button>
                         </div>
+                        )}
                       </td>
                     </tr>
                   );

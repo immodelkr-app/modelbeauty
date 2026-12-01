@@ -14,7 +14,7 @@ export async function GET() {
 
   try {
     const admin = createSupabaseAdmin();
-    const [acts, channels, orders, crews, vendors, streams] = await Promise.all([
+    const [acts, channels, orders, crews, vendors, streams, streamCrews, streamProducts] = await Promise.all([
       admin.from("crew_external_activities").select("*").order("scheduled_at", { ascending: false }),
       admin.from("crew_external_activity_channels").select("*"),
       admin
@@ -24,19 +24,21 @@ export async function GET() {
         .limit(20000),
       admin.from("live_crews").select("id, name, nickname").order("created_at"),
       admin.from("vendors").select("id, name, is_active").order("name"),
-      admin.from("live_streams").select("id, title, scheduled_at, viewer_count").order("created_at", { ascending: false }).limit(200),
+      admin.from("live_streams").select("id, title, status, scheduled_at, started_at, ended_at, created_at, viewer_count").order("created_at", { ascending: false }).limit(500),
+      admin.from("live_stream_crews").select("stream_id, crew_id"),
+      admin.from("live_stream_products").select("stream_id, product:products(vendor_id)"),
     ]);
-    const error = acts.error ?? channels.error ?? orders.error ?? crews.error ?? vendors.error ?? streams.error;
+    const error = acts.error ?? channels.error ?? orders.error ?? crews.error ?? vendors.error ?? streams.error ?? streamCrews.error ?? streamProducts.error;
     if (error) throw error;
 
-    // 모델뷰티 앱 라이브와 연결된 채널: 결제완료 주문(배송비 제외)·시청자 수를 자동 계산
-    const linkedIds = [...new Set((channels.data ?? []).map((c) => c.live_stream_id).filter(Boolean))] as string[];
+    // 모델뷰티 앱 라이브: 결제완료 주문(배송비 제외)·시청자 수를 자동 계산
+    const streamIds = (streams.data ?? []).map((s) => s.id);
     const appSales = new Map<string, number>();
-    if (linkedIds.length) {
+    if (streamIds.length) {
       const { data: appOrders, error: oErr } = await admin
         .from("orders")
         .select("live_stream_id, total_amount, shipping_fee")
-        .in("live_stream_id", linkedIds)
+        .in("live_stream_id", streamIds)
         .eq("payment_status", "paid");
       if (oErr) throw oErr;
       for (const o of appOrders ?? []) {
@@ -50,10 +52,35 @@ export async function GET() {
       auto_views: c.live_stream_id ? viewersOf.get(c.live_stream_id) ?? null : null,
     }));
 
+    // 방송 관리에 등록(연결)되지 않은 앱 라이브는 "내부 방송"으로 자동 포함 — 읽기 전용, id 앞에 app: 표시
+    const linked = new Set(channelRows.map((c) => c.live_stream_id).filter(Boolean));
+    const internal = (streams.data ?? [])
+      .filter((s) => !linked.has(s.id))
+      .map((s) => {
+        const start = s.started_at ?? s.scheduled_at ?? s.created_at;
+        const vendorIds = [...new Set((streamProducts.data ?? []).filter((p: any) => p.stream_id === s.id).map((p: any) => p.product?.vendor_id).filter(Boolean))];
+        return {
+          id: `app:${s.id}`,
+          source: "internal",
+          crew_label: "모델뷰티 앱 라이브",
+          crew_ids: (streamCrews.data ?? []).filter((c) => c.stream_id === s.id).map((c) => c.crew_id),
+          vendor_id: vendorIds.length === 1 ? vendorIds[0] : null,
+          location_type: "app",
+          location_detail: null,
+          scheduled_at: start,
+          ended_at: s.ended_at && Date.parse(s.ended_at) > Date.parse(start) ? s.ended_at : null,
+          title: s.title,
+          url: null,
+          status: s.status === "ended" ? "done" : "scheduled",
+          memo: null,
+          channels: [{ platform: "modelbeauty", live_stream_id: s.id, sales: null, views: null, auto_sales: appSales.get(s.id) ?? 0, auto_views: s.viewer_count ?? 0 }],
+        };
+      });
+
     return NextResponse.json({
       success: true,
       data: {
-        activities: (acts.data ?? []).map((a) => ({ ...a, channels: channelRows.filter((c) => c.activity_id === a.id) })),
+        activities: [...(acts.data ?? []).map((a) => ({ ...a, source: "registered", channels: channelRows.filter((c) => c.activity_id === a.id) })), ...internal],
         orders: orders.data ?? [],
         crews: crews.data ?? [],
         vendors: vendors.data ?? [],

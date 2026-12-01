@@ -5,7 +5,7 @@
 // ============================================================
 
 const CHANNEL_ID = "UCxRR2d4fu-sWhFe5rLKqKbg"; // 모델뷰티 크루 (youtube.com/@IM_MODEL_BEAUTY)
-const UPLOADS_PLAYLIST_ID = "UU" + CHANNEL_ID.slice(2);
+export const UPLOADS_PLAYLIST_ID = "UU" + CHANNEL_ID.slice(2);
 const HASHTAG = "#모델뷰티";
 const SHORTS_MAX_SECONDS = 180; // 유튜브 숏츠 최대 재생시간 기준
 

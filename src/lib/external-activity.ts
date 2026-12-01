@@ -7,7 +7,7 @@ export const STATUSES = ["scheduled", "done", "canceled"] as const;
 // 방송실: studio(=당산, 초기값 호환) · jamsil · namdaemun, 그 외 장소는 onsite + location_detail 필수
 export const LOCATIONS = ["jamsil", "namdaemun", "studio", "onsite"] as const;
 export const LOCATION_LABEL: Record<string, string> = {
-  jamsil: "잠실 스튜디오 (SOGO)",
+  jamsil: "잠실 스튜디오",
   namdaemun: "헤이남대문 스튜디오",
   studio: "당산 스튜디오",
   onsite: "기타 장소",

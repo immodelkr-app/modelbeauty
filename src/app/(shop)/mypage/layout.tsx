@@ -286,7 +286,8 @@ export default function MypageLayout({
       <main className="mypage-main">
         {/* 모바일 탭 네비 */}
         <nav className="mypage-mobile-tabs" aria-label="마이페이지 탭">
-          {NAV_ITEMS.map((item) => {
+          {/* 모바일은 2×2 — 위시리스트는 아래 요약 카드로 진입 */}
+          {NAV_ITEMS.filter((item) => item.href !== "/mypage/wishlist").map((item) => {
             const isActive =
               item.href === "/mypage"
                 ? pathname === "/mypage"

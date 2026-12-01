@@ -191,6 +191,16 @@ export default function MypagePage() {
     }
   }, [masterUser ? masterUser.masterUserId : null]);
 
+  // 크루로 연결된 계정이면 "크루 홈" 버튼 노출
+  const [crewNickname, setCrewNickname] = useState<string | null>(null);
+  useEffect(() => {
+    if (!masterUser) return;
+    fetch("/api/crew/me")
+      .then((r) => r.json())
+      .then((res) => setCrewNickname(res.success && res.data ? res.data.nickname : null))
+      .catch(() => {});
+  }, [masterUser ? masterUser.masterUserId : null]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // 3. 프로필(생년월일/성별/마케팅 동의) 조회
   useEffect(() => {
     if (!masterUser) return;
@@ -504,6 +514,19 @@ export default function MypagePage() {
 
       {/* 회원 탈퇴(계정 삭제) 비동기 제출 핸들러 */}
       {async () => {}} {/* 타입 인터페이스용 구조 주입 대비 */}
+
+      {crewNickname && (
+        <Link
+          href="/crew"
+          style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.75rem", margin: "0 0 1rem", padding: "1rem 1.25rem", borderRadius: 14, background: "linear-gradient(135deg, #111827, #374151)", color: "#fff", textDecoration: "none" }}
+        >
+          <span>
+            <span style={{ display: "block", fontSize: "0.8rem", opacity: 0.75 }}>IM MODEL 크루 · {crewNickname}</span>
+            <span style={{ display: "block", fontSize: "1.05rem", fontWeight: 700, marginTop: 2 }}>🎬 크루 홈 — 내 방송 일정·결과 입력</span>
+          </span>
+          <span aria-hidden="true" style={{ fontSize: "1.25rem" }}>›</span>
+        </Link>
+      )}
 
       {/* 요약 카드 그리드 */}
       <div className="mypage-summary-grid">

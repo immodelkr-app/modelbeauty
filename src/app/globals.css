@@ -845,14 +845,20 @@ body {
 }
 
 .hero-title {
-  font-size: clamp(1.6rem, 7.2vw, 3rem); /* 모바일에서 "아임모델 라이브의 시작," 한 줄 유지 */
-  word-break: keep-all;
+  font-size: clamp(2rem, 11vw, 3.75rem); /* = 셋째 줄(IM MODEL LIVE) 크기 */
   font-weight: 900;
-  line-height: 1.1;
+  line-height: 1.05;
   letter-spacing: -0.04em;
   color: var(--mb-gray-900);
   margin: 0 0 1.25rem;
 }
+
+.hero-title-line {
+  display: block;
+  white-space: nowrap;
+}
+.hero-title-l1 { font-size: 2.01em; }
+.hero-title-l2 { font-size: 1.25em; }
 
 .hero-title-accent {
   background: var(--mb-gradient);

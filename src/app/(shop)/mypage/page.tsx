@@ -520,11 +520,12 @@ export default function MypagePage() {
           href="/crew"
           style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.75rem", margin: "0 0 1rem", padding: "1rem 1.25rem", borderRadius: 14, background: "linear-gradient(135deg, #111827, #374151)", color: "#fff", textDecoration: "none" }}
         >
-          <span>
-            <span style={{ display: "block", fontSize: "0.8rem", opacity: 0.75 }}>IM MODEL 크루 · {crewNickname}</span>
-            <span style={{ display: "block", fontSize: "1.05rem", fontWeight: 700, marginTop: 2 }}>🎬 크루 홈 — 내 방송 일정·결과 입력</span>
+          <span style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: 4 }}>
+            <span style={{ fontSize: "0.8rem", opacity: 0.7, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>IM MODEL 크루 · {crewNickname}</span>
+            <span style={{ fontSize: "1.15rem", fontWeight: 800, lineHeight: 1.3 }}>🎬 크루 홈</span>
+            <span style={{ fontSize: "0.85rem", opacity: 0.85 }}>방송 일정 등록 · 결과 입력</span>
           </span>
-          <span aria-hidden="true" style={{ fontSize: "1.25rem" }}>›</span>
+          <span aria-hidden="true" style={{ fontSize: "1.5rem", lineHeight: 1, opacity: 0.8, flexShrink: 0 }}>›</span>
         </Link>
       )}
 

@@ -17,7 +17,9 @@ const PLATFORM_LABEL: Record<string, string> = {
 // 내부 = 아임모델 라이브 앱 채널, 외부 = 그 외 채널 + 구글폼 주문
 const SCOPE_LABEL = { all: "외부+내부", external: "외부", internal: "내부" } as const;
 type Scope = keyof typeof SCOPE_LABEL;
-const isInternalCh = (c: { platform: string }) => c.platform === "modelbeauty";
+// 당분간 안 쓰는 채널 — 새로 선택은 막고, 기존 방송에 이미 있으면 그대로 표시
+const PAUSED_PLATFORMS = ["naver", "coupang", "grip"];
+const isInternalCh =(c: { platform: string }) => c.platform === "modelbeauty";
 const GROUP_LABEL = { vendor: "브랜드별", crew: "크루별", channel: "채널별", location: "장소별", slot: "시간대별" } as const;
 type GroupKey = keyof typeof GROUP_LABEL;
 const STATUS_LABEL: Record<string, string> = { scheduled: "예정", done: "완료", canceled: "취소" };
@@ -608,7 +610,7 @@ export default function AdminExternalActivitiesPage() {
               <div className="admin-field">
                 <span className="admin-label admin-label-required">송출 채널 · 결과</span>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem 1rem", marginBottom: "0.5rem" }}>
-                  {Object.entries(PLATFORM_LABEL).map(([v, l]) => (
+                  {Object.entries(PLATFORM_LABEL).filter(([v]) => !PAUSED_PLATFORMS.includes(v) || form.channels.some((c) => c.platform === v)).map(([v, l]) => (
                     <label key={v} style={{ display: "flex", alignItems: "center", gap: "0.3rem", fontSize: "0.85rem", cursor: "pointer" }}>
                       <input type="checkbox" checked={form.channels.some((c) => c.platform === v)} onChange={(e) => toggleChannel(v, e.target.checked)} />
                       {l}

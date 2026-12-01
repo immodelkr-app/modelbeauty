@@ -37,7 +37,7 @@ const toLocalInput = (iso: string) => {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
 // 크루가 고를 수 있는 채널 (아임모델 라이브 앱 방송 연결은 관리자만)
-const CREW_PLATFORMS = ["youtube", "naver", "coupang", "grip", "tiktok", "band", "instagram", "etc"];
+const CREW_PLATFORMS = ["youtube", "tiktok", "instagram", "band", "etc"]; // 네이버·쿠팡·그립은 당분간 미사용 (기존 방송에 있으면 아래에서 그대로 표시)
 const EMPTY_SCHEDULE = { crew_label: "", title: "", scheduled_at: "", ended_at: "", vendor_id: "", location_type: "studio", location_detail: "", platforms: [] as string[], url: "", memo: "" };
 const when = (b: Broadcast) => {
   const d = new Date(b.scheduled_at);

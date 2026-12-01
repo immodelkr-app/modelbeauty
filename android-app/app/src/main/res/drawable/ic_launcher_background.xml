@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 적응형 아이콘 배경: 아이콘 원본의 대각선 그라데이션(좌상 → 우하)과 같은 색 -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient android:angle="315" android:startColor="#F55C9D" android:endColor="#964FE7" android:type="linear" />
+</shape>

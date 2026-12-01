@@ -24,7 +24,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class FcmService extends FirebaseMessagingService {
 
     private static final String CHANNEL_ID = "model_beauty_default";
-    private static final String CHANNEL_NAME = "모델뷰티 알림";
+    private static final String CHANNEL_NAME = "아임모델 라이브 알림";
 
     static final String PREFS_NAME = "fcm_prefs";
     static final String PREF_TOKEN = "token";
@@ -79,7 +79,7 @@ public class FcmService extends FirebaseMessagingService {
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(this, CHANNEL_ID)
                 .setSmallIcon(R.mipmap.ic_launcher)
-                .setContentTitle(title != null ? title : "모델뷰티")
+                .setContentTitle(title != null ? title : "아임모델 라이브")
                 .setContentText(body != null ? body : "")
                 .setAutoCancel(true)
                 .setContentIntent(pendingIntent)

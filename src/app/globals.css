@@ -933,6 +933,20 @@ body {
   font-size: 1.1rem;
   font-weight: 900;
 }
+/* 제목 아래 가로 카드 — NEXT LIVE · 날짜 · 시간을 한 줄로 */
+.hero-stats .hero-onair {
+  flex: 1 1 auto;
+  max-width: none;
+  flex-direction: row;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  padding: 1rem 1.25rem;
+}
+.hero-stats .hero-onair-label { font-size: 0.95rem; }
+.hero-stats .hero-onair-date { font-size: 1.15rem; }
+.hero-stats .hero-onair-time { font-size: 1.5rem; }
+.hero-stats .hero-onair-title { font-size: 1rem; -webkit-line-clamp: 2; }
 
 .sr-only {
   position: absolute;

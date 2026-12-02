@@ -366,20 +366,13 @@ export default async function HomePage() {
 
               <div className="hero-title-row">
                 <HeroTitle />
-                <OnAirBadge activeStream={activeStream} nextStream={nextStream} />
               </div>
 
-              <div className="hero-stats">
-                {[
-                  { value: "모델들의 실사용 제품", label: "깐깐하게 직접 써보고 셀렉한 프리미엄 제품" },
-                  { value: "통합 포인트 결제", label: "MOCA 및 IMFF 앱 활동 적립금 사용 가능" },
-                ].map((stat) => (
-                  <div key={stat.value} style={{ flex: 1 }}>
-                    <div className="hero-stat-value">{stat.value}</div>
-                    <div className="hero-stat-label">{stat.label}</div>
-                  </div>
-                ))}
-              </div>
+              {(activeStream || nextStream) && (
+                <div className="hero-stats">
+                  <OnAirBadge activeStream={activeStream} nextStream={nextStream} />
+                </div>
+              )}
 
               <div className="hero-actions">
                 {activeStream ? (

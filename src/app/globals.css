@@ -888,14 +888,15 @@ body {
   border-radius: 999px;
   background: linear-gradient(135deg, #ef4444, #ec4899);
   color: #fff;
-  font-size: clamp(0.75rem, 3.4vw, 1.05rem);
+  font-size: clamp(0.6rem, 2.6vw, 0.8rem);
   font-weight: 900;
   letter-spacing: 0.06em;
   white-space: nowrap;
   text-decoration: none;
   transform: rotate(-10deg);
-  box-shadow: 0 6px 16px rgba(239, 68, 68, 0.3);
-  border: 2px solid #fff;
+  box-shadow: 0 4px 10px rgba(239, 68, 68, 0.25);
+  border: 1.5px solid #fff;
+  pointer-events: none; /* 장식용 이미지 — 클릭 없음 */
 }
 .hero-onair-sticker .hero-onair-dot { background: #fff; }
 .hero-onair {

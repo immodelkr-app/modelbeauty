@@ -369,6 +369,9 @@ export default async function HomePage() {
 
               <div className="hero-title-row">
                 <HeroTitle />
+                <Link href={activeStream ? `/live/${activeStream.id}` : "/live"} className="hero-onair-sticker" aria-label="라이브 방송 보러가기">
+                  <span className="hero-onair-dot" aria-hidden="true" />ON AIR
+                </Link>
               </div>
 
               {(activeStream || nextStream) && (

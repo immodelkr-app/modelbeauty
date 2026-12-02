@@ -875,6 +875,29 @@ body {
 .hero-title-row .hero-title-svg {
   width: 100%;
 }
+/* LIVE 오른쪽 위 기울어진 ON AIR 스티커 — 위치는 제목 칸(72%) 기준 % 라 화면 폭 따라 같이 움직임 */
+.hero-title-row { position: relative; }
+.hero-onair-sticker {
+  position: absolute;
+  left: min(73%, 22.8rem); /* 제목 max-width(22.5rem) 걸린 넓은 화면에서도 LIVE 옆에 붙게 */
+  top: 22%;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  padding: 0.35em 0.8em;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #ef4444, #ec4899);
+  color: #fff;
+  font-size: clamp(0.75rem, 3.4vw, 1.05rem);
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  text-decoration: none;
+  transform: rotate(-10deg);
+  box-shadow: 0 6px 16px rgba(239, 68, 68, 0.3);
+  border: 2px solid #fff;
+}
+.hero-onair-sticker .hero-onair-dot { background: #fff; }
 .hero-onair {
   flex: 1 1 0;
   min-width: 0;

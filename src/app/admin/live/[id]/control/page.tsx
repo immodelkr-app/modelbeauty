@@ -1029,15 +1029,16 @@ export default function AdminLiveControlPage({ params }: { params: Promise<{ id:
 
                 <form onSubmit={handleStartGame} style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
                   <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
-                    <input className="admin-input" type="number" value={gameMin} onChange={(e) => setGameMin(e.target.value)} placeholder="최소값" style={{ width: "90px" }} />
+                    <input className="admin-input" type="number" value={gameMin} onChange={(e) => setGameMin(e.target.value)} placeholder="최소값" style={{ flex: 1, minWidth: 0 }} />
                     <span>~</span>
-                    <input className="admin-input" type="number" value={gameMax} onChange={(e) => setGameMax(e.target.value)} placeholder="최대값" style={{ width: "90px" }} />
-                    <input className="admin-input" type="number" value={gameAnswer} onChange={(e) => setGameAnswer(e.target.value)} placeholder="정답 숫자" style={{ width: "110px" }} />
+                    <input className="admin-input" type="number" value={gameMax} onChange={(e) => setGameMax(e.target.value)} placeholder="최대값" style={{ flex: 1, minWidth: 0 }} />
+                    <input className="admin-input" type="number" value={gameAnswer} onChange={(e) => setGameAnswer(e.target.value)} placeholder="정답 숫자" style={{ flex: 1.2, minWidth: 0 }} />
                   </div>
-                  <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
-                    <label style={{ fontSize: "0.8125rem", color: "#6b7280" }}>우승 인원수</label>
-                    <input className="admin-input" type="number" min={1} value={gameWinnerCount} onChange={(e) => setGameWinnerCount(e.target.value)} placeholder="1" style={{ width: "80px" }} />
-                    <span style={{ fontSize: "0.75rem", color: "#9ca3af" }}>선착순으로 이 인원수까지 자동 우승 처리됩니다</span>
+                  <div style={{ display: "flex", gap: "0.5rem", alignItems: "center", whiteSpace: "nowrap" }}>
+                    <label style={{ fontSize: "0.8125rem", fontWeight: 600, color: "#374151" }}>우승 인원</label>
+                    <input className="admin-input" type="number" min={1} value={gameWinnerCount} onChange={(e) => setGameWinnerCount(e.target.value)} placeholder="1" style={{ width: "70px", textAlign: "center" }} />
+                    <span style={{ fontSize: "0.8125rem", color: "#374151" }}>명</span>
+                    <span style={{ fontSize: "0.75rem", fontWeight: 600, color: "#db2777", background: "#fdf2f8", padding: "2px 8px", borderRadius: "999px" }}>선착순 자동 우승</span>
                   </div>
                   <input
                     className="admin-input"
@@ -1140,10 +1141,11 @@ export default function AdminLiveControlPage({ params }: { params: Promise<{ id:
                     placeholder="정답 키워드 (예: 아임모델 라이브)"
                     maxLength={40}
                   />
-                  <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
-                    <label style={{ fontSize: "0.8125rem", color: "#6b7280" }}>우승 인원수</label>
-                    <input className="admin-input" type="number" min={1} value={keywordWinnerCount} onChange={(e) => setKeywordWinnerCount(e.target.value)} placeholder="1" style={{ width: "80px" }} />
-                    <span style={{ fontSize: "0.75rem", color: "#9ca3af" }}>선착순으로 이 인원수까지 자동 우승 처리됩니다</span>
+                  <div style={{ display: "flex", gap: "0.5rem", alignItems: "center", whiteSpace: "nowrap" }}>
+                    <label style={{ fontSize: "0.8125rem", fontWeight: 600, color: "#374151" }}>우승 인원</label>
+                    <input className="admin-input" type="number" min={1} value={keywordWinnerCount} onChange={(e) => setKeywordWinnerCount(e.target.value)} placeholder="1" style={{ width: "70px", textAlign: "center" }} />
+                    <span style={{ fontSize: "0.8125rem", color: "#374151" }}>명</span>
+                    <span style={{ fontSize: "0.75rem", fontWeight: 600, color: "#db2777", background: "#fdf2f8", padding: "2px 8px", borderRadius: "999px" }}>선착순 자동 우승</span>
                   </div>
                   <input
                     className="admin-input"

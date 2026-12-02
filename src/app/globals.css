@@ -947,6 +947,17 @@ body {
 .hero-stats .hero-onair-date { font-size: 1.15rem; }
 .hero-stats .hero-onair-time { font-size: 1.5rem; }
 .hero-stats .hero-onair-title { font-size: 1rem; -webkit-line-clamp: 2; }
+/* NEXT LIVE 3줄: 라벨 / 크루명 / 날짜·시간 — 낮고 촘촘하게 */
+.hero-stats .hero-onair--next {
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.7rem 1.25rem;
+}
+.hero-stats .hero-onair--next .hero-onair-label { font-size: 0.8rem; letter-spacing: 0.12em; }
+.hero-onair-name { font-size: 1.05rem; font-weight: 800; line-height: 1.3; }
+.hero-onair-when { display: inline-flex; align-items: baseline; gap: 0.5rem; color: var(--mb-gray-500); }
+.hero-stats .hero-onair--next .hero-onair-date { font-size: 0.95rem; font-weight: 600; }
+.hero-stats .hero-onair--next .hero-onair-time { font-size: 0.95rem; font-weight: 800; color: var(--mb-gray-900); }
 
 .sr-only {
   position: absolute;

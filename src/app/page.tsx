@@ -117,7 +117,7 @@ async function getHomeData(): Promise<{
   instagramPosts: InstagramPost[];
   activeStream: ActiveStream | null;
   lastStream: LastStream | null;
-  nextStream: { id: string; scheduled_at: string } | null;
+  nextStream: { id: string; scheduled_at: string; streamer_name: string | null } | null;
   trialReviews: TrialReview[];
   trialCampaigns: HomeTrialCampaign[];
 }> {
@@ -171,7 +171,7 @@ async function getHomeData(): Promise<{
   // 현재 라이브가 없으면 가장 최근 종료된 리플레이 조회
   // + 히어로 ON AIR 배지용 다음 예정 방송
   let lastStreamData = null;
-  let nextStreamData: { id: string; scheduled_at: string }[] | null = null;
+  let nextStreamData: { id: string; scheduled_at: string; streamer_name: string | null }[] | null = null;
   if (!liveData || liveData.length === 0) {
     const [{ data }, { data: next }] = await Promise.all([
       supabase
@@ -183,7 +183,7 @@ async function getHomeData(): Promise<{
         .limit(1),
       supabase
         .from("live_streams")
-        .select("id, scheduled_at")
+        .select("id, scheduled_at, streamer_name")
         .eq("status", "upcoming")
         .gte("scheduled_at", new Date().toISOString())
         .order("scheduled_at", { ascending: true })
@@ -267,7 +267,7 @@ async function getHomeData(): Promise<{
 }
 
 // 히어로 LIVE 옆 배지 — 방송 중이면 ON AIR, 아니면 다음 예정 방송, 둘 다 없으면 숨김
-function OnAirBadge({ activeStream, nextStream }: { activeStream: ActiveStream | null; nextStream: { id: string; scheduled_at: string } | null }) {
+function OnAirBadge({ activeStream, nextStream }: { activeStream: ActiveStream | null; nextStream: { id: string; scheduled_at: string; streamer_name: string | null } | null }) {
   if (activeStream) {
     return (
       <Link href={`/live/${activeStream.id}`} className="hero-onair hero-onair--live" aria-label={`지금 방송 중: ${activeStream.title}`}>
@@ -282,10 +282,13 @@ function OnAirBadge({ activeStream, nextStream }: { activeStream: ActiveStream |
   const date = d.toLocaleDateString("ko-KR", { ...tz, month: "numeric", day: "numeric", weekday: "short" }); // "12. 5. (금)"
   const time = d.toLocaleTimeString("ko-KR", { ...tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
   return (
-    <Link href={`/live/${nextStream.id}`} className="hero-onair" aria-label={`다음 방송 ${date} ${time}`}>
+    <Link href={`/live/${nextStream.id}`} className="hero-onair hero-onair--next" aria-label={`다음 방송 ${nextStream.streamer_name ?? ""} ${date} ${time}`}>
       <span className="hero-onair-label">NEXT LIVE</span>
-      <span className="hero-onair-date">{date}</span>
-      <span className="hero-onair-time">{time}</span>
+      {nextStream.streamer_name && <span className="hero-onair-name">{nextStream.streamer_name}</span>}
+      <span className="hero-onair-when">
+        <span className="hero-onair-date">{date}</span>
+        <span className="hero-onair-time">{time}</span>
+      </span>
     </Link>
   );
 }

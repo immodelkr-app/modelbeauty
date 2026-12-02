@@ -117,6 +117,7 @@ async function getHomeData(): Promise<{
   instagramPosts: InstagramPost[];
   activeStream: ActiveStream | null;
   lastStream: LastStream | null;
+  nextStream: { id: string; scheduled_at: string } | null;
   trialReviews: TrialReview[];
   trialCampaigns: HomeTrialCampaign[];
 }> {
@@ -168,17 +169,30 @@ async function getHomeData(): Promise<{
   ]);
 
   // 현재 라이브가 없으면 가장 최근 종료된 리플레이 조회
+  // + 히어로 ON AIR 배지용 다음 예정 방송
   let lastStreamData = null;
+  let nextStreamData: { id: string; scheduled_at: string }[] | null = null;
   if (!liveData || liveData.length === 0) {
-    const { data } = await supabase
-      .from("live_streams")
-      .select("id, title, streamer_name, cover_image_url, replay_url")
-      .eq("status", "ended")
-      .not("replay_url", "is", null)
-      .order("ended_at", { ascending: false })
-      .limit(1);
+    const [{ data }, { data: next }] = await Promise.all([
+      supabase
+        .from("live_streams")
+        .select("id, title, streamer_name, cover_image_url, replay_url")
+        .eq("status", "ended")
+        .not("replay_url", "is", null)
+        .order("ended_at", { ascending: false })
+        .limit(1),
+      supabase
+        .from("live_streams")
+        .select("id, scheduled_at")
+        .eq("status", "upcoming")
+        .gte("scheduled_at", new Date().toISOString())
+        .order("scheduled_at", { ascending: true })
+        .limit(1),
+    ]);
     lastStreamData = data;
+    nextStreamData = next;
   }
+  const nextStream = nextStreamData?.[0] ?? null;
 
   const categories: Category[] = (catData ?? []).map((c) => ({
     id: c.id,
@@ -249,13 +263,37 @@ async function getHomeData(): Promise<{
     };
   });
 
-  return { categories, featured, allProducts, youtubeVideos, instagramPosts, activeStream, lastStream, trialReviews, trialCampaigns };
+  return { categories, featured, allProducts, youtubeVideos, instagramPosts, activeStream, lastStream, nextStream, trialReviews, trialCampaigns };
+}
+
+// 히어로 LIVE 옆 배지 — 방송 중이면 ON AIR, 아니면 다음 예정 방송, 둘 다 없으면 숨김
+function OnAirBadge({ activeStream, nextStream }: { activeStream: ActiveStream | null; nextStream: { id: string; scheduled_at: string } | null }) {
+  if (activeStream) {
+    return (
+      <Link href={`/live/${activeStream.id}`} className="hero-onair hero-onair--live" aria-label={`지금 방송 중: ${activeStream.title}`}>
+        <span className="hero-onair-label"><span className="hero-onair-dot" aria-hidden="true" />ON AIR</span>
+        <span className="hero-onair-title">{activeStream.title}</span>
+      </Link>
+    );
+  }
+  if (!nextStream) return null;
+  const d = new Date(nextStream.scheduled_at);
+  const tz = { timeZone: "Asia/Seoul" } as const;
+  const date = d.toLocaleDateString("ko-KR", { ...tz, month: "numeric", day: "numeric", weekday: "short" }); // "12. 5. (금)"
+  const time = d.toLocaleTimeString("ko-KR", { ...tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  return (
+    <Link href={`/live/${nextStream.id}`} className="hero-onair" aria-label={`다음 방송 ${date} ${time}`}>
+      <span className="hero-onair-label">NEXT LIVE</span>
+      <span className="hero-onair-date">{date}</span>
+      <span className="hero-onair-time">{time}</span>
+    </Link>
+  );
 }
 
 // ── 페이지 컴포넌트 ───────────────────────────────────────
 
 export default async function HomePage() {
-  const { categories, featured, allProducts, youtubeVideos, instagramPosts, activeStream, lastStream, trialReviews, trialCampaigns } = await getHomeData();
+  const { categories, featured, allProducts, youtubeVideos, instagramPosts, activeStream, lastStream, nextStream, trialReviews, trialCampaigns } = await getHomeData();
 
   const APP_URL = "https://www.modelbeauty.kr";
 
@@ -326,7 +364,10 @@ export default async function HomePage() {
                 </div>
               )}
 
-              <HeroTitle />
+              <div className="hero-title-row">
+                <HeroTitle />
+                <OnAirBadge activeStream={activeStream} nextStream={nextStream} />
+              </div>
 
               <div className="hero-stats">
                 {[

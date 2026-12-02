@@ -868,8 +868,8 @@ body {
   margin-bottom: 1.5rem;
 }
 .hero-title-row .hero-title {
-  flex: 0 0 70%;
-  max-width: 22rem;
+  flex: 0 0 82.6%; /* 70% × 1.18 — LIVE가 늘어난 만큼 넓혀 위·아래 줄 크기는 그대로 */
+  max-width: 26rem;
   margin: 0;
 }
 .hero-title-row .hero-title-svg {

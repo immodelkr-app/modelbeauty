@@ -32,7 +32,8 @@ function normalizePhone(raw: string): string {
 /** 여러 수신자에게 동일한 카카오톡 친구톡 메시지를 배치로 전송 */
 export async function sendFriendTalkBulk(
   phones: string[],
-  text: string
+  text: string,
+  button?: { name: string; url: string }
 ): Promise<FriendTalkBulkSummary> {
   const apiKey = process.env.SOLAPI_API_KEY;
   const apiSecret = process.env.SOLAPI_API_SECRET;
@@ -69,6 +70,9 @@ export async function sendFriendTalkBulk(
           kakaoOptions: {
             pfId,
             disableSms: true,
+            ...(button && {
+              buttons: [{ buttonType: "WL" as const, buttonName: button.name, linkMo: button.url, linkPc: button.url }],
+            }),
           },
         }))
       );

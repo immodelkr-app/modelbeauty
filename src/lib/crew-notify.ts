@@ -71,8 +71,11 @@ export async function notifyCrews(
   const text = `[아임모델 라이브] ${msg.body}\n${msg.linkUrl}`;
 
   if (via === "kakao") {
-    // 친구톡은 채널을 친구추가한 크루에게만 도착한다
-    const r = await sendFriendTalkBulk(phones, text);
+    // 친구톡은 채널을 친구추가한 크루에게만 도착한다. 링크는 본문 대신 버튼으로
+    const r = await sendFriendTalkBulk(phones, `[아임모델 라이브]\n${msg.title}\n\n${msg.body}`, {
+      name: "바로 기재하기",
+      url: msg.linkUrl,
+    });
     return { sent: r.succeeded, total };
   }
 

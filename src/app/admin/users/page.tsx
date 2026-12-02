@@ -1229,7 +1229,7 @@ export default function AdminUsersPage() {
                       {selectedUser.points.toLocaleString()} <span style={{ fontSize: "0.875rem", fontWeight: 500 }}>P</span>
                     </div>
                     <div style={{ fontSize: "0.75rem", color: "#fbcfe8", opacity: 0.6, marginTop: "0.25rem" }}>
-                      MOCA · IMFF · 아임모델 라이브 통합
+                      MOCA · 아임모델 라이브 통합
                     </div>
                   </div>
 

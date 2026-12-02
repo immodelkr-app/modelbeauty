@@ -12,6 +12,7 @@ import Footer from "@/components/layout/Footer";
 import ProductCard from "@/components/products/ProductCard";
 import HeroVideoCard from "@/components/home/HeroVideoCard";
 import HeroTitle from "@/components/home/HeroTitle";
+import HeroCountdown from "@/components/home/HeroCountdown";
 import { StarRatingDisplay } from "@/components/trials/StarRating";
 import { getModelBeautyYoutubeVideos, type YoutubeVideo } from "@/lib/youtube";
 import { getModelBeautyInstagramPosts, type InstagramPost } from "@/lib/instagram";
@@ -289,6 +290,7 @@ function OnAirBadge({ activeStream, nextStream }: { activeStream: ActiveStream |
         <span className="hero-onair-date">{date}</span>
         <span className="hero-onair-time">{time}</span>
       </span>
+      <HeroCountdown scheduledAt={nextStream.scheduled_at} />
     </Link>
   );
 }

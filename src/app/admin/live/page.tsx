@@ -7,6 +7,7 @@
 import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import MultiImageUploader from "@/components/admin/MultiImageUploader";
 
 interface LiveStreamRow {
   id: string;
@@ -660,12 +661,12 @@ export default function AdminLivePage() {
                     />
                   </div>
                   <div className="admin-field">
-                    <label className="admin-label">커버 이미지 URL</label>
-                    <input
-                      className="admin-input"
-                      value={coverImageUrl}
-                      onChange={(e) => setCoverImageUrl(e.target.value)}
-                      placeholder="https://example.com/cover.jpg"
+                    <label className="admin-label">커버 이미지 (썸네일)</label>
+                    {/* 한 장만 — 새로 올리면 마지막 이미지로 교체 */}
+                    <MultiImageUploader
+                      images={coverImageUrl ? [{ url: coverImageUrl, alt: "" }] : []}
+                      onChange={(imgs) => setCoverImageUrl(imgs.at(-1)?.url ?? "")}
+                      hint="PC에서 사진 1장 선택 (jpg/png/webp/gif, 5MB 이하). 다시 올리면 교체됩니다."
                     />
                   </div>
                 </div>

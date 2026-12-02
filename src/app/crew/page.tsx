@@ -271,7 +271,7 @@ export default function CrewHomePage() {
                     editing === b.id ? (
                       <div style={{ borderTop: "1px solid #f3f4f6", paddingTop: "0.75rem", display: "flex", flexDirection: "column", gap: "0.6rem" }}>
                         <p style={{ margin: 0, fontWeight: 700, fontSize: "0.95rem" }}>실제 방송 시간</p>
-                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                        <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: 8 }}>
                           <label style={{ fontSize: "0.8rem", color: "#6b7280" }}>
                             시작
                             <input style={input} type="datetime-local" value={form.scheduled_at} onChange={(e) => setForm((f) => ({ ...f, scheduled_at: e.target.value }))} />
@@ -336,7 +336,7 @@ export default function CrewHomePage() {
               방송 제목
               <input style={input} value={sForm.title} onChange={setS("title")} maxLength={200} placeholder="예: 겨울 니트 특가 라이브" />
             </label>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: 8 }}>
               <label style={field}>
                 시작
                 <input style={input} type="datetime-local" value={sForm.scheduled_at} onChange={setS("scheduled_at")} />

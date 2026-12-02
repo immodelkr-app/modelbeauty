@@ -851,8 +851,8 @@ body {
 /* SVG 글자(HeroTitle) — 칸 폭에 맞춰 통째로 늘고 줄어든다. 앱의 글자 크기 확대 영향 없음 */
 .hero-title-svg {
   display: block;
-  width: 70%; /* 모바일에서 LIVE가 화면을 다 덮지 않게 */
-  max-width: 22rem;
+  width: 61%; /* 모바일에서 LIVE가 화면을 다 덮지 않게 */
+  max-width: 19rem;
   height: auto;
   overflow: visible;
   fill: var(--mb-gray-900);
@@ -860,7 +860,7 @@ body {
   font-weight: 900;
 }
 
-/* 제목(70%) + 오른쪽 ON AIR 배지 */
+/* 제목(61%) + 오른쪽 ON AIR 배지 */
 .hero-title-row {
   display: flex;
   align-items: center;
@@ -868,8 +868,8 @@ body {
   margin-bottom: 1.5rem;
 }
 .hero-title-row .hero-title {
-  flex: 0 0 82.6%; /* 70% × 1.18 — LIVE가 늘어난 만큼 넓혀 위·아래 줄 크기는 그대로 */
-  max-width: 26rem;
+  flex: 0 0 72%; /* 61% × 1.18 — LIVE가 늘어난 만큼 넓혀 위·아래 줄 크기는 그대로 */
+  max-width: 22.5rem;
   margin: 0;
 }
 .hero-title-row .hero-title-svg {

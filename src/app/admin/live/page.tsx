@@ -444,20 +444,20 @@ export default function AdminLivePage() {
                         )}
                       </div>
                     </td>
-                    <td>
+                    <td style={{ minWidth: "280px" }}>
                       <div>
-                        <div style={{ fontWeight: 600, color: "#111827" }}>
+                        <div style={{ fontWeight: 600, color: "#111827", fontSize: "0.875rem", lineHeight: 1.4 }}>
                           {stream.title}
                         </div>
                         {stream.description && (
-                          <div style={{ fontSize: "0.75rem", color: "#6b7280", marginTop: "2px" }}>
+                          <div style={{ fontSize: "0.75rem", color: "#6b7280", marginTop: "4px", lineHeight: 1.5, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }} title={stream.description}>
                             {stream.description}
                           </div>
                         )}
                       </div>
                     </td>
                     <td>
-                      <div style={{ fontWeight: 500 }}>{stream.streamerName}</div>
+                      <div style={{ fontWeight: 500, fontSize: "0.8125rem", minWidth: "140px", wordBreak: "keep-all" }}>{stream.streamerName}</div>
                       {crewEditStreamId === stream.id ? (
                         <div style={{ display: "flex", flexDirection: "column", gap: "4px", marginTop: "6px", minWidth: "150px" }}>
                           <select
@@ -501,7 +501,7 @@ export default function AdminLivePage() {
                           onClick={() => openCrewEdit(stream)}
                           title="정산 대상 크루와 수수료율 지정/변경"
                           style={{
-                            marginTop: "4px", fontSize: "0.72rem", padding: "2px 8px", borderRadius: "999px", cursor: "pointer",
+                            marginTop: "4px", fontSize: "0.72rem", padding: "2px 8px", borderRadius: "999px", cursor: "pointer", whiteSpace: "nowrap",
                             border: stream.crew ? "1px solid #c4b5fd" : "1px dashed #9ca3af",
                             background: stream.crew ? "#f5f3ff" : "#fff",
                             color: stream.crew ? "#5b21b6" : "#6b7280",
@@ -511,9 +511,9 @@ export default function AdminLivePage() {
                         </button>
                       )}
                     </td>
-                    <td>{formatStatus(stream.status)}</td>
+                    <td style={{ whiteSpace: "nowrap" }}>{formatStatus(stream.status)}</td>
                     <td>
-                      <div style={{ fontSize: "0.8125rem", color: "#4b5563" }}>
+                      <div style={{ fontSize: "0.8125rem", color: "#4b5563", whiteSpace: "nowrap" }}>
                         {stream.products.length > 0 ? (
                           <span>📦 {stream.products.length}개 상품 연결</span>
                         ) : (
@@ -521,11 +521,11 @@ export default function AdminLivePage() {
                         )}
                       </div>
                     </td>
-                    <td style={{ fontSize: "0.8125rem", color: "#6b7280" }}>
+                    <td style={{ fontSize: "0.8125rem", color: "#6b7280", whiteSpace: "nowrap" }}>
                       {new Date(stream.createdAt).toLocaleDateString("ko-KR")}
                     </td>
                     <td>
-                      <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+                      <div style={{ display: "flex", flexDirection: "column", gap: "0.375rem", whiteSpace: "nowrap", minWidth: "110px" }}>
                         {stream.status !== "ended" ? (
                           <Link
                             href={`/admin/live/${stream.id}/control`}

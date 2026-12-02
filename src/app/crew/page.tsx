@@ -175,7 +175,8 @@ export default function CrewHomePage() {
   const field: React.CSSProperties = { display: "flex", flexDirection: "column", gap: 4, fontSize: "0.85rem", color: "#374151", fontWeight: 600 };
 
   return (
-    <main style={{ maxWidth: 480, margin: "0 auto", padding: "1.25rem 1rem 3rem" }}>
+    // 기재 중엔 하단 여백을 크게: 카톡 인앱브라우저 등은 키보드가 화면을 덮기만 하고 줄여주지 않아 아래 입력칸·버튼까지 스크롤이 안 됨
+    <main style={{ maxWidth: 480, margin: "0 auto", padding: `1.25rem 1rem ${editing ? "60vh" : "3rem"}` }}>
       <header style={{ marginBottom: "1rem" }}>
         <p style={{ margin: 0, fontSize: "0.85rem", color: "#6b7280" }}>IM MODEL 크루</p>
         <h1 style={{ margin: "0.15rem 0 0", fontSize: "1.4rem" }}>{crew ? `${crew.nickname}님의 방송` : "크루 홈"}</h1>

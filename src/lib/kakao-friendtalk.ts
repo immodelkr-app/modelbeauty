@@ -5,7 +5,7 @@
 // 실패 처리된다 (disableSms: true로 문자 자동 대체 발송을 막아 불필요한 비용을 방지).
 //
 // 필요 환경변수 (기존 SMS 발송용 SOLAPI_API_KEY/SECRET/SENDER_NUMBER 재사용 + 신규):
-//   SOLAPI_KAKAO_PFID — 카카오톡 채널 발신프로필 키 (예: KA01PF...)
+//   SOLAPI_KAKAO_PF_ID — 카카오톡 채널 발신프로필 키 (예: KA01PF...)
 // ============================================================
 
 const BATCH_SIZE = 500;
@@ -37,11 +37,12 @@ export async function sendFriendTalkBulk(
   const apiKey = process.env.SOLAPI_API_KEY;
   const apiSecret = process.env.SOLAPI_API_SECRET;
   const senderNumber = process.env.SOLAPI_SENDER_NUMBER;
-  const pfId = process.env.SOLAPI_KAKAO_PFID;
+  // Vercel엔 알림톡과 같은 SOLAPI_KAKAO_PF_ID로 등록됨 (PFID는 예전 이름)
+  const pfId = process.env.SOLAPI_KAKAO_PF_ID ?? process.env.SOLAPI_KAKAO_PFID;
 
   if (!apiKey || !apiSecret || !senderNumber || !pfId) {
     throw new Error(
-      "카카오 친구톡 자격증명이 설정되지 않았습니다. SOLAPI_API_KEY, SOLAPI_API_SECRET, SOLAPI_SENDER_NUMBER, SOLAPI_KAKAO_PFID를 확인해주세요."
+      "카카오 친구톡 자격증명이 설정되지 않았습니다. SOLAPI_API_KEY, SOLAPI_API_SECRET, SOLAPI_SENDER_NUMBER, SOLAPI_KAKAO_PF_ID를 확인해주세요."
     );
   }
 

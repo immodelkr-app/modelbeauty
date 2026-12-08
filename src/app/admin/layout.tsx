@@ -35,9 +35,9 @@ const NAV = [
   { href: "/admin/settings", label: "설정", icon: "⚙️" },
 ] as const;
 
-function AdminSidebar({ pathname }: { pathname: string }) {
+function AdminSidebar({ pathname, open }: { pathname: string; open: boolean }) {
   return (
-    <aside className="admin-sidebar">
+    <aside className={`admin-sidebar${open ? " open" : ""}`}>
       <div className="admin-sidebar-brand">
         <div className="admin-sidebar-brand-title">
           <span>💄</span> IM MODEL LIVE
@@ -89,6 +89,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const router = useRouter();
   const [authorized, setAuthorized] = useState<boolean | null>(null);
   const [pageTitle, setPageTitle] = useState("대시보드");
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  // 메뉴 이동 시 모바일 드로어 닫기
+  useEffect(() => setMenuOpen(false), [pathname]);
 
   useEffect(() => {
     // 관리자 권한 확인 (stats API 호출로 간접 확인)
@@ -157,12 +161,26 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   return (
     <div className="admin-shell">
-      <AdminSidebar pathname={pathname} />
+      <AdminSidebar pathname={pathname} open={menuOpen} />
+      {menuOpen && (
+        <div className="admin-sidebar-backdrop" onClick={() => setMenuOpen(false)} />
+      )}
 
       <div className="admin-main">
         {/* 모바일 탑바 */}
         <div className="admin-mobile-topbar">
-          <span className="admin-mobile-brand">💄 MB Admin</span>
+          <span className="admin-mobile-brand">
+            <button
+              type="button"
+              className="admin-mobile-menu-btn"
+              aria-label="관리자 메뉴 열기"
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen(true)}
+            >
+              ☰
+            </button>
+            💄 MB Admin
+          </span>
           <Link
             href="/"
             style={{ fontSize: "0.8125rem", color: "rgba(255,255,255,0.5)" }}

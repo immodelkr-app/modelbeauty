@@ -271,10 +271,10 @@ export default async function LiveShoppingPage() {
                           <>
                             {dDayLabel && <div className="upcoming-dday">{dDayLabel}</div>}
                             <div className="upcoming-date">
-                              {schedDate.toLocaleDateString("ko-KR", { month: "short", day: "numeric" })}
+                              {schedDate.toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul", month: "short", day: "numeric" })}
                             </div>
                             <div className="upcoming-time">
-                              {schedDate.toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false })}
+                              {schedDate.toLocaleTimeString("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hour12: false })}
                             </div>
                           </>
                         ) : (

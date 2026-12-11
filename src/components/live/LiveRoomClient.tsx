@@ -642,7 +642,7 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
               </div>
             ) : stream.scheduledAt ? (
               <p className="waiting-time-info">
-                {new Date(stream.scheduledAt).toLocaleString("ko-KR", { month: "long", day: "numeric", hour: "2-digit", minute: "2-digit" })} 예정
+                {new Date(stream.scheduledAt).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit" })} 예정
               </p>
             ) : (
               <p className="waiting-time-info">일정 미정 — 먹 눈요를 보내주세요!</p>

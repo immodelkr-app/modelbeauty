@@ -275,9 +275,8 @@ export default function AdminLivePage() {
     setStreamUrl(stream.streamUrl ?? "");
     setReplayUrl(stream.replayUrl ?? "");
     setOrderFormUrl(stream.orderFormUrl ?? "");
-    // datetime-local 입력칸은 로컬 시각 "YYYY-MM-DDTHH:mm" 형식이 필요
-    const d = stream.scheduledAt ? new Date(stream.scheduledAt) : null;
-    setScheduledAt(d ? new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "");
+    // datetime-local 입력칸에 한국시간 "YYYY-MM-DDTHH:mm"으로 표시 (KST는 서머타임 없이 항상 +9시간)
+    setScheduledAt(stream.scheduledAt ? new Date(new Date(stream.scheduledAt).getTime() + 9 * 3600000).toISOString().slice(0, 16) : "");
     setSelectedProductIds(stream.products.map((p) => p.id));
     setShowModal(true);
   };
@@ -299,8 +298,8 @@ export default function AdminLivePage() {
         streamUrl: streamUrl || null,
         replayUrl: replayUrl || null,
         orderFormUrl: orderFormUrl.trim() || null,
-        // datetime-local 값엔 시간대가 없어 그대로 보내면 UTC로 저장돼 9시간 밀린다 → 브라우저(KST) 기준으로 변환
-        scheduledAt: scheduledAt ? new Date(scheduledAt).toISOString() : null,
+        // datetime-local 값엔 시간대가 없어 그대로 보내면 UTC로 저장돼 9시간 밀린다 → 항상 한국시간(+09:00)으로 고정
+        scheduledAt: scheduledAt ? `${scheduledAt}:00+09:00` : null,
         productIds: selectedProductIds,
       };
       const res = editingId

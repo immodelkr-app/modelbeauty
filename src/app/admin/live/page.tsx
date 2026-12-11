@@ -59,6 +59,7 @@ export default function AdminLivePage() {
   const [coverImageUrl, setCoverImageUrl] = useState("");
   const [streamUrl, setStreamUrl] = useState("");
   const [replayUrl, setReplayUrl] = useState("");
+  const [orderFormUrl, setOrderFormUrl] = useState("");
   const [scheduledAt, setScheduledAt] = useState("");
   const [selectedProductIds, setSelectedProductIds] = useState<string[]>([]);
 
@@ -266,6 +267,7 @@ export default function AdminLivePage() {
           coverImageUrl: coverImageUrl || null,
           streamUrl: streamUrl || null,
           replayUrl: replayUrl || null,
+          orderFormUrl: orderFormUrl.trim() || null,
           scheduledAt: scheduledAt || null,
           productIds: selectedProductIds,
           crewId: selectedCrewId || null,
@@ -283,6 +285,7 @@ export default function AdminLivePage() {
         setCoverImageUrl("");
         setStreamUrl("");
         setReplayUrl("");
+        setOrderFormUrl("");
         setScheduledAt("");
         setSelectedProductIds([]);
         setSelectedCrewId("");
@@ -705,6 +708,20 @@ export default function AdminLivePage() {
                       placeholder="방송 종료 후 노출할 영상 URL"
                     />
                   </div>
+                </div>
+
+                <div className="admin-field">
+                  <label className="admin-label">📝 주문서 링크 (구글폼 등, 선택)</label>
+                  <input
+                    className="admin-input"
+                    type="url"
+                    value={orderFormUrl}
+                    onChange={(e) => setOrderFormUrl(e.target.value)}
+                    placeholder="https://docs.google.com/forms/..."
+                  />
+                  <p style={{ fontSize: "0.75rem", color: "#9ca3af", marginTop: "4px" }}>
+                    입력하면 시청 화면에 [주문서 작성] 버튼이 나옵니다. 구글폼의 &apos;미리 채워진 링크 가져오기&apos;로 크루·날짜를 미리 채운 링크를 넣어도 됩니다.
+                  </p>
                 </div>
 
                 <div className="admin-field">

@@ -135,10 +135,15 @@ export async function POST(request: Request) {
       productIds = [],
       crewId,
       crewCommissionRate,
+      orderFormUrl,
     } = body;
 
     if (!title || !streamerName) {
       return Response.json({ success: false, error: "제목과 스트리머 이름은 필수입니다." }, { status: 400 });
+    }
+    // 시청자 화면에 링크로 그대로 노출되므로 javascript: 등은 막는다
+    if (orderFormUrl && !/^https:\/\//i.test(orderFormUrl)) {
+      return Response.json({ success: false, error: "주문서 링크는 https:// 로 시작해야 합니다." }, { status: 400 });
     }
 
     let finalStreamUrl = streamUrl;
@@ -215,6 +220,7 @@ export async function POST(request: Request) {
         cover_image_url: coverImageUrl || null,
         stream_url: finalStreamUrl || null,
         replay_url: replayUrl || null,
+        order_form_url: orderFormUrl || null,
         ingest_endpoint: ingestEndpoint,
         stream_key: streamKey,
         channel_arn: channelArn,

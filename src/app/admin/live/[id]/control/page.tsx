@@ -31,6 +31,7 @@ interface LiveStream {
   coverImageUrl: string | null;
   streamUrl: string | null;
   replayUrl: string | null;
+  orderFormUrl?: string | null;
   ingestEndpoint: string | null;
   streamKey: string | null;
   activeProductId: string | null;
@@ -98,6 +99,7 @@ export default function AdminLiveControlPage({ params }: { params: Promise<{ id:
   
   // 제어 상태 폼
   const [replayUrl, setReplayUrl] = useState("");
+  const [orderFormUrl, setOrderFormUrl] = useState("");
   const [adminMessage, setAdminMessage] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -140,6 +142,7 @@ export default function AdminLiveControlPage({ params }: { params: Promise<{ id:
       if (success && data) {
         setStream(data);
         setReplayUrl(data.replayUrl ?? "");
+        setOrderFormUrl(data.orderFormUrl ?? "");
         setPinnedInput(data.pinnedMessage ?? "");
       } else {
         alert("방송 정보를 불러오지 못했습니다.");
@@ -581,6 +584,31 @@ export default function AdminLiveControlPage({ params }: { params: Promise<{ id:
     }
   };
 
+  // ── 주문서(구글폼) 링크 저장 ─────────────────────────────
+  const handleSaveOrderFormUrl = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmitting(true);
+    try {
+      const res = await fetch(`/api/live/${streamId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderFormUrl: orderFormUrl.trim() || null }),
+      });
+      const { success, error } = await res.json();
+      if (success) {
+        alert(orderFormUrl.trim() ? "주문서 링크가 저장되었습니다." : "주문서 버튼이 숨겨졌습니다.");
+        await fetchStreamData();
+      } else {
+        alert(error ?? "저장 실패");
+      }
+    } catch (e) {
+      console.error(e);
+      alert("오류가 발생했습니다.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   // ── 녹화본 URL 수동 등록/업데이트 ────────────────────────
   const handleSaveReplayUrl = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -820,6 +848,31 @@ export default function AdminLiveControlPage({ params }: { params: Promise<{ id:
               </div>
             </div>
           )}
+
+          {/* 주문서 링크 카드 */}
+          <div className="admin-card control-card" style={{ marginTop: "1.5rem" }}>
+            <h2 className="admin-card-title">📝 주문서 링크 (구글폼 등)</h2>
+            <p style={{ fontSize: "0.8125rem", color: "#6b7280", margin: "0.5rem 0 1rem" }}>
+              입력하면 시청 화면 상단에 [주문서 작성] 버튼이 나옵니다. 비우고 저장하면 버튼이 사라집니다.
+            </p>
+            <form onSubmit={handleSaveOrderFormUrl} style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
+              <input
+                className="admin-input"
+                type="url"
+                value={orderFormUrl}
+                onChange={(e) => setOrderFormUrl(e.target.value)}
+                placeholder="https://docs.google.com/forms/..."
+              />
+              <button
+                type="submit"
+                disabled={submitting}
+                className="admin-btn admin-btn-primary"
+                style={{ alignSelf: "flex-end" }}
+              >
+                주문서 링크 저장
+              </button>
+            </form>
+          </div>
 
           {/* 다시보기 주소 관리 카드 */}
           <div className="admin-card control-card" style={{ marginTop: "1.5rem" }}>

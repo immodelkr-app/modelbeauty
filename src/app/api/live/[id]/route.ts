@@ -92,6 +92,7 @@ export async function GET(
       coverImageUrl: stream.cover_image_url,
       streamUrl: stream.stream_url,
       replayUrl: stream.replay_url,
+      orderFormUrl: stream.order_form_url ?? null,
       activeProductId: stream.active_product_id,
       pinnedMessage: stream.pinned_message ?? null,
       viewerCount: stream.viewer_count,
@@ -133,7 +134,13 @@ export async function PATCH(
       replayUrl,
       scheduledAt,
       productIds, // 변경할 상품 매핑 배열
+      orderFormUrl,
     } = body;
+
+    // 시청자 화면에 링크로 그대로 노출되므로 javascript: 등은 막는다
+    if (orderFormUrl && !/^https:\/\//i.test(orderFormUrl)) {
+      return Response.json({ success: false, error: "주문서 링크는 https:// 로 시작해야 합니다." }, { status: 400 });
+    }
 
     const admin = createSupabaseAdmin();
 
@@ -152,6 +159,7 @@ export async function PATCH(
     if (coverImageUrl !== undefined) updatePayload.cover_image_url = coverImageUrl;
     if (streamUrl !== undefined) updatePayload.stream_url = streamUrl;
     if (replayUrl !== undefined) updatePayload.replay_url = replayUrl;
+    if (orderFormUrl !== undefined) updatePayload.order_form_url = orderFormUrl || null;
     if (scheduledAt !== undefined) updatePayload.scheduled_at = scheduledAt || null;
 
     // 1. 라이브 방송 정보 업데이트

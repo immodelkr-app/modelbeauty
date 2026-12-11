@@ -114,6 +114,7 @@ async function getStreamData(id: string) {
     coverImageUrl: stream.cover_image_url,
     streamUrl: stream.stream_url,
     replayUrl: stream.replay_url,
+    orderFormUrl: stream.order_form_url ?? null,
     activeProductId: stream.active_product_id,
     pinnedMessage: stream.pinned_message ?? null,
     viewerCount: stream.viewer_count,

@@ -42,6 +42,7 @@ interface LiveStream {
   coverImageUrl: string | null;
   streamUrl: string | null;
   replayUrl: string | null;
+  orderFormUrl?: string | null;
   activeProductId: string | null;
   pinnedMessage?: string | null;
   viewerCount: number;
@@ -913,15 +914,28 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
                   )}
                   <span className="overlay-viewers">👤 {stream.viewerCount.toLocaleString()}명</span>
                 </div>
-                {stream.products.length > 0 && (
-                  <button
-                    onClick={() => setShowProductList(true)}
-                    className="overlay-product-list-btn"
-                    style={{ pointerEvents: "auto" }}
-                  >
-                    🛍️ 상품 {stream.products.length}
-                  </button>
-                )}
+                <div style={{ display: "flex", gap: "0.375rem" }}>
+                  {stream.orderFormUrl && (
+                    <a
+                      href={stream.orderFormUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="overlay-product-list-btn overlay-order-form-btn"
+                      style={{ pointerEvents: "auto", textDecoration: "none" }}
+                    >
+                      📝 주문서 작성
+                    </a>
+                  )}
+                  {stream.products.length > 0 && (
+                    <button
+                      onClick={() => setShowProductList(true)}
+                      className="overlay-product-list-btn"
+                      style={{ pointerEvents: "auto" }}
+                    >
+                      🛍️ 상품 {stream.products.length}
+                    </button>
+                  )}
+                </div>
               </div>
               <h2 className="overlay-stream-title">{stream.title}</h2>
             </div>
@@ -1454,6 +1468,10 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
           border-radius: 9999px;
           cursor: pointer;
           transition: background 0.2s;
+        }
+        .overlay-order-form-btn, .overlay-order-form-btn:hover {
+          background: linear-gradient(135deg, #ec4899, #8b5cf6);
+          border-color: transparent;
         }
         .overlay-product-list-btn:hover {
           background: rgba(0,0,0,0.75);

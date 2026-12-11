@@ -18,6 +18,7 @@ interface LiveStreamRow {
   coverImageUrl: string | null;
   streamUrl: string | null;
   replayUrl: string | null;
+  orderFormUrl?: string | null;
   viewerCount: number;
   createdAt: string;
   startedAt: string | null;
@@ -60,6 +61,8 @@ export default function AdminLivePage() {
   const [streamUrl, setStreamUrl] = useState("");
   const [replayUrl, setReplayUrl] = useState("");
   const [orderFormUrl, setOrderFormUrl] = useState("");
+  // null이면 새 방송 등록, 값이 있으면 그 방송 수정
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [scheduledAt, setScheduledAt] = useState("");
   const [selectedProductIds, setSelectedProductIds] = useState<string[]>([]);
 
@@ -248,6 +251,37 @@ export default function AdminLivePage() {
     }
   };
 
+  const resetForm = () => {
+    setEditingId(null);
+    setTitle("");
+    setDescription("");
+    setStreamerName("");
+    setCoverImageUrl("");
+    setStreamUrl("");
+    setReplayUrl("");
+    setOrderFormUrl("");
+    setScheduledAt("");
+    setSelectedProductIds([]);
+    setSelectedCrewId("");
+    setCrewCommissionRate(0);
+  };
+
+  const openEdit = (stream: LiveStreamRow) => {
+    setEditingId(stream.id);
+    setTitle(stream.title);
+    setDescription(stream.description ?? "");
+    setStreamerName(stream.streamerName);
+    setCoverImageUrl(stream.coverImageUrl ?? "");
+    setStreamUrl(stream.streamUrl ?? "");
+    setReplayUrl(stream.replayUrl ?? "");
+    setOrderFormUrl(stream.orderFormUrl ?? "");
+    // datetime-local 입력칸은 로컬 시각 "YYYY-MM-DDTHH:mm" 형식이 필요
+    const d = stream.scheduledAt ? new Date(stream.scheduledAt) : null;
+    setScheduledAt(d ? new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "");
+    setSelectedProductIds(stream.products.map((p) => p.id));
+    setShowModal(true);
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title || !streamerName) {
@@ -257,39 +291,39 @@ export default function AdminLivePage() {
 
     setSubmitting(true);
     try {
-      const res = await fetch("/api/live", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title,
-          description: description || null,
-          streamerName,
-          coverImageUrl: coverImageUrl || null,
-          streamUrl: streamUrl || null,
-          replayUrl: replayUrl || null,
-          orderFormUrl: orderFormUrl.trim() || null,
-          scheduledAt: scheduledAt || null,
-          productIds: selectedProductIds,
-          crewId: selectedCrewId || null,
-          crewCommissionRate: crewCommissionRate,
-        }),
-      });
+      const fields = {
+        title,
+        description: description || null,
+        streamerName,
+        coverImageUrl: coverImageUrl || null,
+        streamUrl: streamUrl || null,
+        replayUrl: replayUrl || null,
+        orderFormUrl: orderFormUrl.trim() || null,
+        // datetime-local 값엔 시간대가 없어 그대로 보내면 UTC로 저장돼 9시간 밀린다 → 브라우저(KST) 기준으로 변환
+        scheduledAt: scheduledAt ? new Date(scheduledAt).toISOString() : null,
+        productIds: selectedProductIds,
+      };
+      const res = editingId
+        ? await fetch(`/api/live/${editingId}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(fields),
+          })
+        : await fetch("/api/live", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ ...fields, crewId: selectedCrewId || null, crewCommissionRate }),
+          });
 
       const result = await res.json();
-      if (result.success) {
+      if (result.success && editingId) {
         setShowModal(false);
-        // 폼 리셋
-        setTitle("");
-        setDescription("");
-        setStreamerName("");
-        setCoverImageUrl("");
-        setStreamUrl("");
-        setReplayUrl("");
-        setOrderFormUrl("");
-        setScheduledAt("");
-        setSelectedProductIds([]);
-        setSelectedCrewId("");
-        setCrewCommissionRate(0);
+        resetForm();
+        fetchStreams();
+        alert("방송 정보가 수정되었습니다.");
+      } else if (result.success) {
+        setShowModal(false);
+        resetForm();
         fetchStreams();
         // 크루 선택 없이 새 IVS 채널 발급 실패 시 안내 메시지
         if (!result.data?.ivsAutoCreated && !streamUrl && !selectedCrewId) {
@@ -354,7 +388,7 @@ export default function AdminLivePage() {
             </button>
           )}
           <button
-            onClick={() => setShowModal(true)}
+            onClick={() => { resetForm(); setShowModal(true); }}
             className="admin-btn admin-btn-primary"
           >
             ＋ 라이브 방송 등록
@@ -540,16 +574,22 @@ export default function AdminLivePage() {
                               fontWeight: 700,
                             }}
                           >
-                            🕹️ 제어실·수정
+                            🕹️ 제어실
                           </Link>
                         ) : (
                           <Link
                             href={`/admin/live/${stream.id}/control`}
                             className="admin-btn admin-btn-secondary admin-btn-sm"
                           >
-                            ⚙️ 수정·다시보기
+                            ⚙️ 편집본 등록
                           </Link>
                         )}
+                        <button
+                          onClick={() => openEdit(stream)}
+                          className="admin-btn admin-btn-secondary admin-btn-sm"
+                        >
+                          ✏️ 방송 정보 수정
+                        </button>
                         <button
                           onClick={() => handleSendNotify(stream)}
                           disabled={sendingNotifyId === stream.id}
@@ -574,7 +614,7 @@ export default function AdminLivePage() {
         <div className="admin-modal-overlay">
           <div className="admin-modal-container">
             <div className="admin-modal-header">
-              <h2 className="admin-modal-title">＋ 라이브 방송 등록</h2>
+              <h2 className="admin-modal-title">{editingId ? "✏️ 라이브 방송 수정" : "＋ 라이브 방송 등록"}</h2>
               <button
                 onClick={() => setShowModal(false)}
                 className="admin-modal-close-btn"
@@ -595,7 +635,8 @@ export default function AdminLivePage() {
                   />
                 </div>
 
-                {/* 크루(호스트) 선택 드롭다운 */}
+                {/* 크루(호스트) 선택 드롭다운 — 수정 시엔 목록의 크루 변경 버튼 사용 */}
+                {!editingId && (<>
                 <div className="admin-field">
                   <label className="admin-label">👤 담당 크루(호스트) 선택</label>
                   <select
@@ -639,6 +680,7 @@ export default function AdminLivePage() {
                     방송의 모든 상품에 동일 비율이 적용됩니다.
                   </p>
                 </div>
+                </>)}
 
                 <div className="admin-field">
                   <label className="admin-label">방송 설명</label>
@@ -798,7 +840,7 @@ export default function AdminLivePage() {
                   className="admin-btn admin-btn-primary"
                   disabled={submitting}
                 >
-                  {submitting ? "등록 중..." : "방송 생성"}
+                  {submitting ? "저장 중..." : editingId ? "수정 저장" : "방송 생성"}
                 </button>
               </div>
             </form>

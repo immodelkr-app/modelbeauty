@@ -74,6 +74,7 @@ export async function GET(request: NextRequest) {
         coverImageUrl: stream.cover_image_url,
         streamUrl: stream.stream_url,
         replayUrl: stream.replay_url,
+        orderFormUrl: stream.order_form_url ?? null,
         activeProductId: stream.active_product_id,
         viewerCount: stream.viewer_count,
         createdAt: stream.created_at,

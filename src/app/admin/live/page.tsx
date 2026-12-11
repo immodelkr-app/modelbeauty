@@ -540,14 +540,14 @@ export default function AdminLivePage() {
                               fontWeight: 700,
                             }}
                           >
-                            🕹️ 제어실
+                            🕹️ 제어실·수정
                           </Link>
                         ) : (
                           <Link
                             href={`/admin/live/${stream.id}/control`}
                             className="admin-btn admin-btn-secondary admin-btn-sm"
                           >
-                            ⚙️ 편집본 등록
+                            ⚙️ 수정·다시보기
                           </Link>
                         )}
                         <button

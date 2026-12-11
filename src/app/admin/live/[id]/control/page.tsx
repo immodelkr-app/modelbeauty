@@ -7,6 +7,7 @@
 import { useState, useEffect, useCallback, use } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import MultiImageUploader from "@/components/admin/MultiImageUploader";
 
 interface Product {
   id: string;
@@ -584,6 +585,29 @@ export default function AdminLiveControlPage({ params }: { params: Promise<{ id:
     }
   };
 
+  // ── 커버 이미지(썸네일) 교체: 업로드 즉시 저장 ────────────────
+  const handleChangeCover = async (url: string) => {
+    setSubmitting(true);
+    try {
+      const res = await fetch(`/api/live/${streamId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ coverImageUrl: url || null }),
+      });
+      const { success, error } = await res.json();
+      if (success) {
+        setStream((prev) => (prev ? { ...prev, coverImageUrl: url || null } : prev));
+      } else {
+        alert(error ?? "썸네일 저장 실패");
+      }
+    } catch (e) {
+      console.error(e);
+      alert("오류가 발생했습니다.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   // ── 주문서(구글폼) 링크 저장 ─────────────────────────────
   const handleSaveOrderFormUrl = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -848,6 +872,20 @@ export default function AdminLiveControlPage({ params }: { params: Promise<{ id:
               </div>
             </div>
           )}
+
+          {/* 커버 이미지(썸네일) 카드 */}
+          <div className="admin-card control-card" style={{ marginTop: "1.5rem" }}>
+            <h2 className="admin-card-title">🖼️ 커버 이미지 (썸네일)</h2>
+            <p style={{ fontSize: "0.8125rem", color: "#6b7280", margin: "0.5rem 0 1rem" }}>
+              새로 올리면 바로 교체·저장됩니다. 권장 16:9 (홈 메인은 4:5로 잘리니 인물은 가운데에).
+            </p>
+            {/* 한 장만 — 새로 올리면 마지막 이미지로 교체 */}
+            <MultiImageUploader
+              images={stream.coverImageUrl ? [{ url: stream.coverImageUrl, alt: "" }] : []}
+              onChange={(imgs) => handleChangeCover(imgs.at(-1)?.url ?? "")}
+              hint="PC에서 사진 1장 선택 (jpg/png/webp/gif, 5MB 이하). 다시 올리면 교체됩니다."
+            />
+          </div>
 
           {/* 주문서 링크 카드 */}
           <div className="admin-card control-card" style={{ marginTop: "1.5rem" }}>

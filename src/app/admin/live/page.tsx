@@ -430,7 +430,7 @@ export default function AdminLivePage() {
                   <th>스트리머</th>
                   <th>상태</th>
                   <th>연결 상품</th>
-                  <th>생성일</th>
+                  <th>방송일시</th>
                   <th>관리</th>
                 </tr>
               </thead>
@@ -558,7 +558,9 @@ export default function AdminLivePage() {
                       </div>
                     </td>
                     <td style={{ fontSize: "0.8125rem", color: "#6b7280", whiteSpace: "nowrap" }}>
-                      {new Date(stream.createdAt).toLocaleDateString("ko-KR")}
+                      {stream.scheduledAt
+                        ? new Date(stream.scheduledAt).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", weekday: "short", hour: "numeric", minute: "2-digit" })
+                        : "미정"}
                     </td>
                     <td>
                       <div style={{ display: "flex", flexDirection: "column", gap: "0.375rem", whiteSpace: "nowrap", minWidth: "110px" }}>

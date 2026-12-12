@@ -7,11 +7,11 @@
 
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 import { listMasterMembers } from "@/lib/core-auth";
-import { sendFriendTalkBulk } from "@/lib/kakao-friendtalk";
+import { normalizePhone, sendFriendTalkBulk } from "@/lib/kakao-friendtalk";
 import { sendPushToTokens } from "@/lib/fcm";
 
 export interface BroadcastNotifyResult {
-  friendtalk: { attempted: number; succeeded: number; failed: number; error?: string };
+  friendtalk: { attempted: number; succeeded: number; failed: number; smsFallbackTargets?: number; error?: string };
   push: { targetCount: number; successCount: number; failureCount: number; error?: string };
 }
 
@@ -35,11 +35,29 @@ async function fetchAllPhones(): Promise<string[]> {
   return phones;
 }
 
+/** 아임모델 라이브에서 마케팅 문자 수신에 동의한 회원 전화번호 (동의는 이 앱 user_metadata.marketing_sms에만 저장됨) */
+async function fetchSmsConsentPhones(): Promise<Set<string>> {
+  const admin = createSupabaseAdmin();
+  const phones = new Set<string>();
+  for (let page = 1; ; page++) {
+    const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
+    if (error) throw error;
+    for (const u of data.users) {
+      const meta = u.user_metadata ?? {};
+      if (meta.marketing_sms === true && typeof meta.phone === "string") phones.add(normalizePhone(meta.phone));
+    }
+    if (data.users.length < 1000) break;
+  }
+  return phones;
+}
+
 export async function sendBroadcastNotify(params: {
   pushTitle: string;
   pushBody: string;
   pushLinkUrl: string | null;
   friendTalkText: string;
+  // 있으면: 마케팅 문자 동의 회원에게는 친구톡 실패 시 이 문구로 문자 대체 발송 (광고성 문자라 동의자만)
+  smsText?: string;
   sentBy: string | null;
 }): Promise<BroadcastNotifyResult> {
   const admin = createSupabaseAdmin();
@@ -47,8 +65,22 @@ export async function sendBroadcastNotify(params: {
   const friendtalkPromise = (async (): Promise<BroadcastNotifyResult["friendtalk"]> => {
     try {
       const phones = await fetchAllPhones();
-      const summary = await sendFriendTalkBulk(phones, params.friendTalkText);
-      return { attempted: summary.attempted, succeeded: summary.succeeded, failed: summary.failed };
+      if (!params.smsText) {
+        const summary = await sendFriendTalkBulk(phones, params.friendTalkText);
+        return { attempted: summary.attempted, succeeded: summary.succeeded, failed: summary.failed };
+      }
+      const consented = await fetchSmsConsentPhones();
+      const rest = phones.filter((p) => !consented.has(normalizePhone(p)));
+      const [a, b] = await Promise.all([
+        sendFriendTalkBulk([...consented], params.smsText, undefined, true),
+        sendFriendTalkBulk(rest, params.friendTalkText),
+      ]);
+      return {
+        attempted: a.attempted + b.attempted,
+        succeeded: a.succeeded + b.succeeded,
+        failed: a.failed + b.failed,
+        smsFallbackTargets: a.attempted,
+      };
     } catch (err) {
       console.error("[sendBroadcastNotify] friendtalk error:", err);
       return { attempted: 0, succeeded: 0, failed: 0, error: err instanceof Error ? err.message : "친구톡 발송 실패" };

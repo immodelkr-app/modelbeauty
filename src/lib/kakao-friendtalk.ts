@@ -22,7 +22,7 @@ export interface FriendTalkBulkSummary {
   results: FriendTalkResult[];
 }
 
-function normalizePhone(raw: string): string {
+export function normalizePhone(raw: string): string {
   let phone = raw.replace(/\D/g, "");
   if (phone.startsWith("8210")) phone = "0" + phone.slice(2);
   else if (phone.startsWith("10")) phone = "0" + phone;
@@ -33,7 +33,9 @@ function normalizePhone(raw: string): string {
 export async function sendFriendTalkBulk(
   phones: string[],
   text: string,
-  button?: { name: string; url: string }
+  button?: { name: string; url: string },
+  // true면 채널 친구가 아닌 수신자에게 같은 text를 문자(SMS/LMS)로 대체 발송 — 문자 요금 발생
+  smsFallback = false
 ): Promise<FriendTalkBulkSummary> {
   const apiKey = process.env.SOLAPI_API_KEY;
   const apiSecret = process.env.SOLAPI_API_SECRET;
@@ -69,7 +71,7 @@ export async function sendFriendTalkBulk(
           text,
           kakaoOptions: {
             pfId,
-            disableSms: true,
+            disableSms: !smsFallback,
             ...(button && {
               buttons: [{ buttonType: "WL" as const, buttonName: button.name, linkMo: button.url, linkPc: button.url }],
             }),

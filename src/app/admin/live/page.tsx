@@ -180,7 +180,7 @@ export default function AdminLivePage() {
       : "";
     if (
       !confirm(
-        `"${stream.title}" 라이브 방송 시작 안내를 전체 회원에게 카카오 친구톡("아임모델" 채널) + 앱푸시로 발송하시겠습니까?${already}`
+        `"${stream.title}" 라이브 방송 시작 안내를 전체 회원에게 카카오 친구톡("아임모델" 채널) + 앱푸시 + 문자(친구톡 못 받는 마케팅 문자 동의 회원)로 발송하시겠습니까?${already}`
       )
     ) return;
 
@@ -192,7 +192,7 @@ export default function AdminLivePage() {
         const ft = result.friendtalk;
         const push = result.push;
         alert(
-          `✅ 발송 완료\n\n💬 친구톡: 대상 ${ft.attempted}명 · 성공 ${ft.succeeded}명 · 실패 ${ft.failed}명${ft.error ? `\n   ⚠️ ${ft.error}` : ""}` +
+          `✅ 발송 완료\n\n💬 친구톡(문자 대체 ${ft.smsFallbackTargets ?? 0}명 포함): 대상 ${ft.attempted}명 · 성공 ${ft.succeeded}명 · 실패 ${ft.failed}명${ft.error ? `\n   ⚠️ ${ft.error}` : ""}` +
           `\n\n📱 앱푸시: 대상 ${push.targetCount}명 · 성공 ${push.successCount}명 · 실패 ${push.failureCount}명${push.error ? `\n   ⚠️ ${push.error}` : ""}`
         );
         fetchStreams();
@@ -594,9 +594,9 @@ export default function AdminLivePage() {
                           disabled={sendingNotifyId === stream.id}
                           className="admin-btn admin-btn-sm"
                           style={{ borderColor: "#f2b100", color: "#8a5a00", backgroundColor: "#fff8e1", fontSize: "0.72rem" }}
-                          title={stream.notifySentAt ? `이전 발송: ${new Date(stream.notifySentAt).toLocaleString("ko-KR")}` : "카카오 친구톡 + 앱푸시로 방송 시작 안내 발송"}
+                          title={stream.notifySentAt ? `이전 발송: ${new Date(stream.notifySentAt).toLocaleString("ko-KR")}` : "카카오 친구톡 + 앱푸시 + 문자로 방송 시작 안내 발송"}
                         >
-                          {sendingNotifyId === stream.id ? "발송 중..." : stream.notifySentAt ? "💬📱 재발송" : "💬📱 친구톡+푸시"}
+                          {sendingNotifyId === stream.id ? "발송 중..." : stream.notifySentAt ? "💬📱 재발송" : "💬📱 친구톡+푸시+문자"}
                         </button>
                       </div>
                     </td>

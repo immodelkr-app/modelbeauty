@@ -198,8 +198,12 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
             hls.on(HlsCtor.Events.MANIFEST_PARSED, () => {
               video.play().catch(() => {});
             });
+            // 끊김 시 바로 포기하지 않고 hls.js 표준 복구 시도 (이전엔 한 번만 끊겨도 "영상을 불러올 수 없습니다"로 멈춰 재입장 필요)
             hls.on(HlsCtor.Events.ERROR, (_event, data) => {
-              if (data.fatal) setVideoError(true);
+              if (!data.fatal) return;
+              if (data.type === HlsCtor.ErrorTypes.NETWORK_ERROR) hls.startLoad();
+              else if (data.type === HlsCtor.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError();
+              else setVideoError(true);
             });
             hlsRef.current = hls;
           } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
@@ -2284,11 +2288,14 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
             display: none;
           }
           .liveroom-root.portrait .liveroom-chat-pane {
+            /* 키보드 대응 JS(visualViewport)가 넣는 인라인 height/top 무시 — 크롬 주소창이 숨겨질 때마다
+               채팅이 화면 전체로 늘어나 위로 튀던(떴다 안떴다) 문제 */
+            height: auto !important;
+            top: auto !important;
             position: absolute !important;
             left: 0;
             right: 0;
             bottom: 0;
-            height: auto;
             z-index: 2;
             background: linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.55) 100%);
             pointer-events: none;

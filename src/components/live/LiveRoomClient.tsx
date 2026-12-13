@@ -2252,10 +2252,83 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
             min-height: 200px;
             max-height: 280px;
           }
-          /* 세로(9:16) 방송: 플레이어를 화면 55%까지 키움 (아래 채팅·입력창은 계속 보이게) */
+          /* ── 세로(9:16) 방송: 유튜브 라이브처럼 영상 전체화면 + 채팅을 영상 위에 겹침 ── */
+          .liveroom-root.portrait .liveroom-container {
+            position: relative;
+          }
           .liveroom-root.portrait .liveroom-video-pane {
-            height: 55dvh;
+            position: absolute;
+            inset: 0;
+            height: auto;
             max-height: none;
+            border-bottom: none;
+            z-index: 1;
+          }
+          .liveroom-root.portrait .live-video-element {
+            object-fit: cover;
+          }
+          .liveroom-root.portrait .overlay-stream-title {
+            max-width: 60%;
+          }
+          /* 스트리머 정보줄은 숨기고 주문서 버튼만 우측 상단에 */
+          .liveroom-root.portrait .stream-detail-info {
+            position: absolute;
+            top: 3.25rem;
+            right: 0.75rem;
+            padding: 0;
+            background: transparent;
+            border: none;
+            z-index: 15;
+          }
+          .liveroom-root.portrait .stream-detail-info > :not(a) {
+            display: none;
+          }
+          .liveroom-root.portrait .liveroom-chat-pane {
+            position: absolute !important;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            height: 42%;
+            z-index: 2;
+            background: linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.55) 100%);
+            pointer-events: none;
+          }
+          .liveroom-root.portrait .liveroom-chat-pane > * {
+            pointer-events: auto;
+          }
+          .liveroom-root.portrait .chat-header {
+            display: none;
+          }
+          .liveroom-root.portrait .chat-messages-box {
+            margin-right: 3.5rem; /* 오른쪽 좋아요 버튼 자리 비움 */
+            -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 30%);
+            mask-image: linear-gradient(to bottom, transparent 0%, #000 30%);
+          }
+          .liveroom-root.portrait .chat-msg-line {
+            text-shadow: 0 1px 3px rgba(0,0,0,0.9);
+          }
+          .liveroom-root.portrait .chat-user-nick {
+            background: rgba(0,0,0,0.35);
+          }
+          .liveroom-root.portrait .chat-input-bar {
+            background: transparent;
+            border-top: none;
+          }
+          .liveroom-root.portrait .chat-text-input {
+            background: rgba(0,0,0,0.45);
+            border-color: rgba(255,255,255,0.25);
+            border-radius: 9999px;
+            padding: 0.5rem 1rem;
+          }
+          .liveroom-root.portrait .floating-like-btn {
+            bottom: 4.25rem;
+            z-index: 3;
+          }
+          .liveroom-root.portrait .floating-live-product-wrap {
+            bottom: calc(42% + 0.5rem);
+          }
+          .liveroom-root.portrait .unmute-overlay-btn {
+            bottom: calc(42% + 0.5rem);
           }
           /* 모바일: 상단 배지·제목을 작게, 제목은 한 줄로 */
           .video-overlay-top {

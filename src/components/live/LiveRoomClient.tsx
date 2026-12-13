@@ -2270,10 +2270,10 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
           .liveroom-root.portrait .overlay-stream-title {
             max-width: 60%;
           }
-          /* 스트리머 정보줄은 숨기고 주문서 버튼만 우측 상단에 */
+          /* 스트리머 정보줄은 숨기고 주문서 버튼만: 엄지 닿는 채팅 바로 위 오른쪽 */
           .liveroom-root.portrait .stream-detail-info {
             position: absolute;
-            top: 3.25rem;
+            bottom: calc(35% + 0.5rem);
             right: 0.75rem;
             padding: 0;
             background: transparent;
@@ -2288,7 +2288,7 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
             left: 0;
             right: 0;
             bottom: 0;
-            height: 42%;
+            height: 35%;
             z-index: 2;
             background: linear-gradient(to bottom, transparent 0%, rgba(0,0,0,0.55) 100%);
             pointer-events: none;
@@ -2303,6 +2303,10 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
             margin-right: 3.5rem; /* 오른쪽 좋아요 버튼 자리 비움 */
             -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 30%);
             mask-image: linear-gradient(to bottom, transparent 0%, #000 30%);
+          }
+          /* 댓글이 적을 때도 입력창 바로 위부터 쌓이게 (스크롤은 유지) */
+          .liveroom-root.portrait .chat-messages-box > :first-child {
+            margin-top: auto;
           }
           .liveroom-root.portrait .chat-msg-line {
             text-shadow: 0 1px 3px rgba(0,0,0,0.9);
@@ -2324,11 +2328,12 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
             bottom: 4.25rem;
             z-index: 3;
           }
+          /* 상품 카드·소리켜기는 주문서 버튼 위로 */
           .liveroom-root.portrait .floating-live-product-wrap {
-            bottom: calc(42% + 0.5rem);
+            bottom: calc(35% + 3.75rem);
           }
           .liveroom-root.portrait .unmute-overlay-btn {
-            bottom: calc(42% + 0.5rem);
+            bottom: calc(35% + 3.75rem);
           }
           /* 모바일: 상단 배지·제목을 작게, 제목은 한 줄로 */
           .video-overlay-top {

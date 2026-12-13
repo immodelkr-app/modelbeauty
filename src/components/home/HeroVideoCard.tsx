@@ -9,7 +9,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
-import Link from "next/link";
 
 interface HeroVideoCardProps {
   // 현재 라이브 방송 정보 (없으면 null)
@@ -40,7 +39,6 @@ export default function HeroVideoCard({ activeStream, lastStream }: HeroVideoCar
   const displayStream = activeStream ?? lastStream;
   const videoUrl = activeStream?.streamUrl ?? lastStream?.replayUrl ?? null;
   const coverImg = displayStream?.coverImageUrl ?? null;
-  const streamId = displayStream?.id ?? null;
   const streamTitle = displayStream?.title ?? "벨벳 립스틱 전색상 단독 특가 쇼!";
   const streamerName = displayStream?.streamerName ?? "스트리머 지아(Jia)의";
   const viewerCount = activeStream?.viewerCount ?? null;
@@ -156,10 +154,9 @@ export default function HeroVideoCard({ activeStream, lastStream }: HeroVideoCar
         )}
       </div>
 
-      {/* 중앙 플레이 버튼 (영상 없을 때만 표시) */}
+      {/* 중앙 플레이 아이콘 (영상 없을 때만) — 링크는 홈 카드 전체(부모)가 담당 */}
       {!showVideo && (
-        <Link
-          href={streamId ? `/live/${streamId}` : "/live"}
+        <span
           style={{
             position: "absolute",
             top: "50%",
@@ -176,12 +173,12 @@ export default function HeroVideoCard({ activeStream, lastStream }: HeroVideoCar
             boxShadow: "0 10px 25px rgba(0,0,0,0.15)",
             zIndex: 10,
           }}
-          aria-label="라이브 보러가기"
+          aria-hidden="true"
         >
           <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
             <path d="M8 5v14l11-7z" />
           </svg>
-        </Link>
+        </span>
       )}
 
       {/* 방송 제목 텍스트 */}

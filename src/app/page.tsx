@@ -426,7 +426,13 @@ export default async function HomePage() {
 
             {/* 비주얼 - 라이브 방송 & 상품 쇼케이스 컨셉 */}
             <div className="hero-image-wrap">
-              <div className="hero-image-card" style={{ display: "block", overflow: "visible" }}>
+              {/* 카드 전체(영상·상품 카드)를 누르면 방송으로 입장 */}
+              <Link
+                href={activeStream ? `/live/${activeStream.id}` : lastStream ? `/live/${lastStream.id}` : "/live"}
+                className="hero-image-card"
+                style={{ display: "block", overflow: "visible", color: "inherit", textDecoration: "none" }}
+                aria-label="라이브 방송 보러가기"
+              >
                 {/* 메인 방송 영상 / 커버 카드 */}
                 <HeroVideoCard
                   activeStream={activeStream}
@@ -482,7 +488,7 @@ export default async function HomePage() {
                     <p style={{ fontSize: "0.75rem", fontWeight: 800, color: "var(--mb-pink-500)", margin: "0.125rem 0 0 0" }}>24,000원</p>
                   </div>
                 </div>
-              </div>
+              </Link>
             </div>
           </div>
         </section>

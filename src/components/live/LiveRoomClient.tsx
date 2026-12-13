@@ -380,7 +380,9 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
 
   // 채팅 스크롤 제어
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    // scrollIntoView는 페이지 전체까지 스크롤시켜 방송 화면을 보던 사용자를 채팅으로 끌어내림 → 채팅 박스만 스크롤
+    const box = chatEndRef.current?.parentElement;
+    box?.scrollTo({ top: box.scrollHeight, behavior: "smooth" });
   }, [chats]);
 
   // ── 모바일 키보드 대응 (visualViewport) ────────────────────────
@@ -395,7 +397,8 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
         const availableHeight = vv.height;
         chatPaneRef.current.style.height = `${availableHeight}px`;
         // 최신 채팅 메시지로 스크롤
-        chatEndRef.current?.scrollIntoView({ behavior: "instant" });
+        const box = chatEndRef.current?.parentElement;
+        if (box) box.scrollTop = box.scrollHeight;
       }
     };
 
@@ -915,17 +918,6 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
                   <span className="overlay-viewers">👤 {stream.viewerCount.toLocaleString()}명</span>
                 </div>
                 <div style={{ display: "flex", gap: "0.375rem" }}>
-                  {stream.orderFormUrl && (
-                    <a
-                      href={stream.orderFormUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="overlay-product-list-btn overlay-order-form-btn"
-                      style={{ pointerEvents: "auto", textDecoration: "none" }}
-                    >
-                      📝 주문서 작성
-                    </a>
-                  )}
                   {stream.products.length > 0 && (
                     <button
                       onClick={() => setShowProductList(true)}
@@ -1020,6 +1012,18 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
               <div className="streamer-name">{stream.streamerName}</div>
               <p className="stream-description">{stream.description || "아임모델 라이브 쇼핑에 오신 것을 환영합니다!"}</p>
             </div>
+            {/* 주문서 버튼: 영상 위에 겹치면 화면을 가려서 영상 아래 정보줄로 이동 */}
+            {stream.orderFormUrl && (
+              <a
+                href={stream.orderFormUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="overlay-product-list-btn overlay-order-form-btn"
+                style={{ textDecoration: "none", flexShrink: 0, alignSelf: "center" }}
+              >
+                📝 주문서 작성
+              </a>
+            )}
           </div>
         </div>
 

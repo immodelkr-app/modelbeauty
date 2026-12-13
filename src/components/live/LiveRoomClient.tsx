@@ -2232,8 +2232,9 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
 
           .liveroom-container {
             flex-direction: column;
-            height: 100dvh;
-            max-height: 100dvh;
+            /* 사이트 헤더(64px+테두리 1px) 제외 → 영상+채팅 입력창이 스크롤 없이 한 화면에 */
+            height: calc(100dvh - 65px - env(safe-area-inset-top, 0px));
+            max-height: none;
             border-radius: 0;
             overflow: hidden;
           }
@@ -2251,10 +2252,21 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
             min-height: 200px;
             max-height: 280px;
           }
-          /* 세로(9:16) 방송: 플레이어를 화면 60%까지 키워 좌우 검은 여백 축소 */
+          /* 세로(9:16) 방송: 플레이어를 화면 55%까지 키움 (아래 채팅·입력창은 계속 보이게) */
           .liveroom-root.portrait .liveroom-video-pane {
-            height: 60dvh;
+            height: 55dvh;
             max-height: none;
+          }
+          /* 모바일: 상단 배지·제목을 작게, 제목은 한 줄로 */
+          .video-overlay-top {
+            padding: 0.75rem;
+          }
+          .overlay-stream-title {
+            font-size: 0.8125rem;
+            margin-top: 0.375rem;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
           }
 
           /* 비디오 래퍼는 남은 공간 모두 차지 (stream-detail-info 제외) */

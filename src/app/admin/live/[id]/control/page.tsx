@@ -326,10 +326,17 @@ export default function AdminLiveControlPage({ params }: { params: Promise<{ id:
 
   // ── 방송 상태 변경 제어 ──────────────────────────────────
   const handleStatusChange = async (newStatus: "live" | "ended") => {
+    // 실수로 종료하는 일을 막기 위해 시작 시각·진행 시간을 함께 보여준다 (live_streams엔 예정 종료시각 컬럼이 없음)
+    const startedAt = stream?.startedAt ? new Date(stream.startedAt) : null;
+    const elapsedMin = startedAt ? Math.round((Date.now() - startedAt.getTime()) / 60000) : null;
     const confirmMsg =
       newStatus === "live"
         ? "방송을 시작하시겠습니까? 시청자들에게 온에어로 표시됩니다."
-        : "방송을 종료하시겠습니까? 종료 시 전시 상품이 해제되며 다시 복구할 수 없습니다.";
+        : `⚠️ 방송을 정말 종료하시겠습니까?\n\n` +
+          (startedAt
+            ? `시작: ${startedAt.toLocaleTimeString("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit" })} · 현재 ${elapsedMin}분째 방송 중\n\n`
+            : "") +
+          "종료하면 시청자 화면에서 바로 꺼지고 전시 상품이 해제됩니다.";
 
     if (!confirm(confirmMsg)) return;
 

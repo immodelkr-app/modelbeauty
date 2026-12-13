@@ -1125,7 +1125,7 @@ body {
 .hero-image-card {
   width: 100%;
   max-width: 480px;
-  aspect-ratio: 16/9;
+  aspect-ratio: 4/5;
   border-radius: 32px;
   background: var(--mb-gradient-soft);
   border: 1px solid rgba(255,255,255,0.8);
@@ -4349,21 +4349,19 @@ html, body {
   }
 
   .hero-image-card {
-    max-width: min(480px, 92vw) !important; /* 16:9라 세로가 낮아져 가로를 넓게 */
-    aspect-ratio: 16/9;
-    margin-bottom: 2.5rem; /* 아래로 걸친 상품 카드 자리 */
+    max-width: min(350px, 85vw) !important; /* 모바일 가독성 및 카드 인지성을 높이기 위해 가로 크기 확대 */
+    aspect-ratio: 4/5;
   }
 
   .floating-product-card.float-card-1 {
     left: -1.25rem !important; /* 양옆 화면 밖으로 이탈하여 좌우 흔들림 유발 방지 */
-    top: auto !important; /* 16:9 카드는 낮아서 영상 위를 가리지 않게 아래 모서리에 걸침 */
-    bottom: -2.5rem !important;
+    top: 20% !important;
     transform: scale(0.8) !important;
   }
 
   .floating-product-card.float-card-2 {
     right: -1.25rem !important; /* 양옆 화면 밖으로 이탈하여 좌우 흔들림 유발 방지 */
-    bottom: -2.5rem !important;
+    bottom: 12% !important;
     transform: scale(0.8) !important;
   }
 

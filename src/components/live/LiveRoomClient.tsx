@@ -113,6 +113,7 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
   const videoRef = useRef<HTMLVideoElement>(null);
   const hlsRef = useRef<Hls | null>(null);
   const [videoError, setVideoError] = useState(false);
+  const [isPortrait, setIsPortrait] = useState(false); // 세로 영상이면 모바일에서 플레이어를 키움
 
   // ── 슬라이드업 상품 패널 상태 ────────────────────────────────
   const [showProductPanel, setShowProductPanel] = useState(false);
@@ -854,7 +855,7 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
   const embed = getEmbedUrl(videoUrl || "");
 
   return (
-    <div className="liveroom-root">
+    <div className={`liveroom-root${isPortrait ? " portrait" : ""}`}>
       <div className="liveroom-container">
         
         {/* 왼쪽: 비디오 스트리밍 영역 */}
@@ -891,6 +892,7 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
                 controls
                 className="live-video-element"
                 onError={() => setVideoError(true)}
+                onLoadedMetadata={(e) => setIsPortrait(e.currentTarget.videoHeight > e.currentTarget.videoWidth)}
               />
             )}
 
@@ -902,7 +904,7 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
                 title="소리 켜기"
               >
                 <span className="unmute-icon">🔇</span>
-                <span className="unmute-text">화면을 클릭하여 소리 켜기</span>
+                <span className="unmute-text">눌러서 소리 켜기</span>
               </button>
             )}
 
@@ -2249,6 +2251,11 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
             min-height: 200px;
             max-height: 280px;
           }
+          /* 세로(9:16) 방송: 플레이어를 화면 60%까지 키워 좌우 검은 여백 축소 */
+          .liveroom-root.portrait .liveroom-video-pane {
+            height: 60dvh;
+            max-height: none;
+          }
 
           /* 비디오 래퍼는 남은 공간 모두 차지 (stream-detail-info 제외) */
           .liveroom-video-pane .video-player-wrapper {
@@ -2337,34 +2344,33 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
         }
 
         /* 음소거 해제 오버레이 버튼 */
+        /* 영상 가리지 않게 하단 중앙 작은 알약 (기본 컨트롤바 위) */
         .unmute-overlay-btn {
           position: absolute;
-          top: 50%;
+          bottom: 56px;
           left: 50%;
-          transform: translate(-50%, -50%);
-          background: rgba(15, 23, 42, 0.85);
-          border: 1.5px solid rgba(255, 255, 255, 0.15);
+          transform: translateX(-50%);
+          background: rgba(15, 23, 42, 0.7);
+          border: 1px solid rgba(255, 255, 255, 0.2);
           color: #fff;
-          padding: 0.875rem 1.5rem;
+          padding: 0.375rem 0.875rem;
           border-radius: 9999px;
           display: flex;
           align-items: center;
-          gap: 0.625rem;
+          gap: 0.375rem;
           cursor: pointer;
           z-index: 10;
-          box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
-          transition: background 0.2s, transform 0.2s;
+          white-space: nowrap;
           animation: pulseUnmute 2s infinite ease-in-out;
         }
         .unmute-overlay-btn:hover {
-          background: rgba(15, 23, 42, 0.95);
-          transform: translate(-50%, -50%) scale(1.05);
+          background: rgba(15, 23, 42, 0.9);
         }
         .unmute-icon {
-          font-size: 1.25rem;
+          font-size: 0.9rem;
         }
         .unmute-text {
-          font-size: 0.875rem;
+          font-size: 0.75rem;
           font-weight: 700;
           letter-spacing: -0.01em;
         }

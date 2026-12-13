@@ -486,7 +486,7 @@ export default function AdminExternalActivitiesPage() {
           ) : (
             <table className="admin-table">
               <thead>
-                <tr><th>방송일시</th><th>크루</th><th>브랜드·장소</th><th>채널 (매출·조회수)</th><th>제목</th><th>상태</th><th>구글폼 주문</th><th>총매출</th><th>관리</th></tr>
+                <tr style={{ whiteSpace: "nowrap" }}><th>방송일시</th><th>크루</th><th>브랜드·장소</th><th>채널 (매출·조회수)</th><th>제목</th><th>상태</th><th>구글폼 주문</th><th>총매출</th><th>관리</th></tr>
               </thead>
               <tbody>
                 {monthActivities.map((a) => {
@@ -499,11 +499,11 @@ export default function AdminExternalActivitiesPage() {
                         {new Date(a.scheduled_at).toLocaleString("ko-KR", { month: "numeric", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit" })}
                         {a.ended_at && <div style={{ fontSize: "0.72rem", color: "#6b7280" }}>~ {fmtTime(a.ended_at)} ({m.minutes}분)</div>}
                       </td>
-                      <td style={{ fontSize: "0.82rem", fontWeight: 700 }}>
+                      <td style={{ fontSize: "0.82rem", fontWeight: 700, whiteSpace: "nowrap" }}>
                         {a.crew_label}
                         {a.crew_ids.length > 0 && <div style={{ fontSize: "0.72rem", fontWeight: 500, color: "#6b7280" }}>{crewNames(a)}</div>}
                       </td>
-                      <td style={{ fontSize: "0.8rem" }}>
+                      <td style={{ fontSize: "0.8rem", whiteSpace: "nowrap" }}>
                         <div style={{ fontWeight: 700 }}>{vendorName(a.vendor_id)}</div>
                         <div style={{ fontSize: "0.72rem", color: "#6b7280" }}>{locationText(a.location_type, a.location_detail)}</div>
                       </td>
@@ -517,7 +517,7 @@ export default function AdminExternalActivitiesPage() {
                           </div>
                         ))}
                       </td>
-                      <td style={{ maxWidth: 240, fontSize: "0.85rem" }}>
+                      <td style={{ maxWidth: 240, fontSize: "0.85rem", wordBreak: "keep-all" }}>
                         {a.url ? <a href={a.url} target="_blank" rel="noopener noreferrer" style={{ color: "#2563eb" }}>{a.title}</a> : a.title}
                         {a.memo && <div style={{ fontSize: "0.72rem", color: "#9ca3af", whiteSpace: "pre-wrap" }}>{a.memo}</div>}
                         {a.reported_at && (
@@ -532,7 +532,7 @@ export default function AdminExternalActivitiesPage() {
                         )}
                       </td>
                       <td>
-                        <span style={{ display: "inline-block", padding: "2px 8px", borderRadius: 9999, fontSize: "0.75rem", fontWeight: 700, background: st.bg, color: st.fg }}>
+                        <span style={{ display: "inline-block", padding: "2px 8px", borderRadius: 9999, fontSize: "0.75rem", fontWeight: 700, whiteSpace: "nowrap", background: st.bg, color: st.fg }}>
                           {STATUS_LABEL[a.status] ?? a.status}
                         </span>
                         {isAwaitingReport(a) && (

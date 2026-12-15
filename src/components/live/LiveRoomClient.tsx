@@ -2341,12 +2341,17 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
             bottom: 7rem;
             z-index: 3;
           }
-          /* 상품 카드·소리켜기는 주문서 버튼 위로 */
+          /* 상품 카드는 주문서 버튼 위로, 고정 공지(2줄까지)가 있으면 공지 위로 */
           .liveroom-root.portrait .floating-live-product-wrap {
             bottom: 12rem;
           }
+          .liveroom-root.portrait:has(.chat-pinned-banner) .floating-live-product-wrap {
+            bottom: 15.5rem;
+          }
+          /* 소리켜기는 제목 아래: 하단은 공지·게임 배너가 늘어나며 덮어서 못 누름 */
           .liveroom-root.portrait .unmute-overlay-btn {
-            bottom: 12rem;
+            top: 5rem;
+            bottom: auto;
           }
           /* 모바일: 상단 배지·제목을 작게, 제목은 한 줄로 */
           .video-overlay-top {

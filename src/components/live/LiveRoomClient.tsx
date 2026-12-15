@@ -2307,15 +2307,15 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
             display: none;
           }
           .liveroom-root.portrait .chat-messages-box {
-            /* 댓글 4줄 높이, 오른쪽은 주문서·하트 버튼 자리 비움 */
+            /* 댓글 4줄 + 위쪽 흐림 여백, 오른쪽은 주문서·하트 버튼 자리 비움 */
             flex: none;
-            height: 7.75rem;
+            height: 9.25rem;
             gap: 0.375rem;
             margin-right: 7.5rem;
             padding-top: 0.25rem;
             padding-bottom: 0.25rem;
-            -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 18%);
-            mask-image: linear-gradient(to bottom, transparent 0%, #000 18%);
+            -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 15%);
+            mask-image: linear-gradient(to bottom, transparent 0%, #000 15%);
           }
           /* 댓글이 적을 때도 입력창 바로 위부터 쌓이게 (스크롤은 유지) */
           .liveroom-root.portrait .chat-messages-box > :first-child {
@@ -2343,10 +2343,10 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
           }
           /* 상품 카드는 주문서 버튼 위로, 고정 공지(2줄까지)가 있으면 공지 위로 */
           .liveroom-root.portrait .floating-live-product-wrap {
-            bottom: 12rem;
+            bottom: 13.5rem;
           }
           .liveroom-root.portrait:has(.chat-pinned-banner) .floating-live-product-wrap {
-            bottom: 15.5rem;
+            bottom: 17rem;
           }
           /* 소리켜기는 제목 아래: 하단은 공지·게임 배너가 늘어나며 덮어서 못 누름 */
           .liveroom-root.portrait .unmute-overlay-btn {

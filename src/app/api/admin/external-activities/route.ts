@@ -34,6 +34,7 @@ export async function GET() {
     // 아임모델 라이브 앱 방송: 결제완료 주문(배송비 제외)·시청자 수를 자동 계산
     const streamIds = (streams.data ?? []).map((s) => s.id);
     const appSales = new Map<string, number>();
+    const appShip = new Map<string, { count: number; fee: number }>(); // 택배건수 = 결제완료 주문 수
     if (streamIds.length) {
       const { data: appOrders, error: oErr } = await admin
         .from("orders")
@@ -43,6 +44,8 @@ export async function GET() {
       if (oErr) throw oErr;
       for (const o of appOrders ?? []) {
         appSales.set(o.live_stream_id, (appSales.get(o.live_stream_id) ?? 0) + Math.max(0, (o.total_amount ?? 0) - (o.shipping_fee ?? 0)));
+        const ship = appShip.get(o.live_stream_id) ?? { count: 0, fee: 0 };
+        appShip.set(o.live_stream_id, { count: ship.count + 1, fee: ship.fee + (o.shipping_fee ?? 0) });
       }
     }
     const viewersOf = new Map((streams.data ?? []).map((s) => [s.id, s.viewer_count ?? 0]));
@@ -50,6 +53,7 @@ export async function GET() {
       ...c,
       auto_sales: c.live_stream_id ? appSales.get(c.live_stream_id) ?? 0 : null,
       auto_views: c.live_stream_id ? viewersOf.get(c.live_stream_id) ?? null : null,
+      auto_ship: c.live_stream_id ? appShip.get(c.live_stream_id) ?? null : null,
     }));
 
     // 방송 관리에 등록(연결)되지 않은 앱 라이브는 "내부 방송"으로 자동 포함 — 읽기 전용, id 앞에 app: 표시
@@ -73,7 +77,7 @@ export async function GET() {
           url: null,
           status: s.status === "ended" ? "done" : "scheduled",
           memo: null,
-          channels: [{ platform: "modelbeauty", live_stream_id: s.id, sales: null, views: null, auto_sales: appSales.get(s.id) ?? 0, auto_views: s.viewer_count ?? 0 }],
+          channels: [{ platform: "modelbeauty", live_stream_id: s.id, sales: null, views: null, auto_sales: appSales.get(s.id) ?? 0, auto_views: s.viewer_count ?? 0, auto_ship: appShip.get(s.id) ?? null }],
         };
       });
 

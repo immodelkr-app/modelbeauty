@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { LOCATIONS, LOCATION_LABEL, locationText } from "@/lib/external-activity";
+import { shipFeeOf } from "@/lib/live-order-sheet";
 
 const PLATFORM_LABEL: Record<string, string> = {
   youtube: "유튜브",
@@ -36,6 +37,7 @@ interface Channel {
   views: number | null;
   auto_sales: number | null;
   auto_views: number | null;
+  auto_ship: { count: number; fee: number } | null;
 }
 interface Activity {
   id: string;
@@ -73,7 +75,7 @@ interface Vendor { id: string; name: string; is_active: boolean }
 interface Stream { id: string; title: string; scheduled_at: string | null }
 type FormChannel = { platform: string; live_stream_id: string; sales: string; views: string };
 
-type Stats = { count: number; total: number; paidTotal: number; unpaid: number; unshipped: number; noPrice: number };
+type Stats = { count: number; total: number; paidTotal: number; unpaid: number; unshipped: number; noPrice: number; shipCount: number; shipFee: number; shipUnknown: number };
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const localDate = (iso: string) => {
@@ -98,7 +100,7 @@ const slotOf = (iso: string) => {
 const fmtTime = (iso: string) => new Date(iso).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false });
 
 function statsOf(orders: SheetOrder[]): Stats {
-  const s: Stats = { count: 0, total: 0, paidTotal: 0, unpaid: 0, unshipped: 0, noPrice: 0 };
+  const s: Stats = { count: 0, total: 0, paidTotal: 0, unpaid: 0, unshipped: 0, noPrice: 0, shipCount: 0, shipFee: 0, shipUnknown: 0 };
   for (const o of orders) {
     s.count++;
     s.total += o.total ?? 0;
@@ -106,6 +108,12 @@ function statsOf(orders: SheetOrder[]): Stats {
     if (o.paid) s.paidTotal += o.total ?? 0;
     else s.unpaid++;
     if (o.paid && !o.shipped) s.unshipped++;
+    // 택배는 입금완료 주문만, 같은 주소지(방송날짜+연락처) 묶음은 택배비가 붙은 첫 주문 1건으로 센다
+    if (o.paid && o.total != null) {
+      const fee = shipFeeOf(o.unit_price, o.total);
+      if (fee == null) s.shipUnknown++;
+      else if (fee > 0) { s.shipCount++; s.shipFee += fee; }
+    }
   }
   return s;
 }
@@ -186,7 +194,8 @@ export default function AdminExternalActivitiesPage() {
   const metricsOf = (a: Activity) => {
     const form = statsOf(scope === "internal" ? [] : ordersOf(a));
     const chs = scopedChannels(a);
-    return { form, chs, sales: chs.reduce((t, c) => t + chSales(c), 0) + form.paidTotal, views: chs.reduce((t, c) => t + chViews(c), 0), minutes: durationMin(a) };
+    const ship = chs.reduce((t, c) => ({ count: t.count + (c.auto_ship?.count ?? 0), fee: t.fee + (c.auto_ship?.fee ?? 0) }), { count: form.shipCount, fee: form.shipFee });
+    return { form, chs, ship, sales: chs.reduce((t, c) => t + chSales(c), 0) + form.paidTotal, views: chs.reduce((t, c) => t + chViews(c), 0), minutes: durationMin(a) };
   };
 
   const summary = useMemo(() => {
@@ -219,6 +228,25 @@ export default function AdminExternalActivitiesPage() {
     for (const o of monthOrders) groups.set(o.crew_label || "(크루 미선택)", [...(groups.get(o.crew_label || "(크루 미선택)") ?? []), o]);
     return [...groups.entries()].map(([label, list]) => ({ label, ...statsOf(list) }));
   }, [monthOrders]);
+
+  // 월 택배 종합: 방송날짜·크루별. 구글폼은 일정과 연결되지 않은 주문도 포함, 앱 방송은 결제완료 주문 기준
+  const shipRows = useMemo(() => {
+    const groups = new Map<string, SheetOrder[]>();
+    for (const o of monthOrders) {
+      const key = `${o.broadcast_date}|${o.crew_label || "(크루 미선택)"}`;
+      groups.set(key, [...(groups.get(key) ?? []), o]);
+    }
+    const form = [...groups.entries()].map(([key, list]) => {
+      const s = statsOf(list);
+      const [date, label] = key.split("|");
+      return { key, date, label, source: "구글폼", count: s.shipCount, fee: s.shipFee, unknown: s.shipUnknown };
+    });
+    const app = activities
+      .filter((a) => inScope(a.crew_label, localDate(a.scheduled_at)))
+      .flatMap((a) => a.channels.filter((c) => c.auto_ship).map((c) => ({ key: `${a.id}|${c.live_stream_id}`, date: localDate(a.scheduled_at), label: a.title, source: "앱", count: c.auto_ship!.count, fee: c.auto_ship!.fee, unknown: 0 })));
+    return [...form, ...app].filter((r) => r.count || r.unknown).sort((x, y) => x.date.localeCompare(y.date));
+  }, [monthOrders, activities, month, crewFilter]); // eslint-disable-line react-hooks/exhaustive-deps
+  const shipTotal = shipRows.reduce((t, r) => ({ count: t.count + r.count, fee: t.fee + r.fee, unknown: t.unknown + r.unknown }), { count: 0, fee: 0, unknown: 0 });
 
   // 일정이 등록되지 않은 날짜의 주문 (일정 누락 확인용)
   const unmatchedCount = useMemo(() => {
@@ -344,6 +372,8 @@ export default function AdminExternalActivitiesPage() {
         "입금완료금액": s.paidTotal,
         "미입금건": s.unpaid,
         "발송대기건": s.unshipped,
+        "택배건수": m.ship.count,
+        "택배비": m.ship.fee,
         "메모": a.memo ?? "",
         "특이사항": a.report_note ?? "",
         "크루기재": a.reported_at ? new Date(a.reported_at).toLocaleString("ko-KR") : "",
@@ -369,6 +399,10 @@ export default function AdminExternalActivitiesPage() {
       `집계_${GROUP_LABEL[groupBy]}`
     );
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(crewRows), "크루별집계");
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([
+      ...shipRows.map((r) => ({ "방송날짜": r.date, "방송": r.label, "구분": r.source, "택배건수": r.count, "택배비": r.fee })),
+      { "방송날짜": "합계", "방송": "", "구분": "", "택배건수": shipTotal.count, "택배비": shipTotal.fee },
+    ]), "택배종합");
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(orderRows), "주문내역");
     XLSX.writeFile(wb, `크루방송_${crewFilter === "all" ? "전체" : crewFilter}_${month}.xlsx`);
   };
@@ -475,6 +509,36 @@ export default function AdminExternalActivitiesPage() {
         </div>
       )}
 
+      {shipRows.length > 0 && (
+        <div className="admin-card" style={{ marginBottom: "1rem" }}>
+          <p style={{ margin: 0, padding: "0.75rem 1rem", fontWeight: 700 }}>
+            📦 {Number(month.slice(5))}월 택배 종합: {num(shipTotal.count)}건 · {won(shipTotal.fee)}
+            {shipTotal.unknown > 0 && <span style={{ color: "#b45309", fontSize: "0.8rem" }}> · 택배비 확인 필요 {shipTotal.unknown}건 (시트의 입금금액·합계를 확인하세요)</span>}
+          </p>
+          <div className="admin-table-wrap">
+            <table className="admin-table">
+              <thead>
+                <tr><th>방송날짜</th><th>방송</th><th>구분</th><th>택배건수</th><th>택배비</th></tr>
+              </thead>
+              <tbody>
+                {shipRows.map((r) => (
+                  <tr key={r.key}>
+                    <td>{r.date}</td>
+                    <td style={{ fontWeight: 700 }}>{r.label}</td>
+                    <td>{r.source}</td>
+                    <td>{r.count}건</td>
+                    <td>{won(r.fee)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p style={{ margin: 0, padding: "0.5rem 1rem 0.75rem", fontSize: "0.75rem", color: "#6b7280" }}>
+            구글폼 = 입금완료 주문, 같은 방송날짜·연락처는 1건으로 묶음 · 앱 = 결제완료 주문 수와 고객이 낸 배송비(무료배송은 0원).
+          </p>
+        </div>
+      )}
+
       <div className="admin-card">
         <div className="admin-table-wrap">
           {loading ? (
@@ -487,7 +551,7 @@ export default function AdminExternalActivitiesPage() {
           ) : (
             <table className="admin-table">
               <thead>
-                <tr style={{ whiteSpace: "nowrap" }}><th>방송일시</th><th>크루</th><th>브랜드·장소</th><th>채널 (매출·조회수)</th><th>제목</th><th>상태</th><th>구글폼 주문</th><th>총매출</th><th>관리</th></tr>
+                <tr style={{ whiteSpace: "nowrap" }}><th>방송일시</th><th>크루</th><th>브랜드·장소</th><th>채널 (매출·조회수)</th><th>제목</th><th>상태</th><th>구글폼 주문</th><th>택배</th><th>총매출</th><th>관리</th></tr>
               </thead>
               <tbody>
                 {monthActivities.map((a) => {
@@ -558,6 +622,10 @@ export default function AdminExternalActivitiesPage() {
                       <td style={{ fontSize: "0.78rem", whiteSpace: "nowrap" }}>
                         {s.count}건 · 입금 {won(s.paidTotal)}
                         {(s.unpaid > 0 || s.unshipped > 0) && <div style={{ fontSize: "0.72rem", color: "#6b7280" }}>미입금 {s.unpaid} · 발송대기 {s.unshipped}</div>}
+                      </td>
+                      <td style={{ fontSize: "0.78rem", whiteSpace: "nowrap" }}>
+                        {m.ship.count}건 · {won(m.ship.fee)}
+                        {s.shipUnknown > 0 && <div style={{ fontSize: "0.72rem", color: "#b45309" }}>확인 필요 {s.shipUnknown}건</div>}
                       </td>
                       <td style={{ fontSize: "0.85rem", color: "#15803d", fontWeight: 700, whiteSpace: "nowrap" }}>
                         {won(m.sales)}

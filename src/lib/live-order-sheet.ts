@@ -41,6 +41,20 @@ export function toDate(v: unknown): string | null {
   return `${y}-${mo.padStart(2, "0")}-${d.padStart(2, "0")}`;
 }
 
+// 원본 시트 N열 수식과 같은 값: 카드 수수료 3.5%, 택배비 4,000원(같은 방송날짜+연락처 첫 주문에만)
+const CARD_NET_RATE = 0.965;
+export const SHIP_FEE = 4000;
+
+// 입금금액(M열)과 실금액(N열)의 차이로 이 주문에서 빠진 택배비를 구한다 (0 또는 4,000, 알 수 없으면 null).
+// shortcut: 수수료율·택배비를 시트 수식과 따로 들고 있음 — 시트 값을 바꾸면 여기도 변경 (안 바꾸면 화면에 '확인 필요'로 표시)
+export function shipFeeOf(paidAmount: number | null, net: number | null): number | null {
+  if (paidAmount == null || net == null) return null;
+  for (const gross of [paidAmount, paidAmount * CARD_NET_RATE]) {
+    for (const fee of [0, SHIP_FEE]) if (Math.abs(gross - fee - net) <= 1) return fee; // ±1원: 반올림 차이
+  }
+  return null;
+}
+
 const toBool = (v: unknown) => String(v ?? "").trim().toLowerCase() === "true";
 
 export function parseSheetRow(cells: unknown[]): SheetOrderRow | null {

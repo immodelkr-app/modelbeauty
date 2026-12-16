@@ -27,7 +27,8 @@ interface Broadcast {
   location_detail: string | null;
   vendor: { name: string } | null;
   channels: Channel[];
-  orders: { count: number; paidTotal: number; unpaid: number; unshipped: number };
+  crewCount: number;
+  orders: { count: number; grossTotal: number; paidTotal: number; unpaid: number; unshipped: number };
 }
 
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
@@ -256,7 +257,23 @@ export default function CrewHomePage() {
                     {b.orders.count > 0 && (
                       <>
                         <dt style={{ color: "#6b7280" }}>폼 주문</dt>
-                        <dd style={{ margin: 0 }}>{b.orders.count}건 · 입금 {won(b.orders.paidTotal)}{b.orders.unpaid ? ` · 미입금 ${b.orders.unpaid}` : ""}</dd>
+                        <dd style={{ margin: 0 }}>{b.orders.count}건{b.orders.unpaid ? ` · 미입금 ${b.orders.unpaid}건` : ""}</dd>
+                        <dt style={{ color: "#6b7280" }}>입금 총액</dt>
+                        <dd style={{ margin: 0 }}>{won(b.orders.grossTotal)}</dd>
+                        <dt style={{ color: "#6b7280" }}>실금액</dt>
+                        <dd style={{ margin: 0 }}>
+                          {won(b.orders.paidTotal)}
+                          <span style={{ display: "block", fontSize: "0.78rem", color: "#6b7280" }}>카드 수수료·택배비 제외</span>
+                        </dd>
+                        {b.crewCount > 1 && (
+                          <>
+                            <dt style={{ color: "#6b7280" }}>내 몫</dt>
+                            <dd style={{ margin: 0, fontWeight: 700, color: "#db2777" }}>
+                              {won(Math.round(b.orders.paidTotal / b.crewCount))} ({b.crewCount === 2 ? "5:5" : `1/${b.crewCount}`})
+                              <span style={{ display: "block", fontSize: "0.78rem", fontWeight: 400, color: "#6b7280" }}>매출 기준 · 정산 금액과 다를 수 있음</span>
+                            </dd>
+                          </>
+                        )}
                       </>
                     )}
                   </dl>

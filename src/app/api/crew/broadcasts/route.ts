@@ -20,7 +20,7 @@ export async function GET() {
     const since = new Date(Date.now() - 60 * 86400_000).toISOString();
     const { data: acts, error } = await admin
       .from("crew_external_activities")
-      .select("id, crew_label, title, url, status, memo, report_note, reported_at, scheduled_at, ended_at, location_type, location_detail, vendor_id, vendor:vendors(name), channels:crew_external_activity_channels(platform, live_stream_id, sales, views)")
+      .select("id, crew_label, crew_ids, title, url, status, memo, report_note, reported_at, scheduled_at, ended_at, location_type, location_detail, vendor_id, vendor:vendors(name), channels:crew_external_activity_channels(platform, live_stream_id, sales, views)")
       .contains("crew_ids", [crew.id])
       .gte("scheduled_at", since)
       .order("scheduled_at", { ascending: true });
@@ -28,16 +28,18 @@ export async function GET() {
 
     const labels = [...new Set((acts ?? []).map((a) => a.crew_label))];
     const { data: orders, error: oErr } = labels.length
-      ? await admin.from("external_live_orders").select("crew_label, broadcast_date, total, paid, shipped").in("crew_label", labels).gte("broadcast_date", since.slice(0, 10))
+      ? await admin.from("external_live_orders").select("crew_label, broadcast_date, unit_price, total, paid, shipped").in("crew_label", labels).gte("broadcast_date", since.slice(0, 10))
       : { data: [], error: null };
     if (oErr) throw oErr;
 
-    const data = (acts ?? []).map((a) => {
+    const data = (acts ?? []).map(({ crew_ids, ...a }) => {
       const mine = (orders ?? []).filter((o) => o.crew_label === a.crew_label && o.broadcast_date === kstDate(a.scheduled_at));
       return {
         ...a,
+        crewCount: crew_ids.length, // 공동 방송 매출은 인원수로 균등 분배 (관리자 크루별 집계와 동일)
         orders: {
           count: mine.length,
+          grossTotal: mine.reduce((t, o) => t + (o.paid ? o.unit_price ?? o.total ?? 0 : 0), 0), // 시트 M열 = 고객이 입금한 총액
           paidTotal: mine.reduce((t, o) => t + (o.paid ? o.total ?? 0 : 0), 0),
           unpaid: mine.filter((o) => !o.paid).length,
           unshipped: mine.filter((o) => o.paid && !o.shipped).length,

@@ -208,7 +208,8 @@ export default function AdminExternalActivitiesPage() {
         : groupBy === "location" ? [locationText(a.location_type, a.location_detail)]
         : groupBy === "slot" ? [slotOf(a.scheduled_at)]
         : a.crew_ids.length ? crewNames(a).split(" + ") : [a.crew_label];
-      for (const k of keys) add(k, m.sales, m.views, m.minutes);
+      // 공동 방송 매출은 출연 크루 수로 균등 분배 (핸썸한수다 = 5:5). 방송수·시간·조회수는 각자 그대로
+      for (const k of keys) add(k, Math.round(m.sales / keys.length), m.views, m.minutes);
     }
     return [...rows.entries()].map(([label, r]) => ({ label, ...r })).sort((x, y) => y.sales - x.sales);
   }, [monthActivities, monthOrders, groupBy, scope, vendors, crews]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -445,7 +446,7 @@ export default function AdminExternalActivitiesPage() {
         </div>
         <p style={{ margin: 0, padding: "0.5rem 1rem 0.75rem", fontSize: "0.75rem", color: "#6b7280" }}>
           내부 = 아임모델 라이브 앱 방송(결제완료 주문·시청자 자동, 등록 안 한 앱 라이브도 자동 포함) · 외부 = 그 외 채널 입력값 + 구글폼 입금완료분.
-          취소된 방송 제외. 공동 방송은 크루별 집계에서 각 크루에 전액 반영됩니다.
+          취소된 방송 제외. 공동 방송 매출은 크루별 집계에서 출연 크루에게 똑같이 나눠 반영됩니다(2명이면 5:5).
         </p>
       </div>
 

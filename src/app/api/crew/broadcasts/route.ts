@@ -56,7 +56,7 @@ export async function GET() {
   }
 }
 
-/** POST /api/crew/broadcasts - 크루가 본인 방송 일정 등록 (출연 크루 = 본인 1명, 상태 = 예정) */
+/** POST /api/crew/broadcasts - 크루가 본인 방송 일정 등록 (출연 크루 = 같은 이름의 직전 방송과 동일, 없으면 본인 1명) */
 export async function POST(request: NextRequest) {
   const crew = await getCrew();
   if (crew instanceof Response) return crew;
@@ -67,7 +67,19 @@ export async function POST(request: NextRequest) {
     const labels = await crewLabels(admin, crew);
     const crew_label = labels.includes(String(body?.crew_label ?? "")) ? String(body.crew_label) : crew.nickname.trim();
 
-    const { data, channels, error: invalid } = crewScheduleInput(body, { crew_label, crew_ids: [crew.id], status: "scheduled" });
+    // 공동 방송 이름(핸썸한수다 라이브 등)을 고르면 함께 나온 크루도 출연자로 → 매출 5:5 분배
+    const { data: prev, error: pErr } = await admin
+      .from("crew_external_activities")
+      .select("crew_ids")
+      .eq("crew_label", crew_label)
+      .contains("crew_ids", [crew.id])
+      .neq("status", "canceled")
+      .order("scheduled_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (pErr) throw pErr;
+
+    const { data, channels, error: invalid } = crewScheduleInput(body, { crew_label, crew_ids: prev?.crew_ids ?? [crew.id], status: "scheduled" });
     if (!data || !channels) return NextResponse.json({ success: false, error: invalid }, { status: 400 });
 
     const { data: row, error } = await admin.from("crew_external_activities").insert(data).select("id").single();

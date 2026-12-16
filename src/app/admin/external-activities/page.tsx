@@ -452,7 +452,7 @@ export default function AdminExternalActivitiesPage() {
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(crewRows), "크루별집계");
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(settleRows.map((r) => ({
       "방송날짜": r.date, "방송": r.label, "입금총액": r.gross, "총판매가": r.sale,
-      "크루매출": r.feeTotal > 0 ? Math.round((r.sale * r.feeTotal) / 100) : "", "업체에 줄 돈": r.vendor ?? "", "지급액구분": r.payout != null ? "입력" : r.vendor != null ? "예상" : "",
+      "크루매출": r.feeTotal > 0 ? Math.round((r.sale * r.feeTotal) / 100) : "", "업체공급가": r.vendor ?? "", "공급가구분": r.payout != null ? "입력" : r.vendor != null ? "예상" : "",
       "크루에게 줄 돈": r.crewTotal ?? "", "크루비율(%)": r.feeTotal > 0 ? Number(pct((Number(r.crewRate) / r.feeTotal) * 100)) : "", "1인당": r.each ?? "",
       "아임모델 수익": r.house ?? "", "카드수수료": r.cardFee, "택배비": r.ship,
     }))), "정산종합");
@@ -500,7 +500,7 @@ export default function AdminExternalActivitiesPage() {
       {(settleRows.length > 0 || shipRows.length > 0) && (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: "0.75rem", marginBottom: "1rem" }}>
           {[
-            { label: "업체에 줄 돈", value: won(settleSum((r) => r.vendor ?? 0)), note: settleRows.some((r) => r.vendor != null && r.payout == null) ? "예상액 포함 · 지급액 입력 필요" : "" },
+            { label: "업체공급가", value: won(settleSum((r) => r.vendor ?? 0)), note: settleRows.some((r) => r.vendor != null && r.payout == null) ? "예상액 포함 · 공급가 입력 필요" : "" },
             { label: "크루에게 줄 돈", value: won(settleSum((r) => r.crewTotal ?? 0)), note: "" },
             { label: "아임모델 수익", value: won(settleSum((r) => r.house ?? 0)), note: "카드 수수료 뺀 금액" },
             { label: "택배", value: won(shipTotal.fee), note: `${num(shipTotal.count)}건` },
@@ -523,7 +523,7 @@ export default function AdminExternalActivitiesPage() {
           <div className="admin-table-wrap">
             <table className="admin-table">
               <thead>
-                <tr style={{ whiteSpace: "nowrap" }}><th>방송날짜</th><th>방송</th><th>입금 총액</th><th>총 판매가</th><th>크루매출</th><th>업체에 줄 돈</th><th>크루에게 줄 돈</th><th>아임모델 수익</th><th>택배비</th></tr>
+                <tr style={{ whiteSpace: "nowrap" }}><th>방송날짜</th><th>방송</th><th>입금 총액</th><th>총 판매가</th><th>크루매출</th><th>업체공급가</th><th>크루에게 줄 돈</th><th>아임모델 수익</th><th>택배비</th></tr>
               </thead>
               <tbody>
                 {settleRows.map((r) => (
@@ -565,7 +565,7 @@ export default function AdminExternalActivitiesPage() {
             </table>
           </div>
           <p style={{ margin: 0, padding: "0.5rem 1rem 0.75rem", fontSize: "0.75rem", color: "#6b7280" }}>
-            입금완료 주문 기준. 총 판매가 = 입금 총액 - 택배비. 크루매출 = 총 판매가 × 총 수수료율. 아임모델 수익 = 총 판매가 - 업체 지급액 - 크루 수수료 - 카드 수수료. 수수료율과 업체 지급액은 방송 수정에서 입력하며, 업체 지급액(업체에 줄 돈)을 비워두면 판매가에서 수수료를 뺀 금액으로 예상합니다.
+            입금완료 주문 기준. 총 판매가 = 입금 총액 - 택배비. 크루매출 = 총 판매가 × 총 수수료율. 아임모델 수익 = 총 판매가 - 업체공급가 - 크루 수수료 - 카드 수수료. 수수료율과 업체공급가는 방송 수정에서 입력하며, 업체공급가를 비워두면 판매가에서 수수료를 뺀 금액으로 예상합니다.
           </p>
         </div>
       )}
@@ -904,9 +904,9 @@ export default function AdminExternalActivitiesPage() {
                 </div>
               </div>
               <div className="admin-field">
-                <label className="admin-label" htmlFor="ea-payout">업체 지급액 (공급가 총액, 원)</label>
+                <label className="admin-label" htmlFor="ea-payout">업체공급가 (총액, 원)</label>
                 <input id="ea-payout" className="admin-input" inputMode="numeric" value={form.vendor_payout} onChange={set("vendor_payout")} placeholder="예: 292600" />
-                <p className="admin-input-hint">이 방송에서 업체에 지급한 상품 공급가의 합계입니다. 크루에게는 보이지 않습니다.</p>
+                <p className="admin-input-hint">이 방송에서 판매된 상품의 공급가 합계입니다. 크루에게는 보이지 않습니다.</p>
               </div>
               <div className="admin-field">
                 <label className="admin-label" htmlFor="ea-memo">메모</label>

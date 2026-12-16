@@ -45,7 +45,7 @@ function optInt(v: unknown): number | null | undefined {
 // 관리자만 입력하는 정산 조건. 크루 일정 등록·수정(crewScheduleInput)으로는 바꿀 수 없도록 parseActivity와 분리
 export function parseTerms(body: any): { terms?: { vendor_payout: number | null; crew_rate: number | null; house_rate: number | null }; error?: string } {
   const vendor_payout = optInt(body?.vendor_payout);
-  if (vendor_payout === undefined) return { error: "업체 지급액은 0 이상의 숫자로 입력해주세요." };
+  if (vendor_payout === undefined) return { error: "업체공급가는 0 이상의 숫자로 입력해주세요." };
   const rate = (v: unknown) => (v == null || String(v).trim() === "" ? null : Number(v));
   const crew_rate = rate(body?.crew_rate);
   const house_rate = rate(body?.house_rate);

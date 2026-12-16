@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth-admin";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
-import { optInt, parseActivity, saveChannels } from "@/lib/external-activity";
+import { parseActivity, parseTerms, saveChannels } from "@/lib/external-activity";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -15,11 +15,11 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
     const body = await request.json();
     const { data, channels, error: invalid } = parseActivity(body);
     if (!data || !channels) return NextResponse.json({ success: false, error: invalid }, { status: 400 });
-    const vendor_payout = optInt(body.vendor_payout);
-    if (vendor_payout === undefined) return NextResponse.json({ success: false, error: "업체 지급액은 0 이상의 숫자로 입력해주세요." }, { status: 400 });
+    const { terms, error: badTerms } = parseTerms(body);
+    if (!terms) return NextResponse.json({ success: false, error: badTerms }, { status: 400 });
 
     const admin = createSupabaseAdmin();
-    const { data: rows, error } = await admin.from("crew_external_activities").update({ ...data, vendor_payout }).eq("id", id).select("id");
+    const { data: rows, error } = await admin.from("crew_external_activities").update({ ...data, ...terms }).eq("id", id).select("id");
     if (error) throw error;
     if (!rows?.length) return NextResponse.json({ success: false, error: "방송을 찾을 수 없습니다." }, { status: 404 });
     await saveChannels(admin, id, channels);

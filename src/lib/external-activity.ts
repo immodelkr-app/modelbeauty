@@ -36,10 +36,23 @@ export type ActivityInput = {
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // 빈칸 = 미입력(null), 그 외엔 0 이상 정수만
-export function optInt(v: unknown): number | null | undefined {
+function optInt(v: unknown): number | null | undefined {
   if (v == null || String(v).trim() === "") return null;
   const n = Number(String(v).replace(/,/g, ""));
   return Number.isSafeInteger(n) && n >= 0 && n < 2_000_000_000 ? n : undefined;
+}
+
+// 관리자만 입력하는 정산 조건. 크루 일정 등록·수정(crewScheduleInput)으로는 바꿀 수 없도록 parseActivity와 분리
+export function parseTerms(body: any): { terms?: { vendor_payout: number | null; crew_rate: number | null; house_rate: number | null }; error?: string } {
+  const vendor_payout = optInt(body?.vendor_payout);
+  if (vendor_payout === undefined) return { error: "업체 지급액은 0 이상의 숫자로 입력해주세요." };
+  const rate = (v: unknown) => (v == null || String(v).trim() === "" ? null : Number(v));
+  const crew_rate = rate(body?.crew_rate);
+  const house_rate = rate(body?.house_rate);
+  if ([crew_rate, house_rate].some((r) => r !== null && !(r >= 0 && r <= 100)) || (crew_rate ?? 0) + (house_rate ?? 0) > 100) {
+    return { error: "수수료율은 0~100 사이, 합계 100 이하로 입력해주세요." };
+  }
+  return { terms: { vendor_payout, crew_rate, house_rate } };
 }
 
 export function parseActivity(body: any): { data?: ActivityInput; channels?: ChannelInput[]; error?: string } {

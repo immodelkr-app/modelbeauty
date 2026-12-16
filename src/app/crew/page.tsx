@@ -264,7 +264,7 @@ export default function CrewHomePage() {
                         {b.orders.myFee && (
                           <>
                             <dt style={{ color: "#6b7280" }}>내 수수료</dt>
-                            <dd style={{ margin: 0, fontWeight: 700, color: "#db2777" }}>{won(b.orders.myFee.amount)} <span style={{ fontSize: "0.78rem", fontWeight: 400, color: "#6b7280" }}>판매가의 {Math.round(b.orders.myFee.rate * 100)}%</span></dd>
+                            <dd style={{ margin: 0, fontWeight: 700, color: "#db2777" }}>{won(b.orders.myFee.amount)} <span style={{ fontSize: "0.78rem", fontWeight: 400, color: "#6b7280" }}>판매가의 {Number(b.orders.myFee.rate.toFixed(2))}%</span></dd>
                           </>
                         )}
                       </>

@@ -100,6 +100,8 @@ export default function CrewHomePage() {
       sale: list.reduce((t, b) => t + b.orders.sale, 0),
       crewSales: list.reduce((t, b) => t + (b.orders.crewSales ?? 0), 0),
       fee: list.reduce((t, b) => t + (b.orders.myFee?.amount ?? 0), 0),
+      // 단독·공동 비율이 섞인 달은 '35%·65%'처럼 모두 표시 (평균을 내면 약속한 비율과 달라 보임)
+      shares: [...new Set(list.filter((b) => b.orders.sale > 0 && b.orders.myFee?.share != null).map((b) => `${Number(b.orders.myFee!.share!.toFixed(1))}%`))].join("·"),
       pending: list.filter((b) => b.orders.sale > 0 && !b.orders.myFee).length,
     };
   });
@@ -213,10 +215,12 @@ export default function CrewHomePage() {
               {monthly.map((m) => (
                 <div key={m.label} style={{ background: "#f9fafb", borderRadius: 12, padding: "0.75rem", fontSize: "0.82rem", color: "#4b5563", lineHeight: 1.6 }}>
                   <div style={{ fontWeight: 700, color: "#111827" }}>{m.label} · 방송 {m.count}회</div>
-                  <div style={{ fontSize: "0.78rem", marginTop: 4 }}>내 수수료</div>
+                  <div style={{ marginTop: 4 }}>총 판매가</div>
+                  <div style={{ fontWeight: 600, color: "#111827" }}>{won(m.sale)}</div>
+                  <div>크루매출</div>
+                  <div style={{ fontWeight: 600, color: "#111827" }}>{won(m.crewSales)}</div>
+                  <div>내 수수료{m.shares && ` (크루매출의 ${m.shares})`}</div>
                   <div style={{ fontSize: "1.2rem", fontWeight: 800, color: "#db2777" }}>{won(m.fee)}</div>
-                  <div>크루매출 {won(m.crewSales)}</div>
-                  <div>총 판매가 {won(m.sale)}</div>
                   {m.pending > 0 && <div style={{ color: "#b45309" }}>수수료 확인 중 {m.pending}건</div>}
                 </div>
               ))}

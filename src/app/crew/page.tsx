@@ -27,7 +27,7 @@ interface Broadcast {
   location_detail: string | null;
   vendor: { name: string } | null;
   channels: Channel[];
-  orders: { count: number; gross: number; sale: number; crewSales: number | null; myFee: { amount: number; rate: number; totalRate: number; share: number | null } | null; unpaid: number; unshipped: number };
+  orders: { count: number; gross: number; sale: number; crewSales: number | null; myFee: { amount: number; share: number | null } | null; unpaid: number; unshipped: number };
 }
 
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
@@ -271,8 +271,7 @@ export default function CrewHomePage() {
                         {b.orders.myFee && (
                           <>
                             <dt style={{ color: "#6b7280" }}>내 수수료</dt>
-                            <dd style={{ margin: 0, fontWeight: 700, color: "#db2777" }}>{won(b.orders.myFee.amount)} <span style={{ fontSize: "0.78rem", fontWeight: 400, color: "#6b7280" }}>{b.orders.myFee.share != null && <b style={{ color: "#374151" }}>크루매출의 {Number(b.orders.myFee.share.toFixed(1))}%</b>}
-                              <span style={{ display: "block" }}>{b.orders.myFee.rate < b.orders.myFee.totalRate ? `판매가의 ${b.orders.myFee.totalRate}% 중 내 수수료 ` : "판매가의 "}{Number(b.orders.myFee.rate.toFixed(2))}%</span></span></dd>
+                            <dd style={{ margin: 0, fontWeight: 700, color: "#db2777" }}>{won(b.orders.myFee.amount)} {b.orders.myFee.share != null && <span style={{ fontSize: "0.85rem", color: "#374151" }}>크루매출의 {Number(b.orders.myFee.share.toFixed(1))}%</span>}</dd>
                           </>
                         )}
                       </>

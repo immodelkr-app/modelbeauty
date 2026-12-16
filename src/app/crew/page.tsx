@@ -27,7 +27,7 @@ interface Broadcast {
   location_detail: string | null;
   vendor: { name: string } | null;
   channels: Channel[];
-  orders: { count: number; gross: number; sale: number; myFee: { amount: number; rate: number } | null; unpaid: number; unshipped: number };
+  orders: { count: number; gross: number; sale: number; myFee: { amount: number; rate: number; totalRate: number } | null; unpaid: number; unshipped: number };
 }
 
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
@@ -264,7 +264,7 @@ export default function CrewHomePage() {
                         {b.orders.myFee && (
                           <>
                             <dt style={{ color: "#6b7280" }}>내 수수료</dt>
-                            <dd style={{ margin: 0, fontWeight: 700, color: "#db2777" }}>{won(b.orders.myFee.amount)} <span style={{ fontSize: "0.78rem", fontWeight: 400, color: "#6b7280" }}>판매가의 {Number(b.orders.myFee.rate.toFixed(2))}%</span></dd>
+                            <dd style={{ margin: 0, fontWeight: 700, color: "#db2777" }}>{won(b.orders.myFee.amount)} <span style={{ fontSize: "0.78rem", fontWeight: 400, color: "#6b7280" }}>{b.orders.myFee.rate < b.orders.myFee.totalRate ? `크루 수수료 ${b.orders.myFee.totalRate}% 중 내 몫 ` : "판매가의 "}{Number(b.orders.myFee.rate.toFixed(2))}%</span></dd>
                           </>
                         )}
                       </>

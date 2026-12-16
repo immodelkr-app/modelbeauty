@@ -43,7 +43,7 @@ export async function GET() {
           count: mine.length,
           gross,
           sale,
-          myFee: each != null ? { amount: each, rate: crew_rate / crew_ids.length } : null,
+          myFee: each != null ? { amount: each, rate: crew_rate / crew_ids.length, totalRate: Number(crew_rate) } : null,
           unpaid: mine.filter((o) => !o.paid).length,
           unshipped: mine.filter((o) => o.paid && !o.shipped).length,
         },

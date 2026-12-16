@@ -2,14 +2,14 @@
 // PATCH /api/live/[id]/status — 라이브 방송 제어 (상태/소개상품 변경) (Admin Only)
 // ============================================================
 
-import { requireAdmin } from "@/lib/auth-admin";
+import { requireStaff } from "@/lib/auth-admin";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 
 export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const notAllowed = await requireAdmin();
+  const notAllowed = await requireStaff();
   if (notAllowed) return notAllowed;
 
   try {

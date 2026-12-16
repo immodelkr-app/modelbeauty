@@ -2,14 +2,14 @@
 // PATCH /api/live/[id]/deal — 방송 내 상품의 "라이브 특가" 표시 제어 (Admin Only)
 // ============================================================
 
-import { requireAdmin } from "@/lib/auth-admin";
+import { requireStaff } from "@/lib/auth-admin";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 
 export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const notAllowed = await requireAdmin();
+  const notAllowed = await requireStaff();
   if (notAllowed) return notAllowed;
 
   try {

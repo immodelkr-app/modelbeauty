@@ -2,11 +2,11 @@
 // GET  /api/admin/orders — 주문 목록 (Admin Only)
 // ============================================================
 
-import { requireAdmin } from "@/lib/auth-admin";
+import { requireStaff } from "@/lib/auth-admin";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 
 export async function GET(request: Request) {
-  const notAllowed = await requireAdmin();
+  const notAllowed = await requireStaff();
   if (notAllowed) return notAllowed;
 
   try {

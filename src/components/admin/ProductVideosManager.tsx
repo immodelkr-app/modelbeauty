@@ -327,7 +327,7 @@ export default function ProductVideosManager({ productId }: ProductVideosManager
                     </button>
                     <button
                       onClick={() => handleDeleteVideo(video.id, video.title)}
-                      className="admin-btn admin-btn-sm"
+                      className="admin-only admin-btn admin-btn-sm"
                       style={{
                         fontSize: "0.75rem",
                         padding: "0.25rem 0.5rem",

@@ -4,13 +4,13 @@
 // ============================================================
 
 import { NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/auth-admin";
+import { requireStaff } from "@/lib/auth-admin";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 import { listMasterMembers } from "@/lib/core-auth";
 import { getBulkTierMap, toTierDto } from "@/lib/membership";
 
 export async function GET() {
-  const notAllowed = await requireAdmin();
+  const notAllowed = await requireStaff();
   if (notAllowed) return notAllowed;
 
   try {

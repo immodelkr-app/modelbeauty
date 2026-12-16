@@ -292,6 +292,7 @@ export default function AdminDashboard() {
             <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
               <Link
                 href="/admin/users?action=create"
+                className="admin-only"
                 style={{
                   fontSize: "0.75rem",
                   fontWeight: 700,
@@ -309,7 +310,7 @@ export default function AdminDashboard() {
               >
                 ➕ 회원 등록
               </Link>
-              <Link href="/admin/users" style={{ fontSize: "0.75rem", color: "#ec4899", fontWeight: 600, textDecoration: "none" }}>
+              <Link href="/admin/users" className="admin-only" style={{ fontSize: "0.75rem", color: "#ec4899", fontWeight: 600, textDecoration: "none" }}>
                 회원관리 →
               </Link>
             </div>
@@ -741,7 +742,7 @@ export default function AdminDashboard() {
             <Link href="/admin/products/new" className="admin-btn admin-btn-primary">
               ＋ 상품 등록
             </Link>
-            <Link href="/admin/categories" className="admin-btn admin-btn-secondary">
+            <Link href="/admin/categories" className="admin-only admin-btn admin-btn-secondary">
               🗂️ 카테고리 관리
             </Link>
             <Link href="/admin/orders" className="admin-btn admin-btn-secondary">

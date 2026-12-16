@@ -1,11 +1,11 @@
-import { requireAdmin } from "@/lib/auth-admin";
+import { requireStaff } from "@/lib/auth-admin";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 import { CARRIER_CODES } from "@/lib/sweettracker";
 import { loadShipping } from "@/lib/shipping";
 import * as XLSX from "xlsx";
 
 export async function POST(request: Request) {
-  const notAllowed = await requireAdmin();
+  const notAllowed = await requireStaff();
   if (notAllowed) return notAllowed;
 
   try {

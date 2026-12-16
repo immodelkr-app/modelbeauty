@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/auth-admin";
+import { isAdmin, requireAdmin, requireStaff } from "@/lib/auth-admin";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 import { encryptText, decryptText, maskResidentNumber, maskAccountNumber } from "@/lib/encryption";
 
@@ -20,7 +20,7 @@ function cleanEnv(val: string | undefined): string | undefined {
  * (IVS 채널 정보는 관리자 전용으로 마스킹 없이 반환)
  */
 export async function GET() {
-  const notAllowed = await requireAdmin();
+  const notAllowed = await requireStaff();
   if (notAllowed) return notAllowed;
 
   try {
@@ -33,6 +33,16 @@ export async function GET() {
     if (error) {
       console.error("[GET /api/admin/crews] DB Error:", error);
       return NextResponse.json({ success: false, error: "크루 목록을 조회할 수 없습니다." }, { status: 500 });
+    }
+
+    // 부계정에는 선택 목록에 필요한 값만 — 주민번호·계좌·스트림키 제외
+    if (!(await isAdmin())) {
+      return NextResponse.json({
+        success: true,
+        data: (crews ?? []).map(({ id, name, nickname, ivs_playback_url, default_commission_rate }) => ({
+          id, name, nickname, ivs_playback_url, default_commission_rate,
+        })),
+      });
     }
 
     const maskedCrews = (crews ?? []).map((crew: any) => {

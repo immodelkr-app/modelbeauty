@@ -4,7 +4,7 @@
 // DELETE /api/admin/products/[id] — 상품 삭제 (Admin Only, Cascade)
 // ============================================================
 
-import { requireAdmin } from "@/lib/auth-admin";
+import { requireAdmin, requireStaff } from "@/lib/auth-admin";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 import { sanitizeProductContent } from "@/lib/sanitize-product-content";
 
@@ -12,7 +12,7 @@ export async function GET(
   _request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const notAllowed = await requireAdmin();
+  const notAllowed = await requireStaff();
   if (notAllowed) return notAllowed;
 
   try {
@@ -69,7 +69,7 @@ export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const notAllowed = await requireAdmin();
+  const notAllowed = await requireStaff();
   if (notAllowed) return notAllowed;
 
   try {

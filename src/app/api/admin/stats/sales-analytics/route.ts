@@ -3,7 +3,7 @@
 // 일/주/월 매출 요약, 30일 추이, 카테고리별 매출, 탑5 상품
 // ============================================================
 
-import { requireAdmin } from "@/lib/auth-admin";
+import { requireStaff } from "@/lib/auth-admin";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 
 function startOfDay(date: Date): string {
@@ -40,7 +40,7 @@ function calcChangeRate(current: number, prev: number): number {
 }
 
 export async function GET() {
-  const notAllowed = await requireAdmin();
+  const notAllowed = await requireStaff();
   if (notAllowed) return notAllowed;
 
   try {

@@ -1,4 +1,4 @@
-import { requireAdmin } from "@/lib/auth-admin";
+import { requireStaff } from "@/lib/auth-admin";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 import { rewardPoints, restoreCoupon } from "@/lib/core-auth";
 import { rewardConfirmPoints } from "@/lib/order-confirm";
@@ -10,7 +10,7 @@ const VALID_STATUSES = [
 ];
 
 export async function PATCH(request: Request) {
-  const notAllowed = await requireAdmin();
+  const notAllowed = await requireStaff();
   if (notAllowed) return notAllowed;
 
   try {

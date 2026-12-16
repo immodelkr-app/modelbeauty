@@ -5,14 +5,14 @@
 // 관리자 화면에서는 반드시 이 엔드포인트를 사용해야 비활성화한 영상도 보이고 재활성화할 수 있습니다.
 // ============================================================
 
-import { requireAdmin } from "@/lib/auth-admin";
+import { requireStaff } from "@/lib/auth-admin";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 
 export async function GET(
   _request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const notAllowed = await requireAdmin();
+  const notAllowed = await requireStaff();
   if (notAllowed) return notAllowed;
 
   try {

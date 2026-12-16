@@ -5,7 +5,7 @@
 
 import { createSupabaseServerClient, createSupabaseAdmin } from "@/lib/supabase/server";
 import { syncMasterUser, issueCoupon } from "@/lib/core-auth";
-import { isAdmin } from "@/lib/auth-admin";
+import { isStaffOrAdmin } from "@/lib/auth-admin";
 
 export async function GET(
   _request: Request,
@@ -73,7 +73,7 @@ export async function POST(
     let isCrew = false;
     let crewNickname = "";
 
-    const admin = await isAdmin();
+    const admin = await isStaffOrAdmin();
 
     if (!admin && user.phone) {
       try {

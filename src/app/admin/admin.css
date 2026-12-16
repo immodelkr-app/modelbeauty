@@ -1269,3 +1269,5 @@
 
 .admin-analytics-section { animation: fadeIn 0.3s ease-out; }
 
+/* 부계정에는 숨기는 버튼 (서버에서도 requireAdmin으로 차단됨) */
+.admin-shell.is-staff .admin-only { display: none !important; }

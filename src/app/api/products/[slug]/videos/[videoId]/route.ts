@@ -3,14 +3,14 @@
 // DELETE /api/products/[id]/videos/[videoId] — 상품 비디오 삭제 (Admin Only)
 // ============================================================
 
-import { requireAdmin } from "@/lib/auth-admin";
+import { requireAdmin, requireStaff } from "@/lib/auth-admin";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 
 export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ slug: string; videoId: string }> }
 ) {
-  const notAllowed = await requireAdmin();
+  const notAllowed = await requireStaff();
   if (notAllowed) return notAllowed;
 
   try {

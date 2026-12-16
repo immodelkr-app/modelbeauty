@@ -5,13 +5,13 @@
 // ============================================================
 
 import { NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/auth-admin";
+import { requireAdmin, requireStaff } from "@/lib/auth-admin";
 
 const CORE_AUTH_URL = process.env.IM_CORE_AUTH_URL!;
 const CORE_AUTH_SECRET = process.env.IM_CORE_AUTH_SECRET!;
 
 export async function GET() {
-  const notAllowed = await requireAdmin();
+  const notAllowed = await requireStaff();
   if (notAllowed) return notAllowed;
 
   try {

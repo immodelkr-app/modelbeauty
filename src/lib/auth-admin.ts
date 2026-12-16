@@ -8,27 +8,50 @@
 // 덮어써집니다. app_metadata는 서비스 롤(관리자 API)에서만 쓸 수 있어
 // 유저 본인도, OAuth 로그인도 건드릴 수 없습니다.
 
+import { createHash, timingSafeEqual } from "crypto";
+import { headers } from "next/headers";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
-/**
- * 현재 요청의 세션에서 관리자 여부를 확인합니다.
- * app_metadata에 { role: 'admin' }이 있어야 합니다.
- */
-export async function isAdmin(): Promise<boolean> {
+const sha256 = (v: string) => createHash("sha256").update(v).digest();
+
+/** 비서 AI(피클): Authorization: Bearer {PICKLE_API_KEY} — 키가 없거나 32자 미만이면 비활성 */
+async function isPickle(): Promise<boolean> {
+  const key = process.env.PICKLE_API_KEY?.trim();
+  if (!key || key.length < 32) return false;
+  const auth = (await headers()).get("authorization") ?? "";
+  return timingSafeEqual(sha256(auth), sha256(`Bearer ${key}`));
+}
+
+async function getRole(): Promise<string | null> {
   try {
+    if (await isPickle()) return "pickle";
+
     const supabase = await createSupabaseServerClient();
     const {
       data: { user },
     } = await supabase.auth.getUser();
 
-    if (!user) return false;
-
-    const meta = user.app_metadata ?? {};
-    // super_admin: admin@immodel.kr 계정에 설정된 상위 역할 — 관리자 권한 포함
-    return meta.role === "admin" || meta.role === "super_admin";
+    return user?.app_metadata?.role ?? null;
   } catch {
-    return false;
+    return null;
   }
+}
+
+// super_admin: admin@immodel.kr 계정에 설정된 상위 역할 — 관리자 권한 포함
+// pickle: 비서 AI — 관리자와 동일 권한 (API 키로만 인증, 로그인 계정 없음)
+const ADMIN_ROLES = ["admin", "super_admin", "pickle"];
+
+/**
+ * 현재 요청의 세션에서 관리자 여부를 확인합니다. (부계정은 false)
+ * app_metadata에 { role: 'admin' }이 있어야 합니다.
+ */
+export async function isAdmin(): Promise<boolean> {
+  return ADMIN_ROLES.includes((await getRole()) ?? "");
+}
+
+/** 관리자 또는 부계정(role: 'staff') 여부 */
+export async function isStaffOrAdmin(): Promise<boolean> {
+  return ["staff", ...ADMIN_ROLES].includes((await getRole()) ?? "");
 }
 
 /**
@@ -49,4 +72,16 @@ export async function requireAdmin(): Promise<Response | null> {
     );
   }
   return null;
+}
+
+/**
+ * 부계정에도 열어줄 API에만 사용 (대시보드·상품·주문·개인결제·라이브).
+ * 삭제·전체 발송·설정 등 나머지는 requireAdmin()을 그대로 쓴다.
+ */
+export async function requireStaff(): Promise<Response | null> {
+  if (await isStaffOrAdmin()) return null;
+  return Response.json(
+    { success: false, error: "관리자 권한이 필요합니다." },
+    { status: 403 }
+  );
 }

@@ -2,11 +2,11 @@
 // GET  /api/admin/stats — 대시보드 통계
 // ============================================================
 
-import { requireAdmin } from "@/lib/auth-admin";
+import { isAdmin, requireStaff } from "@/lib/auth-admin";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 
 export async function GET() {
-  const notAllowed = await requireAdmin();
+  const notAllowed = await requireStaff();
   if (notAllowed) return notAllowed;
 
   try {
@@ -49,6 +49,7 @@ export async function GET() {
 
     return Response.json({
       success: true,
+      isStaff: !(await isAdmin()),
       data: {
         totalProducts: totalProducts ?? 0,
         activeProducts: activeProducts ?? 0,

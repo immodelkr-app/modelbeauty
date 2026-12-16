@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/auth-admin";
+import { requireStaff } from "@/lib/auth-admin";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 import { parseCSV, generateSlug } from "@/lib/csv";
 
@@ -7,7 +7,7 @@ import { parseCSV, generateSlug } from "@/lib/csv";
  * POST /api/admin/products/import - 상품 CSV 대량 업로드
  */
 export async function POST(request: NextRequest) {
-  const notAllowed = await requireAdmin();
+  const notAllowed = await requireStaff();
   if (notAllowed) return notAllowed;
 
   try {

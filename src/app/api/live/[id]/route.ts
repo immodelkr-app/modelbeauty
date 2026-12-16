@@ -3,7 +3,7 @@
 // PATCH /api/live/[id] — 라이브 방송 정보 수정 (Admin Only)
 // ============================================================
 
-import { isAdmin, requireAdmin } from "@/lib/auth-admin";
+import { isStaffOrAdmin, requireStaff } from "@/lib/auth-admin";
 import { createSupabaseServerClient, createSupabaseAdmin } from "@/lib/supabase/server";
 
 export async function GET(
@@ -14,7 +14,7 @@ export async function GET(
     const { id } = await params;
     const supabase = await createSupabaseServerClient();
     // RTMP 스트림 키/수신 엔드포인트는 관리자(방송 제어실)만 필요 — 일반 시청자 폴링에는 노출 금지
-    const isRequesterAdmin = await isAdmin();
+    const isRequesterAdmin = await isStaffOrAdmin();
     // stream_key 등 비공개 컬럼은 anon/authenticated 롤에서 SELECT 권한이 REVOKE되어 있으므로
     // (응답 필드는 아래에서 관리자 여부로 걸러내더라도) select('*') 자체가 실패하지 않도록 서비스 롤 사용.
     const admin = createSupabaseAdmin();
@@ -118,7 +118,7 @@ export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const notAllowed = await requireAdmin();
+  const notAllowed = await requireStaff();
   if (notAllowed) return notAllowed;
 
   try {

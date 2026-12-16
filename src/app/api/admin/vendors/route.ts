@@ -1,19 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/auth-admin";
+import { isAdmin, requireAdmin, requireStaff } from "@/lib/auth-admin";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 
 /**
  * GET /api/admin/vendors — 업체 목록 조회
  */
 export async function GET() {
-  const notAllowed = await requireAdmin();
+  const notAllowed = await requireStaff();
   if (notAllowed) return notAllowed;
 
   try {
     const admin = createSupabaseAdmin();
     const { data, error } = await admin
       .from("vendors")
-      .select("*")
+      // 부계정에는 계좌·연락처 제외
+      .select((await isAdmin()) ? "*" : "id, name, default_cost_type, default_cost_rate, default_cost_price")
       .order("created_at", { ascending: false });
 
     if (error) throw error;

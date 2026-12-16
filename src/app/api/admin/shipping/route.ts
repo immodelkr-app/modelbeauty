@@ -3,12 +3,12 @@
 // Body: { orderId, carrierCode, trackingNumber }
 // ============================================================
 
-import { requireAdmin } from "@/lib/auth-admin";
+import { requireStaff } from "@/lib/auth-admin";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 import { CARRIER_CODES } from "@/lib/sweettracker";
 
 export async function POST(request: Request) {
-  const notAllowed = await requireAdmin();
+  const notAllowed = await requireStaff();
   if (notAllowed) return notAllowed;
 
   try {

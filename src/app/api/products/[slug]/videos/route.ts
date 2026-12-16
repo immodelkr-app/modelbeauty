@@ -3,7 +3,7 @@
 // POST /api/products/[id]/videos — 상품 비디오 등록 (Admin Only)
 // ============================================================
 
-import { requireAdmin } from "@/lib/auth-admin";
+import { requireStaff } from "@/lib/auth-admin";
 import { createSupabaseServerClient, createSupabaseAdmin } from "@/lib/supabase/server";
 
 export async function GET(
@@ -49,7 +49,7 @@ export async function POST(
   request: Request,
   { params }: { params: Promise<{ slug: string }> }
 ) {
-  const notAllowed = await requireAdmin();
+  const notAllowed = await requireStaff();
   if (notAllowed) return notAllowed;
 
   try {

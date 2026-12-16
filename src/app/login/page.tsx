@@ -7,6 +7,7 @@
 // - 비밀번호 재설정 모달 (닉네임 + 실명 + 전화번호 → 2단계 변경)
 // ============================================================
 
+import { staffEmail } from "@/lib/staff";
 import { Suspense, useState, useRef, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -568,7 +569,8 @@ function LoginForm() {
     setIsSubmitting(true);
     try {
       const { data, error: signInError } = await supabase.auth.signInWithPassword({
-        email,
+        // @ 없이 입력하면 부계정 아이디
+        email: email.includes("@") ? email : staffEmail(email),
         password: adminPassword,
       });
       if (signInError || !data.user) {
@@ -577,7 +579,7 @@ function LoginForm() {
       }
       // 마스터 유저 정보는 signInWithPassword가 발생시키는 SIGNED_IN 이벤트를 받아
       // AuthProvider가 자동으로 채운다 (여기서 중복 호출하지 않음)
-      const isAdminEmail = data.user.email?.startsWith("admin") || data.user.email === "admin@immodel.kr";
+      const isAdminEmail = data.user.email?.startsWith("admin") || ["staff", "admin", "super_admin"].includes(data.user.app_metadata?.role);
       markLoginAt();
       router.push(isAdminEmail && redirectTo === "/" ? "/admin" : redirectTo);
       router.refresh();
@@ -626,11 +628,11 @@ function LoginForm() {
         <form onSubmit={handleEmailLogin} className="login-form">
           <div className="login-form-header">
             <h2>관리자 로그인</h2>
-            <p>관리자 이메일과 비밀번호를 입력하세요</p>
+            <p>관리자 이메일(부계정은 아이디)과 비밀번호를 입력하세요</p>
           </div>
           <div className="login-field">
-            <label htmlFor="email">이메일</label>
-            <input id="email" type="email" placeholder="admin@immodel.kr"
+            <label htmlFor="email">이메일 또는 아이디</label>
+            <input id="email" type="text" autoCapitalize="none" autoComplete="username" placeholder="admin@immodel.kr"
               value={email} onChange={(e) => setEmail(e.target.value)}
               className="login-input" autoFocus required />
           </div>

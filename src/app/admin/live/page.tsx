@@ -374,7 +374,7 @@ export default function AdminLivePage() {
           {selectedIds.length > 0 && (
             <button
               onClick={handleDeleteSelected}
-              className="admin-btn"
+              className="admin-only admin-btn"
               disabled={submitting}
               style={{
                 background: "#ef4444",
@@ -594,7 +594,7 @@ export default function AdminLivePage() {
                         <button
                           onClick={() => handleSendNotify(stream)}
                           disabled={sendingNotifyId === stream.id}
-                          className="admin-btn admin-btn-sm"
+                          className="admin-only admin-btn admin-btn-sm"
                           style={{ borderColor: "#f2b100", color: "#8a5a00", backgroundColor: "#fff8e1", fontSize: "0.72rem" }}
                           title={stream.notifySentAt ? `이전 발송: ${new Date(stream.notifySentAt).toLocaleString("ko-KR")}` : "카카오 친구톡 + 앱푸시 + 문자로 방송 시작 안내 발송"}
                         >

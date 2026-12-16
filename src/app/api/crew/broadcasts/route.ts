@@ -46,7 +46,7 @@ export async function GET() {
           gross,
           sale,
           crewSales: feeRate > 0 ? Math.round((sale * feeRate) / 100) : null,
-          myFee: each != null ? { amount: each, share: feeRate > 0 ? (crew_rate / crew_ids.length / feeRate) * 100 : null } : null,
+          myFee: each != null ? { amount: each, joint: crew_ids.length > 1, share: feeRate > 0 ? (crew_rate / crew_ids.length / feeRate) * 100 : null } : null,
           unpaid: mine.filter((o) => !o.paid).length,
           unshipped: mine.filter((o) => o.paid && !o.shipped).length,
         },

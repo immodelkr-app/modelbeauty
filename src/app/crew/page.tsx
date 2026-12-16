@@ -27,7 +27,7 @@ interface Broadcast {
   location_detail: string | null;
   vendor: { name: string } | null;
   channels: Channel[];
-  orders: { count: number; gross: number; sale: number; crewSales: number | null; myFee: { amount: number; share: number | null } | null; unpaid: number; unshipped: number };
+  orders: { count: number; gross: number; sale: number; crewSales: number | null; myFee: { amount: number; joint: boolean; share: number | null } | null; unpaid: number; unshipped: number };
 }
 
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
@@ -44,6 +44,14 @@ const when = (b: Broadcast) => {
   const day = d.toLocaleDateString("ko-KR", { month: "long", day: "numeric", weekday: "short" });
   const t = (x: Date) => x.toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false });
   return `${day} ${t(d)}${b.ended_at ? ` ~ ${t(new Date(b.ended_at))}` : ""}`;
+};
+
+// 크루매출 기준 내 비율: 공동 방송 "핸썸한수다 각 35%", 단독 방송 "65%"
+const feeText = (b: Broadcast) => {
+  const f = b.orders.myFee;
+  if (f?.share == null) return "";
+  const rate = `${Number(f.share.toFixed(1))}%`;
+  return f.joint ? `${b.crew_label.replace(/\s*라이브$/, "")} 각 ${rate}` : rate;
 };
 
 const card: React.CSSProperties = { background: "#fff", borderRadius: 16, padding: "1rem", boxShadow: "0 1px 3px rgba(0,0,0,0.06)" };
@@ -100,8 +108,7 @@ export default function CrewHomePage() {
       sale: list.reduce((t, b) => t + b.orders.sale, 0),
       crewSales: list.reduce((t, b) => t + (b.orders.crewSales ?? 0), 0),
       fee: list.reduce((t, b) => t + (b.orders.myFee?.amount ?? 0), 0),
-      // 단독·공동 비율이 섞인 달은 '35%·65%'처럼 모두 표시 (평균을 내면 약속한 비율과 달라 보임)
-      shares: [...new Set(list.filter((b) => b.orders.sale > 0 && b.orders.myFee?.share != null).map((b) => `${Number(b.orders.myFee!.share!.toFixed(1))}%`))].join("·"),
+      shares: [...new Set(list.filter((b) => b.orders.sale > 0).map(feeText).filter(Boolean))].join(" · "),
       pending: list.filter((b) => b.orders.sale > 0 && !b.orders.myFee).length,
     };
   });
@@ -219,7 +226,7 @@ export default function CrewHomePage() {
                   <div style={{ fontWeight: 600, color: "#111827" }}>{won(m.sale)}</div>
                   <div>크루매출</div>
                   <div style={{ fontWeight: 600, color: "#111827" }}>{won(m.crewSales)}</div>
-                  <div>내 수수료{m.shares && ` (크루매출의 ${m.shares})`}</div>
+                  <div>내 수수료{m.shares && ` (${m.shares})`}</div>
                   <div style={{ fontSize: "1.2rem", fontWeight: 800, color: "#db2777" }}>{won(m.fee)}</div>
                   {m.pending > 0 && <div style={{ color: "#b45309" }}>수수료 확인 중 {m.pending}건</div>}
                 </div>
@@ -307,7 +314,7 @@ export default function CrewHomePage() {
                         {b.orders.myFee && (
                           <>
                             <dt style={{ color: "#6b7280" }}>내 수수료</dt>
-                            <dd style={{ margin: 0, fontWeight: 700, color: "#db2777" }}>{won(b.orders.myFee.amount)} {b.orders.myFee.share != null && <span style={{ fontSize: "0.85rem", color: "#374151" }}>크루매출의 {Number(b.orders.myFee.share.toFixed(1))}%</span>}</dd>
+                            <dd style={{ margin: 0, fontWeight: 700, color: "#db2777" }}>{won(b.orders.myFee.amount)} {feeText(b) && <span style={{ fontSize: "0.85rem", color: "#374151" }}>({feeText(b)})</span>}</dd>
                           </>
                         )}
                       </>

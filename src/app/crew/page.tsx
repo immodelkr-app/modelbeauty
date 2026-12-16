@@ -27,7 +27,7 @@ interface Broadcast {
   location_detail: string | null;
   vendor: { name: string } | null;
   channels: Channel[];
-  orders: { count: number; gross: number; sale: number; myFee: { amount: number; rate: number; totalRate: number } | null; unpaid: number; unshipped: number };
+  orders: { count: number; gross: number; sale: number; crewSales: number | null; myFee: { amount: number; rate: number; totalRate: number; share: number | null } | null; unpaid: number; unshipped: number };
 }
 
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
@@ -262,10 +262,17 @@ export default function CrewHomePage() {
                         <dd style={{ margin: 0 }}>{won(b.orders.gross)}</dd>
                         <dt style={{ color: "#6b7280" }}>총 판매가</dt>
                         <dd style={{ margin: 0 }}>{won(b.orders.sale)} <span style={{ fontSize: "0.78rem", color: "#6b7280" }}>택배비 제외</span></dd>
+                        {b.orders.crewSales != null && (
+                          <>
+                            <dt style={{ color: "#6b7280" }}>크루매출</dt>
+                            <dd style={{ margin: 0 }}>{won(b.orders.crewSales)}</dd>
+                          </>
+                        )}
                         {b.orders.myFee && (
                           <>
                             <dt style={{ color: "#6b7280" }}>내 수수료</dt>
-                            <dd style={{ margin: 0, fontWeight: 700, color: "#db2777" }}>{won(b.orders.myFee.amount)} <span style={{ fontSize: "0.78rem", fontWeight: 400, color: "#6b7280" }}>{b.orders.myFee.rate < b.orders.myFee.totalRate ? `크루 수수료 ${b.orders.myFee.totalRate}% 중 내 몫 ` : "판매가의 "}{Number(b.orders.myFee.rate.toFixed(2))}%</span></dd>
+                            <dd style={{ margin: 0, fontWeight: 700, color: "#db2777" }}>{won(b.orders.myFee.amount)} <span style={{ fontSize: "0.78rem", fontWeight: 400, color: "#6b7280" }}>{b.orders.myFee.share != null && <b style={{ color: "#374151" }}>크루매출의 {Number(b.orders.myFee.share.toFixed(1))}%</b>}
+                              <span style={{ display: "block" }}>{b.orders.myFee.rate < b.orders.myFee.totalRate ? `판매가의 ${b.orders.myFee.totalRate}% 중 내 몫 ` : "판매가의 "}{Number(b.orders.myFee.rate.toFixed(2))}%</span></span></dd>
                           </>
                         )}
                       </>

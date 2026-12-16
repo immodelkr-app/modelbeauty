@@ -21,7 +21,7 @@ export async function GET() {
     const since = new Date(Date.now() - 60 * 86400_000).toISOString();
     const { data: acts, error } = await admin
       .from("crew_external_activities")
-      .select("id, crew_label, crew_ids, crew_rate, title, url, status, memo, report_note, reported_at, scheduled_at, ended_at, location_type, location_detail, vendor_id, vendor:vendors(name), channels:crew_external_activity_channels(platform, live_stream_id, sales, views)")
+      .select("id, crew_label, crew_ids, crew_rate, house_rate, title, url, status, memo, report_note, reported_at, scheduled_at, ended_at, location_type, location_detail, vendor_id, vendor:vendors(name), channels:crew_external_activity_channels(platform, live_stream_id, sales, views)")
       .contains("crew_ids", [crew.id])
       .gte("scheduled_at", since)
       .order("scheduled_at", { ascending: true });
@@ -33,9 +33,11 @@ export async function GET() {
       : { data: [], error: null };
     if (oErr) throw oErr;
 
-    const data = (acts ?? []).map(({ crew_ids, crew_rate, ...a }) => {
+    const data = (acts ?? []).map(({ crew_ids, crew_rate, house_rate, ...a }) => {
       const mine = (orders ?? []).filter((o) => o.crew_label === a.crew_label && o.broadcast_date === kstDate(a.scheduled_at));
       // 업체 지급액·아임모델 수익은 크루에게 내려주지 않는다
+      // 크루매출 = 판매가 × 총 수수료율(크루+아임모델). 아임모델 비율이 미입력이면 총율을 몰라 null
+      const feeRate = crew_rate != null && house_rate != null ? Number(crew_rate) + Number(house_rate) : 0;
       const { gross, sale, each } = settlementOf(mine, { crewRate: crew_rate, houseRate: null, crewCount: crew_ids.length, payout: null });
       return {
         ...a,
@@ -43,7 +45,8 @@ export async function GET() {
           count: mine.length,
           gross,
           sale,
-          myFee: each != null ? { amount: each, rate: crew_rate / crew_ids.length, totalRate: Number(crew_rate) } : null,
+          crewSales: feeRate > 0 ? Math.round((sale * feeRate) / 100) : null,
+          myFee: each != null ? { amount: each, rate: crew_rate / crew_ids.length, totalRate: Number(crew_rate), share: feeRate > 0 ? (crew_rate / crew_ids.length / feeRate) * 100 : null } : null,
           unpaid: mine.filter((o) => !o.paid).length,
           unshipped: mine.filter((o) => o.paid && !o.shipped).length,
         },

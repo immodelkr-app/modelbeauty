@@ -24,4 +24,8 @@ assert.deepEqual([t.vendor, t.each, t.house], [300000, 41800, 29500]);
 const u = settlementOf(rows, { crewRate: null, houseRate: null, crewCount: 1, payout: null });
 assert.deepEqual([u.each, u.vendor, u.house], [null, null, null]);
 assert.equal(settlementOf(rows, { ...sogo, crewCount: 1 }).each, 83600);
+// 2026-12-14부터: 총 30% 중 크루 비율 핸썸한수다 70%(35%씩) = 21/9, 단독 65% = 19.5/10.5
+const v = settlementOf(rows, { crewRate: 21, houseRate: 9, crewCount: 2, payout: 292600 });
+assert.deepEqual([v.each, v.crewTotal, v.house], [43890, 87780, 32720]);
+assert.equal(settlementOf(rows, { crewRate: 19.5, houseRate: 10.5, crewCount: 1, payout: null }).each, 81510);
 console.log("ok");

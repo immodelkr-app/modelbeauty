@@ -9,7 +9,7 @@ import { settlementOf } from "@/lib/live-order-sheet";
 const kstDate = (iso: string) => new Date(Date.parse(iso) + 9 * 3600_000).toISOString().slice(0, 10);
 
 /**
- * GET /api/crew/broadcasts - 로그인한 크루 본인이 출연하는 방송(최근 60일 + 예정)
+ * GET /api/crew/broadcasts - 로그인한 크루 본인이 출연하는 방송(최근 63일 + 예정 — 크루 홈의 지난달 합계가 항상 온전하도록 두 달치)
  * 고객 개인정보는 시트 동기화 단계에서부터 없으므로 주문은 건수·금액 집계만 내려준다.
  */
 export async function GET() {
@@ -18,7 +18,7 @@ export async function GET() {
 
   try {
     const admin = createSupabaseAdmin();
-    const since = new Date(Date.now() - 60 * 86400_000).toISOString();
+    const since = new Date(Date.now() - 63 * 86400_000).toISOString();
     const { data: acts, error } = await admin
       .from("crew_external_activities")
       .select("id, crew_label, crew_ids, crew_rate, house_rate, title, url, status, memo, report_note, reported_at, scheduled_at, ended_at, location_type, location_detail, vendor_id, vendor:vendors(name), channels:crew_external_activity_channels(platform, live_stream_id, sales, views)")

@@ -87,6 +87,22 @@ export default function CrewHomePage() {
   // 오늘 0시 이후 시작 = 예정 탭 (오늘 방송은 끝나도 예정 탭에서 바로 결과 입력 가능)
   const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
   const upcoming = broadcasts.filter((b) => Date.parse(b.scheduled_at) >= todayStart.getTime());
+  // 이번 달·지난달 내 매출 (취소 제외, 입금완료된 구글폼 주문 기준)
+  const monthly = [0, 1].map((ago) => {
+    const m = new Date(todayStart.getFullYear(), todayStart.getMonth() - ago, 1);
+    const list = broadcasts.filter((b) => {
+      const d = new Date(b.scheduled_at);
+      return b.status !== "canceled" && d.getTime() <= Date.now() && d.getFullYear() === m.getFullYear() && d.getMonth() === m.getMonth();
+    });
+    return {
+      label: `${m.getMonth() + 1}월`,
+      count: list.length,
+      sale: list.reduce((t, b) => t + b.orders.sale, 0),
+      crewSales: list.reduce((t, b) => t + (b.orders.crewSales ?? 0), 0),
+      fee: list.reduce((t, b) => t + (b.orders.myFee?.amount ?? 0), 0),
+      pending: list.filter((b) => b.orders.sale > 0 && !b.orders.myFee).length,
+    };
+  });
   const past = broadcasts.filter((b) => Date.parse(b.scheduled_at) < todayStart.getTime()).reverse();
   const list = tab === "upcoming" ? upcoming : past;
 
@@ -191,6 +207,22 @@ export default function CrewHomePage() {
         </div>
       ) : (
         <>
+          <section aria-label="내 매출" style={{ ...card, marginBottom: "0.75rem" }}>
+            <h2 style={{ margin: "0 0 0.5rem", fontSize: "1.05rem" }}>💰 내 매출</h2>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+              {monthly.map((m) => (
+                <div key={m.label} style={{ background: "#f9fafb", borderRadius: 12, padding: "0.75rem", fontSize: "0.82rem", color: "#4b5563", lineHeight: 1.6 }}>
+                  <div style={{ fontWeight: 700, color: "#111827" }}>{m.label} · 방송 {m.count}회</div>
+                  <div style={{ fontSize: "0.78rem", marginTop: 4 }}>내 수수료</div>
+                  <div style={{ fontSize: "1.2rem", fontWeight: 800, color: "#db2777" }}>{won(m.fee)}</div>
+                  <div>크루매출 {won(m.crewSales)}</div>
+                  <div>총 판매가 {won(m.sale)}</div>
+                  {m.pending > 0 && <div style={{ color: "#b45309" }}>수수료 확인 중 {m.pending}건</div>}
+                </div>
+              ))}
+            </div>
+            <p style={{ margin: "0.5rem 0 0", fontSize: "0.75rem", color: "#6b7280" }}>입금이 확인된 구글폼 주문 기준입니다. 크루매출은 판매금액에서 업체 물건값을 뺀 수수료 매출입니다.</p>
+          </section>
           <button
             onClick={() => openSchedule("new")}
             style={{ width: "100%", padding: "0.9rem", marginBottom: "0.75rem", borderRadius: 12, border: "2px dashed #db2777", background: "#fff", color: "#db2777", fontWeight: 700, fontSize: "1rem", cursor: "pointer" }}
@@ -211,7 +243,7 @@ export default function CrewHomePage() {
             ))}
           </div>
 
-          {list.length === 0 && <p style={{ ...card, textAlign: "center", color: "#9ca3af" }}>{tab === "upcoming" ? "예정된 방송이 없습니다" : "최근 60일간 지난 방송이 없습니다"}</p>}
+          {list.length === 0 && <p style={{ ...card, textAlign: "center", color: "#9ca3af" }}>{tab === "upcoming" ? "예정된 방송이 없습니다" : "최근 두 달간 지난 방송이 없습니다"}</p>}
 
           <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
             {list.map((b) => {

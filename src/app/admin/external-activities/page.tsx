@@ -453,7 +453,7 @@ export default function AdminExternalActivitiesPage() {
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(settleRows.map((r) => ({
       "방송날짜": r.date, "방송": r.label, "입금총액": r.gross, "총판매가": r.sale,
       "크루매출": r.feeTotal > 0 ? Math.round((r.sale * r.feeTotal) / 100) : "", "업체공급가": r.vendor ?? "", "공급가구분": r.payout != null ? "입력" : r.vendor != null ? "예상" : "",
-      "크루에게 줄 돈": r.crewTotal ?? "", "크루비율(%)": r.feeTotal > 0 ? Number(pct((Number(r.crewRate) / r.feeTotal) * 100)) : "", "1인당": r.each ?? "",
+      "크루 수수료지급": r.crewTotal ?? "", "크루비율(%)": r.feeTotal > 0 ? Number(pct((Number(r.crewRate) / r.feeTotal) * 100)) : "", "1인당": r.each ?? "",
       "아임모델 수익": r.house ?? "", "카드수수료": r.cardFee, "택배비": r.ship,
     }))), "정산종합");
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([
@@ -501,7 +501,7 @@ export default function AdminExternalActivitiesPage() {
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: "0.75rem", marginBottom: "1rem" }}>
           {[
             { label: "업체공급가", value: won(settleSum((r) => r.vendor ?? 0)), note: settleRows.some((r) => r.vendor != null && r.payout == null) ? "예상액 포함 · 공급가 입력 필요" : "" },
-            { label: "크루에게 줄 돈", value: won(settleSum((r) => r.crewTotal ?? 0)), note: "" },
+            { label: "크루 수수료지급", value: won(settleSum((r) => r.crewTotal ?? 0)), note: "" },
             { label: "아임모델 수익", value: won(settleSum((r) => r.house ?? 0)), note: "카드 수수료 뺀 금액" },
             { label: "택배", value: won(shipTotal.fee), note: `${num(shipTotal.count)}건` },
           ].map((t) => (
@@ -523,7 +523,7 @@ export default function AdminExternalActivitiesPage() {
           <div className="admin-table-wrap">
             <table className="admin-table">
               <thead>
-                <tr style={{ whiteSpace: "nowrap" }}><th>방송날짜</th><th>방송</th><th>입금 총액</th><th>총 판매가</th><th>크루매출</th><th>업체공급가</th><th>크루에게 줄 돈</th><th>아임모델 수익</th><th>택배비</th></tr>
+                <tr style={{ whiteSpace: "nowrap" }}><th>방송날짜</th><th>방송</th><th>입금 총액</th><th>총 판매가</th><th>크루매출</th><th>업체공급가</th><th>크루 수수료지급</th><th>아임모델 수익</th><th>택배비</th></tr>
               </thead>
               <tbody>
                 {settleRows.map((r) => (

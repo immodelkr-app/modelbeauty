@@ -78,50 +78,59 @@ export default function AdminPersonalPaymentsPage() {
   return (
     <div>
       <div className="admin-card" style={{ marginBottom: "1.5rem" }}>
-        <h2 className="admin-card-title">개인결제 링크 만들기</h2>
-        <form onSubmit={create} style={{ display: "grid", gap: "0.75rem", maxWidth: 520 }}>
-          <div className="admin-field">
-            <label className="admin-label">결제명 (고객에게 보이는 이름)</label>
-            <input
-              className="admin-input"
-              value={form.title}
-              onChange={(e) => setForm({ ...form, title: e.target.value })}
-              placeholder="예: SOGO 니트 2벌 + 추가 배송비"
-              maxLength={100}
-              required
-            />
+        <div className="admin-card-header">
+          <h2 className="admin-card-title">개인결제 링크 만들기</h2>
+        </div>
+        <form onSubmit={create} style={{ padding: "1.25rem 1.5rem 1.5rem" }}>
+          <div className="admin-form-grid admin-form-grid-3">
+            <div className="admin-field">
+              <label className="admin-label" htmlFor="pp-title">결제명 (고객에게 보이는 이름)</label>
+              <input
+                id="pp-title"
+                className="admin-input"
+                value={form.title}
+                onChange={(e) => setForm({ ...form, title: e.target.value })}
+                placeholder="예: SOGO 니트 2벌 + 추가 배송비"
+                maxLength={100}
+                required
+              />
+            </div>
+            <div className="admin-field">
+              <label className="admin-label" htmlFor="pp-amount">금액 (원)</label>
+              <input
+                id="pp-amount"
+                className="admin-input"
+                value={form.amount}
+                onChange={(e) => setForm({ ...form, amount: e.target.value })}
+                inputMode="numeric"
+                placeholder="59000"
+                required
+              />
+            </div>
+            <div className="admin-field">
+              <label className="admin-label" htmlFor="pp-adminMemo">관리자 메모 (고객에겐 안 보임, 선택)</label>
+              <input
+                id="pp-adminMemo"
+                className="admin-input"
+                value={form.adminMemo}
+                onChange={(e) => setForm({ ...form, adminMemo: e.target.value })}
+                placeholder="예: 12/14 라이브 김○○님 요청"
+                maxLength={500}
+              />
+            </div>
           </div>
-          <div className="admin-field">
-            <label className="admin-label">금액 (원)</label>
-            <input
-              className="admin-input"
-              value={form.amount}
-              onChange={(e) => setForm({ ...form, amount: e.target.value })}
-              inputMode="numeric"
-              placeholder="59000"
-              required
-            />
-          </div>
-          <div className="admin-field">
-            <label className="admin-label">관리자 메모 (고객에겐 안 보임, 선택)</label>
-            <input
-              className="admin-input"
-              value={form.adminMemo}
-              onChange={(e) => setForm({ ...form, adminMemo: e.target.value })}
-              placeholder="예: 12/14 라이브 김○○님 요청"
-              maxLength={500}
-            />
-          </div>
-          <button className="admin-btn admin-btn-primary" disabled={saving}>
+          <button className="admin-btn admin-btn-primary" style={{ marginTop: "1.25rem" }} disabled={saving}>
             {saving ? "만드는 중..." : "링크 만들기 (자동 복사)"}
           </button>
         </form>
       </div>
 
       <div className="admin-card">
-        <h2 className="admin-card-title">개인결제 내역</h2>
+        <div className="admin-card-header">
+          <h2 className="admin-card-title">개인결제 내역</h2>
+        </div>
         {loading ? (
-          <p>불러오는 중...</p>
+          <p style={{ padding: "3rem", textAlign: "center", color: "#9ca3af" }}>불러오는 중...</p>
         ) : items.length === 0 ? (
           <div className="admin-empty">
             <div className="admin-empty-icon">💳</div>

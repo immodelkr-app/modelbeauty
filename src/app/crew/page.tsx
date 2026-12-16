@@ -231,6 +231,7 @@ export default function CrewHomePage() {
                   </div>
 
                   <dl style={{ display: "grid", gridTemplateColumns: "4.5rem 1fr", gap: "0.3rem 0.5rem", margin: "0.5rem 0", fontSize: "0.92rem" }}>
+                    <dt style={{ color: "#6b7280" }}>방송</dt><dd style={{ margin: 0, fontWeight: 600 }}>{b.crew_label}</dd>
                     <dt style={{ color: "#6b7280" }}>브랜드</dt><dd style={{ margin: 0, fontWeight: 600 }}>{b.vendor?.name ?? "-"}</dd>
                     <dt style={{ color: "#6b7280" }}>장소</dt><dd style={{ margin: 0 }}>{locationText(b.location_type, b.location_detail)}</dd>
                     <dt style={{ color: "#6b7280" }}>채널</dt>

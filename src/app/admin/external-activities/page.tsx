@@ -451,8 +451,10 @@ export default function AdminExternalActivitiesPage() {
     );
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(crewRows), "크루별집계");
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(settleRows.map((r) => ({
-      "방송날짜": r.date, "방송": r.label, "입금총액": r.gross, "택배비": r.ship, "총판매가": r.sale,
-      "업체지급액": r.vendor ?? "", "지급액구분": r.payout != null ? "입력" : r.vendor != null ? "계산" : "", "크루매출": r.feeTotal > 0 ? Math.round((r.sale * r.feeTotal) / 100) : "", "크루비율(%)": r.feeTotal > 0 ? Number(pct((Number(r.crewRate) / r.feeTotal) * 100)) : "", "크루수수료": r.crewTotal ?? "", "1인당": r.each ?? "", "카드수수료": r.cardFee, "아임모델수익": r.house ?? "",
+      "방송날짜": r.date, "방송": r.label, "입금총액": r.gross, "총판매가": r.sale,
+      "크루매출": r.feeTotal > 0 ? Math.round((r.sale * r.feeTotal) / 100) : "", "업체에 줄 돈": r.vendor ?? "", "지급액구분": r.payout != null ? "입력" : r.vendor != null ? "예상" : "",
+      "크루에게 줄 돈": r.crewTotal ?? "", "크루비율(%)": r.feeTotal > 0 ? Number(pct((Number(r.crewRate) / r.feeTotal) * 100)) : "", "1인당": r.each ?? "",
+      "아임모델 수익": r.house ?? "", "카드수수료": r.cardFee, "택배비": r.ship,
     }))), "정산종합");
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([
       ...shipRows.map((r) => ({ "방송날짜": r.date, "방송": r.label, "구분": r.source, "택배건수": r.count, "택배비": r.fee })),
@@ -494,6 +496,109 @@ export default function AdminExternalActivitiesPage() {
         {unmatchedCount > 0 && <span style={{ color: "#b45309" }}> · 일정이 등록되지 않은 방송날짜의 주문 {unmatchedCount}건</span>}
         {activities.some(isUnchecked) && <span style={{ color: "#db2777", fontWeight: 700 }}> · 확인 안 한 크루 기재 {activities.filter(isUnchecked).length}건</span>}
       </p>
+
+      {(settleRows.length > 0 || shipRows.length > 0) && (
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: "0.75rem", marginBottom: "1rem" }}>
+          {[
+            { label: "업체에 줄 돈", value: won(settleSum((r) => r.vendor ?? 0)), note: settleRows.some((r) => r.vendor != null && r.payout == null) ? "예상액 포함 · 지급액 입력 필요" : "" },
+            { label: "크루에게 줄 돈", value: won(settleSum((r) => r.crewTotal ?? 0)), note: "" },
+            { label: "아임모델 수익", value: won(settleSum((r) => r.house ?? 0)), note: "카드 수수료 뺀 금액" },
+            { label: "택배", value: won(shipTotal.fee), note: `${num(shipTotal.count)}건` },
+          ].map((t) => (
+            <div key={t.label} className="admin-card" style={{ padding: "0.9rem 1rem" }}>
+              <div style={{ fontSize: "0.82rem", color: "#6b7280", fontWeight: 600 }}>{Number(month.slice(5))}월 {t.label}</div>
+              <div style={{ fontSize: "1.35rem", fontWeight: 800, color: t.label === "아임모델 수익" ? "#15803d" : "#111827" }}>{t.value}</div>
+              {t.note && <div style={{ fontSize: "0.74rem", color: "#6b7280" }}>{t.note}</div>}
+            </div>
+          ))}
+        </div>
+      )}
+      {settleRows.some((r) => r.house == null) && (
+        <p style={{ margin: "0 0 1rem", fontSize: "0.8rem", color: "#b45309" }}>수수료율이 입력되지 않은 방송 {settleRows.filter((r) => r.house == null).length}건은 위 합계에 다 반영되지 않았습니다. 방송 수정에서 입력해주세요.</p>
+      )}
+
+      {settleRows.length > 0 && (
+        <div className="admin-card" style={{ marginBottom: "1rem" }}>
+          <p style={{ margin: 0, padding: "0.75rem 1rem", fontWeight: 700 }}>💰 {Number(month.slice(5))}월 구글폼 정산 종합</p>
+          <div className="admin-table-wrap">
+            <table className="admin-table">
+              <thead>
+                <tr style={{ whiteSpace: "nowrap" }}><th>방송날짜</th><th>방송</th><th>입금 총액</th><th>총 판매가</th><th>크루매출</th><th>업체에 줄 돈</th><th>크루에게 줄 돈</th><th>아임모델 수익</th><th>택배비</th></tr>
+              </thead>
+              <tbody>
+                {settleRows.map((r) => (
+                  <tr key={r.key} style={{ whiteSpace: "nowrap" }}>
+                    <td>{r.date}</td>
+                    <td style={{ fontWeight: 700 }}>{r.label}</td>
+                    <td>{won(r.gross)}</td>
+                    <td style={{ fontWeight: 700 }}>{won(r.sale)}</td>
+                    <td>
+                      {r.feeTotal > 0 ? won(Math.round((r.sale * r.feeTotal) / 100)) : "-"}
+                      {r.feeTotal > 0 && <div style={{ fontSize: "0.72rem", color: "#6b7280" }}>판매가의 {pct(r.feeTotal)}%</div>}
+                    </td>
+                    <td>
+                      {r.vendor != null ? won(r.vendor) : <span style={{ color: "#b45309" }}>미입력</span>}
+                      {r.vendor != null && <div style={{ fontSize: "0.72rem", color: r.payout != null ? "#6b7280" : "#b45309" }}>{r.payout != null ? "입력한 금액" : "예상액 · 미입력"}</div>}
+                    </td>
+                    <td>
+                      {r.crewTotal != null ? `${won(r.crewTotal)}${r.feeTotal > 0 ? ` (${pct((Number(r.crewRate) / r.feeTotal) * 100)}%)` : ""}` : <span style={{ color: "#b45309" }}>{r.linked ? "수수료율 미입력" : "방송 일정 없음"}</span>}
+                      {r.each != null && <div style={{ fontSize: "0.72rem", color: "#6b7280" }}>{r.crewNames.split(" + ").map((n) => `${n} ${won(r.each!)}`).join(" · ")}</div>}
+                    </td>
+                    <td style={{ color: "#15803d", fontWeight: 700 }}>
+                      {r.house != null ? won(r.house) : "-"}
+                      <div style={{ fontSize: "0.72rem", fontWeight: 500, color: "#6b7280" }}>카드 수수료 {won(r.cardFee)} 뺀 금액</div>
+                    </td>
+                    <td>{won(r.ship)}</td>
+                  </tr>
+                ))}
+                <tr style={{ whiteSpace: "nowrap", fontWeight: 700, background: "#f9fafb" }}>
+                  <td colSpan={2}>합계</td>
+                  <td>{won(settleSum((r) => r.gross))}</td>
+                  <td>{won(settleSum((r) => r.sale))}</td>
+                  <td>{won(settleSum((r) => Math.round((r.sale * r.feeTotal) / 100)))}</td>
+                  <td>{won(settleSum((r) => r.vendor ?? 0))}</td>
+                  <td>{won(settleSum((r) => r.crewTotal ?? 0))}</td>
+                  <td>{won(settleSum((r) => r.house ?? 0))}</td>
+                  <td>{won(settleSum((r) => r.ship))}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p style={{ margin: 0, padding: "0.5rem 1rem 0.75rem", fontSize: "0.75rem", color: "#6b7280" }}>
+            입금완료 주문 기준. 총 판매가 = 입금 총액 - 택배비. 크루매출 = 총 판매가 × 총 수수료율. 아임모델 수익 = 총 판매가 - 업체 지급액 - 크루 수수료 - 카드 수수료. 수수료율과 업체 지급액은 방송 수정에서 입력하며, 업체 지급액(업체에 줄 돈)을 비워두면 판매가에서 수수료를 뺀 금액으로 예상합니다.
+          </p>
+        </div>
+      )}
+
+      {shipRows.length > 0 && (
+        <div className="admin-card" style={{ marginBottom: "1rem" }}>
+          <p style={{ margin: 0, padding: "0.75rem 1rem", fontWeight: 700 }}>
+            📦 {Number(month.slice(5))}월 택배 종합: {num(shipTotal.count)}건 · {won(shipTotal.fee)}
+            {shipTotal.unknown > 0 && <span style={{ color: "#b45309", fontSize: "0.8rem" }}> · 택배비 확인 필요 {shipTotal.unknown}건 (시트의 입금금액·합계를 확인하세요)</span>}
+          </p>
+          <div className="admin-table-wrap">
+            <table className="admin-table">
+              <thead>
+                <tr><th>방송날짜</th><th>방송</th><th>구분</th><th>택배건수</th><th>택배비</th></tr>
+              </thead>
+              <tbody>
+                {shipRows.map((r) => (
+                  <tr key={r.key}>
+                    <td>{r.date}</td>
+                    <td style={{ fontWeight: 700 }}>{r.label}</td>
+                    <td>{r.source}</td>
+                    <td>{r.count}건</td>
+                    <td>{won(r.fee)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p style={{ margin: 0, padding: "0.5rem 1rem 0.75rem", fontSize: "0.75rem", color: "#6b7280" }}>
+            구글폼 = 입금완료 주문, 같은 방송날짜·연락처는 1건으로 묶음 · 앱 = 결제완료 주문 수와 고객이 낸 배송비(무료배송은 0원).
+          </p>
+        </div>
+      )}
 
       <div className="admin-card" style={{ marginBottom: "1rem" }}>
         <div style={{ display: "flex", gap: "0.35rem", flexWrap: "wrap", padding: "0.75rem 1rem 0", alignItems: "center" }}>
@@ -561,88 +666,6 @@ export default function AdminExternalActivitiesPage() {
               </tbody>
             </table>
           </div>
-        </div>
-      )}
-
-      {settleRows.length > 0 && (
-        <div className="admin-card" style={{ marginBottom: "1rem" }}>
-          <p style={{ margin: 0, padding: "0.75rem 1rem", fontWeight: 700 }}>💰 {Number(month.slice(5))}월 구글폼 정산 종합</p>
-          <div className="admin-table-wrap">
-            <table className="admin-table">
-              <thead>
-                <tr style={{ whiteSpace: "nowrap" }}><th>방송날짜</th><th>방송</th><th>입금 총액</th><th>택배비</th><th>총 판매가</th><th>업체 지급액</th><th>크루매출</th><th>크루 수수료</th><th>카드 수수료</th><th>아임모델 수익</th></tr>
-              </thead>
-              <tbody>
-                {settleRows.map((r) => (
-                  <tr key={r.key} style={{ whiteSpace: "nowrap" }}>
-                    <td>{r.date}</td>
-                    <td style={{ fontWeight: 700 }}>{r.label}</td>
-                    <td>{won(r.gross)}</td>
-                    <td>{won(r.ship)}</td>
-                    <td style={{ fontWeight: 700 }}>{won(r.sale)}</td>
-                    <td>
-                      {r.vendor != null ? won(r.vendor) : <span style={{ color: "#b45309" }}>미입력</span>}
-                      {r.vendor != null && <div style={{ fontSize: "0.72rem", color: r.payout != null ? "#6b7280" : "#b45309" }}>{r.payout != null ? "입력한 금액" : "예상액 · 미입력"}</div>}
-                    </td>
-                    <td>
-                      {r.feeTotal > 0 ? won(Math.round((r.sale * r.feeTotal) / 100)) : "-"}
-                      {r.feeTotal > 0 && <div style={{ fontSize: "0.72rem", color: "#6b7280" }}>판매가의 {pct(r.feeTotal)}%</div>}
-                    </td>
-                    <td>
-                      {r.crewTotal != null ? `${won(r.crewTotal)}${r.feeTotal > 0 ? ` (${pct((Number(r.crewRate) / r.feeTotal) * 100)}%)` : ""}` : <span style={{ color: "#b45309" }}>{r.linked ? "수수료율 미입력" : "방송 일정 없음"}</span>}
-                      {r.each != null && <div style={{ fontSize: "0.72rem", color: "#6b7280" }}>{r.crewNames.split(" + ").map((n) => `${n} ${won(r.each!)}`).join(" · ")}</div>}
-                    </td>
-                    <td>{won(r.cardFee)}</td>
-                    <td style={{ color: "#15803d", fontWeight: 700 }}>{r.house != null ? won(r.house) : "-"}</td>
-                  </tr>
-                ))}
-                <tr style={{ whiteSpace: "nowrap", fontWeight: 700, background: "#f9fafb" }}>
-                  <td colSpan={2}>합계</td>
-                  <td>{won(settleSum((r) => r.gross))}</td>
-                  <td>{won(settleSum((r) => r.ship))}</td>
-                  <td>{won(settleSum((r) => r.sale))}</td>
-                  <td>{won(settleSum((r) => r.vendor ?? 0))}</td>
-                  <td>{won(settleSum((r) => Math.round((r.sale * r.feeTotal) / 100)))}</td>
-                  <td>{won(settleSum((r) => r.crewTotal ?? 0))}</td>
-                  <td>{won(settleSum((r) => r.cardFee))}</td>
-                  <td>{won(settleSum((r) => r.house ?? 0))}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-          <p style={{ margin: 0, padding: "0.5rem 1rem 0.75rem", fontSize: "0.75rem", color: "#6b7280" }}>
-            입금완료 주문 기준. 총 판매가 = 입금 총액 - 택배비. 크루매출 = 총 판매가 × 총 수수료율. 아임모델 수익 = 총 판매가 - 업체 지급액 - 크루 수수료 - 카드 수수료. 수수료율과 업체 지급액은 방송 수정에서 입력하며, 업체 지급액을 비워두면 판매가에서 수수료를 뺀 금액으로 예상합니다.
-          </p>
-        </div>
-      )}
-
-      {shipRows.length > 0 && (
-        <div className="admin-card" style={{ marginBottom: "1rem" }}>
-          <p style={{ margin: 0, padding: "0.75rem 1rem", fontWeight: 700 }}>
-            📦 {Number(month.slice(5))}월 택배 종합: {num(shipTotal.count)}건 · {won(shipTotal.fee)}
-            {shipTotal.unknown > 0 && <span style={{ color: "#b45309", fontSize: "0.8rem" }}> · 택배비 확인 필요 {shipTotal.unknown}건 (시트의 입금금액·합계를 확인하세요)</span>}
-          </p>
-          <div className="admin-table-wrap">
-            <table className="admin-table">
-              <thead>
-                <tr><th>방송날짜</th><th>방송</th><th>구분</th><th>택배건수</th><th>택배비</th></tr>
-              </thead>
-              <tbody>
-                {shipRows.map((r) => (
-                  <tr key={r.key}>
-                    <td>{r.date}</td>
-                    <td style={{ fontWeight: 700 }}>{r.label}</td>
-                    <td>{r.source}</td>
-                    <td>{r.count}건</td>
-                    <td>{won(r.fee)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <p style={{ margin: 0, padding: "0.5rem 1rem 0.75rem", fontSize: "0.75rem", color: "#6b7280" }}>
-            구글폼 = 입금완료 주문, 같은 방송날짜·연락처는 1건으로 묶음 · 앱 = 결제완료 주문 수와 고객이 낸 배송비(무료배송은 0원).
-          </p>
         </div>
       )}
 

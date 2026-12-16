@@ -27,8 +27,7 @@ interface Broadcast {
   location_detail: string | null;
   vendor: { name: string } | null;
   channels: Channel[];
-  crewCount: number;
-  orders: { count: number; grossTotal: number; paidTotal: number; unpaid: number; unshipped: number };
+  orders: { count: number; gross: number; sale: number; myFee: { amount: number; rate: number } | null; unpaid: number; unshipped: number };
 }
 
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
@@ -259,19 +258,13 @@ export default function CrewHomePage() {
                         <dt style={{ color: "#6b7280" }}>폼 주문</dt>
                         <dd style={{ margin: 0 }}>{b.orders.count}건{b.orders.unpaid ? ` · 미입금 ${b.orders.unpaid}건` : ""}</dd>
                         <dt style={{ color: "#6b7280" }}>입금 총액</dt>
-                        <dd style={{ margin: 0 }}>{won(b.orders.grossTotal)}</dd>
-                        <dt style={{ color: "#6b7280" }}>실금액</dt>
-                        <dd style={{ margin: 0 }}>
-                          {won(b.orders.paidTotal)}
-                          <span style={{ display: "block", fontSize: "0.78rem", color: "#6b7280" }}>카드 수수료·택배비 제외</span>
-                        </dd>
-                        {b.crewCount > 1 && (
+                        <dd style={{ margin: 0 }}>{won(b.orders.gross)}</dd>
+                        <dt style={{ color: "#6b7280" }}>총 판매가</dt>
+                        <dd style={{ margin: 0 }}>{won(b.orders.sale)} <span style={{ fontSize: "0.78rem", color: "#6b7280" }}>택배비 제외</span></dd>
+                        {b.orders.myFee && (
                           <>
-                            <dt style={{ color: "#6b7280" }}>내 몫</dt>
-                            <dd style={{ margin: 0, fontWeight: 700, color: "#db2777" }}>
-                              {won(Math.round(b.orders.paidTotal / b.crewCount))} ({b.crewCount === 2 ? "5:5" : `1/${b.crewCount}`})
-                              <span style={{ display: "block", fontSize: "0.78rem", fontWeight: 400, color: "#6b7280" }}>매출 기준 · 정산 금액과 다를 수 있음</span>
-                            </dd>
+                            <dt style={{ color: "#6b7280" }}>내 수수료</dt>
+                            <dd style={{ margin: 0, fontWeight: 700, color: "#db2777" }}>{won(b.orders.myFee.amount)} <span style={{ fontSize: "0.78rem", fontWeight: 400, color: "#6b7280" }}>판매가의 {Math.round(b.orders.myFee.rate * 100)}%</span></dd>
                           </>
                         )}
                       </>

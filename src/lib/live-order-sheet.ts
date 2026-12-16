@@ -55,6 +55,37 @@ export function shipFeeOf(paidAmount: number | null, net: number | null): number
   return null;
 }
 
+// 구글폼 크루 이름별 수수료 (총 판매가 = 입금금액 - 택배비 기준).
+// shortcut: 방송별 예외 요율은 없음 — 요율이 방송마다 달라지면 DB 칸으로 옮길 것
+const COMMISSION: Record<string, { crews: string[]; perCrew: number; house: number }> = {
+  "핸썸한수다 라이브": { crews: ["핸썸언니", "찐언니"], perCrew: 0.1, house: 0.1 },
+};
+
+type Amounts = Pick<SheetOrderRow, "unit_price" | "total" | "paid">;
+
+// 입금완료 주문 → 판매가·정산 금액. 요율이 정해지지 않은 크루 이름이면 split = null.
+// payout = 관리자가 적은 실제 업체 지급액. 없으면 판매가에서 수수료를 뺀 나머지로 계산한다.
+export function settlementOf(label: string, orders: Amounts[], payout: number | null = null) {
+  let gross = 0, ship = 0, net = 0;
+  for (const o of orders) {
+    if (!o.paid || o.total == null) continue;
+    gross += o.unit_price ?? o.total;
+    ship += shipFeeOf(o.unit_price, o.total) ?? 0;
+    net += o.total;
+  }
+  const sale = gross - ship;
+  const cardFee = sale - net;
+  const rule = COMMISSION[label];
+  if (!rule) return { gross, ship, sale, cardFee, split: null };
+  const each = Math.round(sale * rule.perCrew);
+  const crewTotal = each * rule.crews.length;
+  const vendor = payout ?? sale - crewTotal - Math.round(sale * rule.house);
+  return {
+    gross, ship, sale, cardFee,
+    split: { crews: rule.crews, rate: rule.perCrew, each, crewTotal, vendor, house: sale - vendor - crewTotal - cardFee }, // 카드 수수료는 아임모델 부담
+  };
+}
+
 const toBool = (v: unknown) => String(v ?? "").trim().toLowerCase() === "true";
 
 export function parseSheetRow(cells: unknown[]): SheetOrderRow | null {

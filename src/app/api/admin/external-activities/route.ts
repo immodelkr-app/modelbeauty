@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth-admin";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
-import { parseActivity, saveChannels } from "@/lib/external-activity";
+import { optInt, parseActivity, saveChannels } from "@/lib/external-activity";
 
 /**
  * GET /api/admin/external-activities
@@ -104,11 +104,14 @@ export async function POST(request: NextRequest) {
   if (notAllowed) return notAllowed;
 
   try {
-    const { data, channels, error: invalid } = parseActivity(await request.json());
+    const body = await request.json();
+    const { data, channels, error: invalid } = parseActivity(body);
     if (!data || !channels) return NextResponse.json({ success: false, error: invalid }, { status: 400 });
+    const vendor_payout = optInt(body.vendor_payout); // 관리자 전용 (크루 일정 등록·수정으로는 바꿀 수 없음)
+    if (vendor_payout === undefined) return NextResponse.json({ success: false, error: "업체 지급액은 0 이상의 숫자로 입력해주세요." }, { status: 400 });
 
     const admin = createSupabaseAdmin();
-    const { data: row, error } = await admin.from("crew_external_activities").insert(data).select("id").single();
+    const { data: row, error } = await admin.from("crew_external_activities").insert({ ...data, vendor_payout }).select("id").single();
     if (error) throw error;
     try {
       await saveChannels(admin, row.id, channels);

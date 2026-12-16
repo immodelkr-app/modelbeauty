@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { LOCATIONS, LOCATION_LABEL, locationText } from "@/lib/external-activity";
-import { shipFeeOf } from "@/lib/live-order-sheet";
+import { shipFeeOf, settlementOf } from "@/lib/live-order-sheet";
 
 const PLATFORM_LABEL: Record<string, string> = {
   youtube: "유튜브",
@@ -45,6 +45,7 @@ interface Activity {
   crew_label: string;
   crew_ids: string[];
   vendor_id: string | null;
+  vendor_payout?: number | null;
   location_type: string;
   location_detail: string | null;
   scheduled_at: string;
@@ -119,7 +120,7 @@ function statsOf(orders: SheetOrder[]): Stats {
 }
 
 const EMPTY_FORM = {
-  crew_label: "", crew_ids: [] as string[], vendor_id: "", location_type: "studio", location_detail: "",
+  crew_label: "", crew_ids: [] as string[], vendor_id: "", vendor_payout: "", location_type: "studio", location_detail: "",
   scheduled_at: "", ended_at: "", title: "", url: "", status: "scheduled", memo: "",
   channels: [{ platform: "youtube", live_stream_id: "", sales: "", views: "" }] as FormChannel[],
 };
@@ -229,6 +230,26 @@ export default function AdminExternalActivitiesPage() {
     return [...groups.entries()].map(([label, list]) => ({ label, ...statsOf(list) }));
   }, [monthOrders]);
 
+  // 월 정산 종합: 방송날짜·구글폼 크루별 (입금완료 주문, 일정과 연결되지 않은 주문도 포함)
+  const settleRows = useMemo(() => {
+    const groups = new Map<string, SheetOrder[]>();
+    for (const o of monthOrders) {
+      const key = `${o.broadcast_date}|${o.crew_label || "(크루 미선택)"}`;
+      groups.set(key, [...(groups.get(key) ?? []), o]);
+    }
+    return [...groups.entries()]
+      .map(([key, list]) => {
+        const [date, label] = key.split("|");
+        // 같은 날 같은 크루 방송이 여러 건이면 주문을 나눌 수 없으므로 지급액도 합친다
+        const paid = activities.filter((a) => a.status !== "canceled" && a.crew_label === label && localDate(a.scheduled_at) === date && a.vendor_payout != null).map((a) => a.vendor_payout!);
+        const payout = paid.length ? paid.reduce((t, v) => t + v, 0) : null;
+        return { key, date, label, payout, ...settlementOf(label, list, payout) };
+      })
+      .filter((r) => r.gross > 0)
+      .sort((x, y) => x.date.localeCompare(y.date));
+  }, [monthOrders, activities]);
+  const settleSum = (f: (r: (typeof settleRows)[number]) => number) => settleRows.reduce((t, r) => t + f(r), 0);
+
   // 월 택배 종합: 방송날짜·크루별. 구글폼은 일정과 연결되지 않은 주문도 포함, 앱 방송은 결제완료 주문 기준
   const shipRows = useMemo(() => {
     const groups = new Map<string, SheetOrder[]>();
@@ -260,7 +281,7 @@ export default function AdminExternalActivitiesPage() {
       a === "new"
         ? { ...EMPTY_FORM, crew_label: crewFilter !== "all" ? crewFilter : "" }
         : {
-            crew_label: a.crew_label, crew_ids: a.crew_ids ?? [], vendor_id: a.vendor_id ?? "", location_type: a.location_type, location_detail: a.location_detail ?? "",
+            crew_label: a.crew_label, crew_ids: a.crew_ids ?? [], vendor_id: a.vendor_id ?? "", vendor_payout: a.vendor_payout?.toString() ?? "", location_type: a.location_type, location_detail: a.location_detail ?? "",
             scheduled_at: toDatetimeLocal(a.scheduled_at), ended_at: a.ended_at ? toDatetimeLocal(a.ended_at) : "",
             title: a.title, url: a.url ?? "", status: a.status, memo: a.memo ?? "",
             channels: a.channels.map((c) => ({ platform: c.platform, live_stream_id: c.live_stream_id ?? "", sales: c.sales?.toString() ?? "", views: c.views?.toString() ?? "" })),
@@ -399,6 +420,10 @@ export default function AdminExternalActivitiesPage() {
       `집계_${GROUP_LABEL[groupBy]}`
     );
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(crewRows), "크루별집계");
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(settleRows.map((r) => ({
+      "방송날짜": r.date, "방송": r.label, "입금총액": r.gross, "택배비": r.ship, "총판매가": r.sale,
+      "업체지급액": r.split?.vendor ?? r.payout ?? "", "지급액구분": r.payout != null ? "입력" : r.split ? "계산" : "", "크루수수료": r.split?.crewTotal ?? "", "1인당": r.split?.each ?? "", "카드수수료": r.cardFee, "아임모델수익": r.split?.house ?? "",
+    }))), "정산종합");
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([
       ...shipRows.map((r) => ({ "방송날짜": r.date, "방송": r.label, "구분": r.source, "택배건수": r.count, "택배비": r.fee })),
       { "방송날짜": "합계", "방송": "", "구분": "", "택배건수": shipTotal.count, "택배비": shipTotal.fee },
@@ -506,6 +531,59 @@ export default function AdminExternalActivitiesPage() {
               </tbody>
             </table>
           </div>
+        </div>
+      )}
+
+      {settleRows.length > 0 && (
+        <div className="admin-card" style={{ marginBottom: "1rem" }}>
+          <p style={{ margin: 0, padding: "0.75rem 1rem", fontWeight: 700 }}>💰 {Number(month.slice(5))}월 구글폼 정산 종합</p>
+          <div className="admin-table-wrap">
+            <table className="admin-table">
+              <thead>
+                <tr style={{ whiteSpace: "nowrap" }}><th>방송날짜</th><th>방송</th><th>입금 총액</th><th>택배비</th><th>총 판매가</th><th>업체 지급액</th><th>크루 수수료</th><th>카드 수수료</th><th>아임모델 수익</th></tr>
+              </thead>
+              <tbody>
+                {settleRows.map((r) => (
+                  <tr key={r.key} style={{ whiteSpace: "nowrap" }}>
+                    <td>{r.date}</td>
+                    <td style={{ fontWeight: 700 }}>{r.label}</td>
+                    <td>{won(r.gross)}</td>
+                    <td>{won(r.ship)}</td>
+                    <td style={{ fontWeight: 700 }}>{won(r.sale)}</td>
+                    {r.split ? (
+                      <>
+                        <td>
+                          {won(r.split.vendor)}
+                          <div style={{ fontSize: "0.72rem", color: r.payout != null ? "#6b7280" : "#b45309" }}>{r.payout != null ? "입력한 금액" : "예상액 · 미입력"}</div>
+                        </td>
+                        <td>
+                          {won(r.split.crewTotal)}
+                          <div style={{ fontSize: "0.72rem", color: "#6b7280" }}>{r.split.crews.map((c) => `${c} ${won(r.split!.each)}`).join(" · ")}</div>
+                        </td>
+                        <td>{won(r.cardFee)}</td>
+                        <td style={{ color: "#15803d", fontWeight: 700 }}>{won(r.split.house)}</td>
+                      </>
+                    ) : (
+                      <td colSpan={4} style={{ color: "#b45309" }}>수수료율 미정{r.payout != null && ` · 업체 지급 ${won(r.payout)}`} · 카드 수수료 {won(r.cardFee)}</td>
+                    )}
+                  </tr>
+                ))}
+                <tr style={{ whiteSpace: "nowrap", fontWeight: 700, background: "#f9fafb" }}>
+                  <td colSpan={2}>합계</td>
+                  <td>{won(settleSum((r) => r.gross))}</td>
+                  <td>{won(settleSum((r) => r.ship))}</td>
+                  <td>{won(settleSum((r) => r.sale))}</td>
+                  <td>{won(settleSum((r) => r.split?.vendor ?? r.payout ?? 0))}</td>
+                  <td>{won(settleSum((r) => r.split?.crewTotal ?? 0))}</td>
+                  <td>{won(settleSum((r) => r.cardFee))}</td>
+                  <td>{won(settleSum((r) => r.split?.house ?? 0))}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p style={{ margin: 0, padding: "0.5rem 1rem 0.75rem", fontSize: "0.75rem", color: "#6b7280" }}>
+            입금완료 주문 기준. 총 판매가 = 입금 총액 - 택배비. 핸썸한수다 크루 수수료 = 판매가의 10%씩(20%). 아임모델 수익 = 총 판매가 - 업체 지급액 - 크루 수수료 - 카드 수수료. 업체 지급액은 방송 수정에서 입력하며, 비워두면 판매가의 70%로 계산합니다.
+          </p>
         </div>
       )}
 
@@ -760,6 +838,11 @@ export default function AdminExternalActivitiesPage() {
               <div className="admin-field">
                 <label className="admin-label" htmlFor="ea-url">방송 링크</label>
                 <input id="ea-url" className="admin-input" value={form.url} onChange={set("url")} placeholder="https://" />
+              </div>
+              <div className="admin-field">
+                <label className="admin-label" htmlFor="ea-payout">업체 지급액 (공급가 총액, 원)</label>
+                <input id="ea-payout" className="admin-input" inputMode="numeric" value={form.vendor_payout} onChange={set("vendor_payout")} placeholder="예: 292600" />
+                <p className="admin-input-hint">이 방송에서 업체에 지급한 상품 공급가의 합계입니다. 크루에게는 보이지 않습니다.</p>
               </div>
               <div className="admin-field">
                 <label className="admin-label" htmlFor="ea-memo">메모</label>

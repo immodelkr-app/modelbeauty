@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 import { getCrew, crewLabels } from "@/lib/auth-crew";
 import { crewScheduleInput, saveChannels } from "@/lib/external-activity";
+import { settlementOf } from "@/lib/live-order-sheet";
 
 
 // 시트 주문의 방송날짜는 한국 날짜 — 서버(UTC)에서도 KST로 맞춘다
@@ -20,7 +21,7 @@ export async function GET() {
     const since = new Date(Date.now() - 60 * 86400_000).toISOString();
     const { data: acts, error } = await admin
       .from("crew_external_activities")
-      .select("id, crew_label, crew_ids, title, url, status, memo, report_note, reported_at, scheduled_at, ended_at, location_type, location_detail, vendor_id, vendor:vendors(name), channels:crew_external_activity_channels(platform, live_stream_id, sales, views)")
+      .select("id, crew_label, title, url, status, memo, report_note, reported_at, scheduled_at, ended_at, location_type, location_detail, vendor_id, vendor:vendors(name), channels:crew_external_activity_channels(platform, live_stream_id, sales, views)")
       .contains("crew_ids", [crew.id])
       .gte("scheduled_at", since)
       .order("scheduled_at", { ascending: true });
@@ -32,15 +33,17 @@ export async function GET() {
       : { data: [], error: null };
     if (oErr) throw oErr;
 
-    const data = (acts ?? []).map(({ crew_ids, ...a }) => {
+    const data = (acts ?? []).map((a) => {
       const mine = (orders ?? []).filter((o) => o.crew_label === a.crew_label && o.broadcast_date === kstDate(a.scheduled_at));
+      // 업체 지급액·아임모델 수익은 크루에게 내려주지 않는다
+      const { gross, sale, split } = settlementOf(a.crew_label, mine);
       return {
         ...a,
-        crewCount: crew_ids.length, // 공동 방송 매출은 인원수로 균등 분배 (관리자 크루별 집계와 동일)
         orders: {
           count: mine.length,
-          grossTotal: mine.reduce((t, o) => t + (o.paid ? o.unit_price ?? o.total ?? 0 : 0), 0), // 시트 M열 = 고객이 입금한 총액
-          paidTotal: mine.reduce((t, o) => t + (o.paid ? o.total ?? 0 : 0), 0),
+          gross,
+          sale,
+          myFee: split ? { amount: split.each, rate: split.rate } : null,
           unpaid: mine.filter((o) => !o.paid).length,
           unshipped: mine.filter((o) => o.paid && !o.shipped).length,
         },

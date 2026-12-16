@@ -36,7 +36,7 @@ export type ActivityInput = {
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // 빈칸 = 미입력(null), 그 외엔 0 이상 정수만
-function optInt(v: unknown): number | null | undefined {
+export function optInt(v: unknown): number | null | undefined {
   if (v == null || String(v).trim() === "") return null;
   const n = Number(String(v).replace(/,/g, ""));
   return Number.isSafeInteger(n) && n >= 0 && n < 2_000_000_000 ? n : undefined;

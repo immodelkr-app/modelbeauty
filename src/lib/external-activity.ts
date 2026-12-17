@@ -159,6 +159,7 @@ export function crewScheduleInput(
   fixed: { crew_label: string; crew_ids: string[]; status: string },
   existing: { platform: string; live_stream_id: string | null; sales: number | null; views: number | null }[] = []
 ) {
+  if (!String(body?.vendor_id ?? "").trim()) return { error: "브랜드를 선택해주세요. 목록에 없으면 관리자에게 요청해주세요." };
   const platforms: string[] = Array.isArray(body?.platforms) ? [...new Set(body.platforms.map(String))] as string[] : [];
   if (platforms.some((p) => p === "modelbeauty" && !existing.some((c) => c.platform === p))) {
     return { error: "아임모델 라이브 앱 채널은 관리자에게 요청해주세요." };

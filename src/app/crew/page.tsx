@@ -408,9 +408,9 @@ export default function CrewHomePage() {
               </label>
             </div>
             <label style={field}>
-              브랜드
-              <select style={input} value={sForm.vendor_id} onChange={setS("vendor_id")}>
-                <option value="">(선택 안 함)</option>
+              브랜드 (필수)
+              <select style={input} value={sForm.vendor_id} onChange={setS("vendor_id")} required>
+                <option value="">브랜드를 선택해주세요</option>
                 {vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
               </select>
             </label>

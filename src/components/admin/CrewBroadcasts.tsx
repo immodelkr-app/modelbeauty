@@ -285,6 +285,31 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
   }, [monthOrders, activities, crews]); // eslint-disable-line react-hooks/exhaustive-deps
   const settleSum = (f: (r: (typeof settleRows)[number]) => number) => settleRows.reduce((t, r) => t + f(r), 0);
 
+  // 브랜드별 매출: 브랜드마다 어느 방송에서 얼마가 났는지 (취소 제외, 매출 높은 브랜드 순)
+  const brandRows = useMemo(() => {
+    const groups = new Map<string, { a: Activity; m: ReturnType<typeof metricsOf> }[]>();
+    for (const a of monthActivities) {
+      if (a.status === "canceled") continue;
+      const name = vendorName(a.vendor_id);
+      groups.set(name, [...(groups.get(name) ?? []), { a, m: metricsOf(a) }]);
+    }
+    return [...groups.entries()]
+      .map(([name, rows]) => ({ name, rows, sales: rows.reduce((t, r) => t + r.m.sales, 0), views: rows.reduce((t, r) => t + r.m.views, 0) }))
+      .sort((x, y) => y.sales - x.sales);
+  }, [monthActivities, monthOrders, scope, vendors]); // eslint-disable-line react-hooks/exhaustive-deps
+  const brandTotal = brandRows.reduce((t, b) => t + b.sales, 0);
+
+  // 크루별 지급 내역: 정산 종합의 1인당 금액을 크루별로 모음 (each가 null이면 수수료율 미입력)
+  const crewPay = useMemo(() => {
+    const groups = new Map<string, (typeof settleRows)[number][]>();
+    for (const r of settleRows) for (const n of r.crewNames ? r.crewNames.split(" + ") : []) groups.set(n, [...(groups.get(n) ?? []), r]);
+    return [...groups.entries()]
+      .map(([name, rows]) => ({ name, rows, total: rows.reduce((t, r) => t + (r.each ?? 0), 0), missing: rows.filter((r) => r.each == null).length }))
+      .sort((x, y) => y.total - x.total);
+  }, [settleRows]);
+  const eachShare = (r: (typeof settleRows)[number]) => (r.each != null && r.feeTotal > 0 ? Number(pct((Number(r.crewRate) / r.feeTotal / r.crewNames.split(" + ").length) * 100)) : null);
+  const showPay = groupBy === "crew" && scope !== "internal";
+
   // 월 택배 종합: 방송날짜·크루별. 구글폼은 일정과 연결되지 않은 주문도 포함, 앱 방송은 결제완료 주문 기준
   const shipRows = useMemo(() => {
     const groups = new Map<string, SheetOrder[]>();
@@ -478,6 +503,12 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
       "크루 수수료지급": r.crewTotal ?? "", "크루비율(%)": r.feeTotal > 0 ? Number(pct((Number(r.crewRate) / r.feeTotal) * 100)) : "", "1인당": r.each ?? "",
       "아임모델 수익": r.house ?? "", "카드수수료": r.cardFee, "택배비": r.ship,
     }))), "정산종합");
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(brandRows.flatMap((b) => b.rows.map(({ a, m }) => ({
+      "브랜드": b.name, "방송날짜": localDate(a.scheduled_at), "방송": a.title, "크루": a.crew_label, "채널매출": m.sales - m.form.paidTotal, "구글폼매출": m.form.paidTotal, "총매출": m.sales, "조회수": m.views,
+    })))), "브랜드별매출");
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(crewPay.flatMap((c) => c.rows.map((r) => ({
+      "크루": c.name, "방송날짜": r.date, "방송": r.label, "총판매가": r.sale, "크루매출": r.feeTotal > 0 ? Math.round((r.sale * r.feeTotal) / 100) : "", "크루비율(%)": eachShare(r) ?? "", "지급액": r.each ?? "",
+    })))), "크루별지급");
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([
       ...shipRows.map((r) => ({ "방송날짜": r.date, "방송": r.label, "구분": r.source, "택배건수": r.count, "택배비": r.fee })),
       { "방송날짜": "합계", "방송": "", "구분": "", "택배건수": shipTotal.count, "택배비": shipTotal.fee },
@@ -678,7 +709,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
           ) : (
             <table className="admin-table">
               <thead>
-                <tr><th>{GROUP_LABEL[groupBy].replace("별", "")}</th><th>방송수</th><th>방송시간</th><th>매출</th><th>조회수</th><th>시간당 매출</th></tr>
+                <tr><th>{GROUP_LABEL[groupBy].replace("별", "")}</th><th>방송수</th><th>방송시간</th><th>매출</th><th>조회수</th><th>시간당 매출</th>{showPay && <th>지급액 (구글폼)</th>}</tr>
               </thead>
               <tbody>
                 {summary.map((r) => (
@@ -689,6 +720,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
                     <td style={{ color: "#15803d", fontWeight: 700 }}>{won(r.sales)}</td>
                     <td>{num(r.views)}</td>
                     <td>{r.minutes ? won(Math.round((r.sales / r.minutes) * 60)) : "-"}</td>
+                    {showPay && <td style={{ fontWeight: 700 }}>{won(crewPay.find((c) => c.name === r.label)?.total ?? 0)}</td>}
                   </tr>
                 ))}
               </tbody>
@@ -700,6 +732,83 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
           취소된 방송 제외. 공동 방송 매출은 크루별 집계에서 출연 크루에게 똑같이 나눠 반영됩니다(2명이면 5:5).
         </p>
       </div>
+
+      {brandRows.length > 0 && (
+        <div className="admin-card" style={{ marginBottom: "1rem" }}>
+          <p style={{ margin: 0, padding: "0.75rem 1rem", fontWeight: 700 }}>🏷️ {Number(month.slice(5))}월 브랜드별 매출</p>
+          <div className="admin-table-wrap">
+            <table className="admin-table">
+              <thead>
+                <tr style={{ whiteSpace: "nowrap" }}><th>브랜드</th><th>방송날짜</th><th>방송</th><th>채널 매출</th><th>구글폼 매출</th><th>총매출</th><th>조회수</th></tr>
+              </thead>
+              {brandRows.map((b) => (
+                <tbody key={b.name}>
+                  <tr style={{ whiteSpace: "nowrap", fontWeight: 700, background: "#f9fafb" }}>
+                    <td colSpan={5}>{b.name} · 방송 {b.rows.length}건{brandTotal > 0 && ` · 전체의 ${Math.round((b.sales / brandTotal) * 100)}%`}</td>
+                    <td style={{ color: "#15803d" }}>{won(b.sales)}</td>
+                    <td>{num(b.views)}</td>
+                  </tr>
+                  {b.rows.map(({ a, m }) => (
+                    <tr key={a.id}>
+                      <td />
+                      <td style={{ whiteSpace: "nowrap" }}>{localDate(a.scheduled_at)}</td>
+                      <td>{a.title}<div style={{ fontSize: "0.72rem", color: "#6b7280" }}>{a.crew_label}</div></td>
+                      <td style={{ whiteSpace: "nowrap" }}>{won(m.sales - m.form.paidTotal)}</td>
+                      <td style={{ whiteSpace: "nowrap" }}>{won(m.form.paidTotal)}</td>
+                      <td style={{ whiteSpace: "nowrap", fontWeight: 700 }}>{won(m.sales)}</td>
+                      <td>{num(m.views)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              ))}
+            </table>
+          </div>
+          <p style={{ margin: 0, padding: "0.5rem 1rem 0.75rem", fontSize: "0.75rem", color: "#6b7280" }}>
+            매출 높은 브랜드 순, 취소된 방송 제외. 구글폼 매출은 입금완료 주문에서 택배비와 카드 수수료를 뺀 금액입니다. 브랜드는 아래 방송별 매출의 수정 버튼에서 지정합니다.
+          </p>
+        </div>
+      )}
+
+      {crewPay.length > 0 && (
+        <div className="admin-card" style={{ marginBottom: "1rem" }}>
+          <p style={{ margin: 0, padding: "0.75rem 1rem", fontWeight: 700 }}>💸 {Number(month.slice(5))}월 크루별 지급 내역 (구글폼)</p>
+          <div className="admin-table-wrap">
+            <table className="admin-table">
+              <thead>
+                <tr style={{ whiteSpace: "nowrap" }}><th>크루</th><th>방송날짜</th><th>방송</th><th>총 판매가</th><th>크루매출</th><th>크루 비율</th><th>지급액</th></tr>
+              </thead>
+              {crewPay.map((c) => (
+                <tbody key={c.name}>
+                  {c.rows.map((r) => (
+                    <tr key={r.key} style={{ whiteSpace: "nowrap" }}>
+                      <td style={{ fontWeight: 700 }}>{c.name}</td>
+                      <td>{r.date}</td>
+                      <td>{r.label}</td>
+                      <td>{won(r.sale)}</td>
+                      <td>{r.feeTotal > 0 ? won(Math.round((r.sale * r.feeTotal) / 100)) : "-"}</td>
+                      <td>{eachShare(r) != null ? `${eachShare(r)}%` : "-"}</td>
+                      <td style={{ fontWeight: 700 }}>{r.each != null ? won(r.each) : <span style={{ color: "#b45309" }}>수수료율 미입력</span>}</td>
+                    </tr>
+                  ))}
+                  <tr style={{ whiteSpace: "nowrap", fontWeight: 700, background: "#f9fafb" }}>
+                    <td colSpan={6}>{c.name} 합계 · 방송 {c.rows.length}건{c.missing > 0 && <span style={{ color: "#b45309" }}> (미입력 {c.missing}건 제외)</span>}</td>
+                    <td style={{ color: "#15803d" }}>{won(c.total)}</td>
+                  </tr>
+                </tbody>
+              ))}
+              <tbody>
+                <tr style={{ whiteSpace: "nowrap", fontWeight: 700, background: "#f3f4f6" }}>
+                  <td colSpan={6}>전체 크루 지급 합계</td>
+                  <td>{won(crewPay.reduce((t, c) => t + c.total, 0))}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p style={{ margin: 0, padding: "0.5rem 1rem 0.75rem", fontSize: "0.75rem", color: "#6b7280" }}>
+            구글폼 입금완료 주문 기준으로 크루에게 지급할 금액이며, 실제 송금 여부는 표시하지 않습니다. 앱 방송 주문의 크루 정산은 &quot;크루 정산&quot; 메뉴에서 확인하세요.
+          </p>
+        </div>
+      )}
 
       {byCrew.length > 0 && (
         <div className="admin-card" style={{ marginBottom: "1rem" }}>

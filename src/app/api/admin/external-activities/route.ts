@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth-admin";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
-import { matchAppStreams, parseActivity, parseTerms, saveChannels } from "@/lib/external-activity";
+import { hasAppResult, matchAppStreams, parseActivity, parseTerms, saveChannels } from "@/lib/external-activity";
 
 /**
  * GET /api/admin/external-activities
@@ -65,8 +65,15 @@ export async function GET() {
     }));
     const appChannel = (s: { id: string; viewer_count: number | null }) => ({ platform: "modelbeauty", live_stream_id: s.id, sales: null, views: null, auto_sales: appSales.get(s.id) ?? 0, auto_views: s.viewer_count ?? 0, auto_ship: appShip.get(s.id) ?? null });
     // 동시 송출한 앱 라이브는 별도 행 대신 그 방송의 앱 채널로 합친다 (DB에는 관리자가 방송을 수정·저장할 때 연결이 남음)
-    const matched = matchAppStreams(unlinked, (acts.data ?? []).map((a) => ({ ...a, hasApp: channelRows.some((c) => c.activity_id === a.id && c.platform === "modelbeauty") })));
-    for (const s of unlinked) if (matched.has(s.id)) channelRows.push({ ...appChannel(s), activity_id: matched.get(s.id) });
+    const matched = matchAppStreams(unlinked, (acts.data ?? []).map((a) => ({ ...a, hasApp: hasAppResult(channelRows.filter((c) => c.activity_id === a.id)) })));
+    for (const s of unlinked) {
+      const activity_id = matched.get(s.id);
+      if (!activity_id) continue;
+      const row = { ...appChannel(s), activity_id };
+      const empty = channelRows.findIndex((c) => c.activity_id === activity_id && c.platform === "modelbeauty"); // 크루가 고르기만 한 앱 채널
+      if (empty >= 0) channelRows[empty] = row;
+      else channelRows.push(row);
+    }
 
     const internal = unlinked
       .filter((s) => !matched.has(s.id))

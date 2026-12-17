@@ -3,7 +3,7 @@
 
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 import { adminPushTokens, crewPushTokens, pushTokens, reportRequestMessage, ADMIN_BROADCAST_URL, CREW_HOME_URL } from "@/lib/crew-notify";
-import { CONFIRMED_STATUSES, dueAlerts, locationText, matchAppStreams, slotText } from "@/lib/external-activity";
+import { CONFIRMED_STATUSES, dueAlerts, hasAppResult, locationText, matchAppStreams, slotText } from "@/lib/external-activity";
 
 const iso = (ms: number) => new Date(ms).toISOString();
 
@@ -13,7 +13,7 @@ export async function sendBroadcastAlerts() {
   const [acts, streams, streamCrews] = await Promise.all([
     admin
       .from("crew_external_activities")
-      .select("id, crew_label, crew_ids, title, status, scheduled_at, ended_at, location_type, location_detail, reported_at, channels:crew_external_activity_channels(platform, live_stream_id)")
+      .select("id, crew_label, crew_ids, title, status, scheduled_at, ended_at, location_type, location_detail, reported_at, channels:crew_external_activity_channels(platform, live_stream_id, sales, views)")
       .in("status", CONFIRMED_STATUSES)
       .gte("scheduled_at", iso(now - 26 * 3600_000))
       .lte("scheduled_at", iso(now + 3 * 3600_000)),
@@ -35,7 +35,7 @@ export async function sendBroadcastAlerts() {
     if (linked) streamOf.set(a.id, linked);
   }
   const linkedIds = new Set([...streamOf.values()].map((s) => s.id));
-  const matched = matchAppStreams(lives.filter((s) => !linkedIds.has(s.id)), (acts.data ?? []).map((a) => ({ ...a, hasApp: a.channels.some((c) => c.platform === "modelbeauty") })));
+  const matched = matchAppStreams(lives.filter((s) => !linkedIds.has(s.id)), (acts.data ?? []).map((a) => ({ ...a, hasApp: hasAppResult(a.channels) })));
   for (const [streamId, actId] of matched) streamOf.set(actId, lives.find((s) => s.id === streamId)!);
   const used = new Set([...streamOf.values()].map((s) => s.id));
 

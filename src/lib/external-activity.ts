@@ -14,10 +14,22 @@ const DAY_MS = 24 * 3600_000;
 // 종료 시각이 없는 기존 방송은 2시간으로 본다
 const slotEnd = (s: Slot) => (s.ended_at ? Date.parse(s.ended_at) : Date.parse(s.scheduled_at) + 2 * 3600_000);
 export const overlaps = (a: Slot, b: Slot) => Date.parse(a.scheduled_at) < slotEnd(b) && Date.parse(b.scheduled_at) < slotEnd(a);
-export const slotText = (s: Slot) => {
+export const slotParts = (s: Slot) => {
   const tz = { timeZone: "Asia/Seoul" } as const;
   const time = (ms: number) => new Date(ms).toLocaleTimeString("ko-KR", { ...tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-  return `${new Date(s.scheduled_at).toLocaleDateString("ko-KR", { ...tz, month: "numeric", day: "numeric", weekday: "short" })} ${time(Date.parse(s.scheduled_at))}~${time(slotEnd(s))}`;
+  const start = new Date(s.scheduled_at);
+  const min = Math.round((slotEnd(s) - start.getTime()) / 60_000);
+  const length = [min >= 60 && `${Math.floor(min / 60)}시간`, min % 60 > 0 && `${min % 60}분`].filter(Boolean).join(" ");
+  return {
+    date: start.toLocaleDateString("ko-KR", { ...tz, month: "numeric", day: "numeric" }),
+    weekday: start.toLocaleDateString("ko-KR", { ...tz, weekday: "short" }),
+    time: `${time(start.getTime())}~${time(slotEnd(s))}`,
+    length,
+  };
+};
+export const slotText = (s: Slot) => {
+  const p = slotParts(s);
+  return `${p.date} (${p.weekday}) ${p.time}`;
 };
 
 /** 같은 시간대에 이미 확정된 방송 (크루·장소 구분 없이 한 시간대에 하나) */
@@ -138,8 +150,12 @@ export function parseActivity(body: any): { data?: ActivityInput; channels?: Cha
   };
 }
 
+// 앱 채널이 이미 채워졌는지(앱 라이브 연결 또는 수기 결과). 크루가 채널만 고른 상태는 아직 빈 것 → 자동 짝짓기 대상
+export const hasAppResult = (channels: { platform: string; live_stream_id: string | null; sales: number | null; views: number | null }[]) =>
+  channels.some((c) => c.platform === "modelbeauty" && (!!c.live_stream_id || c.sales != null || c.views != null));
+
 // 동시 송출한 앱 라이브 ↔ 등록 방송 짝짓기: 출연 크루가 겹치고 시작 시각 차이가 2시간 이내인 가장 가까운 방송.
-// 확정되지 않은 방송(승인 대기·반려·취소)과 이미 앱 채널이 있는 방송(hasApp)은 제외. 반환: 앱 라이브 id → 방송 id
+// 확정되지 않은 방송(승인 대기·반려·취소)과 이미 앱 채널이 채워진 방송(hasApp)은 제외. 반환: 앱 라이브 id → 방송 id
 // shortcut: 관리자가 앱 채널을 빼도 조건이 맞으면 다시 합쳐진다, 따로 두어야 할 방송이 생기면 제외 표시 추가
 export function matchAppStreams(
   streams: { id: string; start: string; crew_ids: string[] }[],
@@ -221,7 +237,7 @@ export function parseReport(body: any): {
 
 // 크루가 등록·수정하는 일정 → parseActivity 입력으로 변환.
 // 크루는 채널 이름만 고른다: 기존 채널의 입력 결과·앱 라이브 연결은 유지, 새 채널은 빈값.
-// 앱 라이브 연결(modelbeauty)은 관리자만 — 크루가 새로 고를 수 없다.
+// 아임모델 라이브 앱(modelbeauty)도 고를 수 있고, 실제 앱 라이브와의 연결은 자동 짝짓기나 관리자가 한다.
 export function crewScheduleInput(
   body: any,
   fixed: { crew_label: string; crew_ids: string[]; status: string },
@@ -231,9 +247,6 @@ export function crewScheduleInput(
   if (!body?.ended_at) return { error: "방송 종료 시각을 입력해주세요." };
   if (Date.parse(String(body.ended_at)) - Date.parse(String(body?.scheduled_at)) > DAY_MS) return { error: "방송 시간이 24시간을 넘습니다. 날짜를 확인해주세요." };
   const platforms: string[] = Array.isArray(body?.platforms) ? [...new Set(body.platforms.map(String))] as string[] : [];
-  if (platforms.some((p) => p === "modelbeauty" && !existing.some((c) => c.platform === p))) {
-    return { error: "아임모델 라이브 앱 채널은 관리자에게 요청해주세요." };
-  }
   if (existing.some((c) => c.live_stream_id && !platforms.includes(c.platform))) {
     return { error: "관리자가 연결한 앱 라이브 채널은 뺄 수 없습니다." };
   }

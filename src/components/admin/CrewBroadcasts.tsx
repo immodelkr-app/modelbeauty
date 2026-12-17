@@ -598,7 +598,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
           <div className="admin-table-wrap">
             <table className="admin-table">
               <thead>
-                <tr style={{ whiteSpace: "nowrap" }}><th>방송시간</th><th>크루</th><th>브랜드·장소</th><th>제목</th><th>겹침</th><th>관리</th></tr>
+                <tr style={{ whiteSpace: "nowrap" }}><th>방송시간</th><th>크루</th><th>브랜드·장소</th><th>채널</th><th>제목</th><th>겹침</th><th>관리</th></tr>
               </thead>
               <tbody>
                 {requests.map((a) => {
@@ -609,6 +609,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
                       <td style={{ whiteSpace: "nowrap", fontWeight: 700 }}>{slotText(a)}</td>
                       <td style={{ whiteSpace: "nowrap" }}>{a.crew_label}<div style={{ fontSize: "0.72rem", color: "#6b7280" }}>{crewNames(a)}</div></td>
                       <td style={{ whiteSpace: "nowrap" }}>{vendorName(a.vendor_id)}<div style={{ fontSize: "0.72rem", color: "#6b7280" }}>{locationText(a.location_type, a.location_detail)}</div></td>
+                      <td style={{ fontSize: "0.78rem" }}>{a.channels.map((c) => <div key={c.platform} style={{ whiteSpace: "nowrap" }}>{PLATFORM_LABEL[c.platform] ?? c.platform}</div>)}</td>
                       <td>{a.title}{a.memo && <div style={{ fontSize: "0.72rem", color: "#6b7280", whiteSpace: "pre-wrap" }}>{a.memo}</div>}</td>
                       <td style={{ fontSize: "0.78rem" }}>
                         {hit && <div style={{ color: "#dc2626", fontWeight: 700 }}>확정 방송과 겹침: {hit.crew_label} {slotText(hit)}</div>}

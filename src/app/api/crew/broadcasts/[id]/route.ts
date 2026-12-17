@@ -30,7 +30,7 @@ export async function PUT(request: NextRequest, { params }: Ctx) {
     if (!act || !(act.crew_ids ?? []).includes(crew.id)) return NextResponse.json({ success: false, error: "본인 방송만 입력할 수 있습니다." }, { status: 404 });
     if (!isConfirmed(act.status)) return NextResponse.json({ success: false, error: "확정된 방송만 결과를 기재할 수 있습니다." }, { status: 400 });
 
-    const editable = new Set((act.channels ?? []).filter((c) => !c.live_stream_id).map((c) => c.platform));
+    const editable = new Set((act.channels ?? []).filter((c) => !c.live_stream_id && c.platform !== "modelbeauty").map((c) => c.platform));
     for (const r of report.views) {
       if (!editable.has(r.platform)) return NextResponse.json({ success: false, error: "입력할 수 없는 채널입니다." }, { status: 400 });
     }

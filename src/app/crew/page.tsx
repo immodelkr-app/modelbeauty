@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { LOCATIONS, LOCATION_LABEL, isConfirmed, locationText, overlaps, slotText } from "@/lib/external-activity";
+import { LOCATIONS, LOCATION_LABEL, isConfirmed, locationText, overlaps, slotParts, slotText } from "@/lib/external-activity";
 
 const PLATFORM_LABEL: Record<string, string> = {
   youtube: "유튜브", naver: "네이버 쇼핑라이브", coupang: "쿠팡 라이브", grip: "그립", modelbeauty: "아임모델 라이브 앱",
@@ -45,8 +45,9 @@ const toLocalInput = (iso: string) => {
   const d = new Date(iso);
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
-// 크루가 고를 수 있는 채널 (아임모델 라이브 앱 방송 연결은 관리자만)
-const CREW_PLATFORMS = ["youtube", "tiktok", "instagram", "band", "etc"]; // 네이버·쿠팡·그립은 당분간 미사용 (기존 방송에 있으면 아래에서 그대로 표시)
+// 앱 시청자·매출은 자동 집계라 크루가 조회수를 넣지 않는다
+const isAutoChannel = (c: Channel) => !!c.live_stream_id || c.platform === "modelbeauty";
+const CREW_PLATFORMS = ["modelbeauty", "youtube", "tiktok", "instagram", "band", "etc"]; // 네이버·쿠팡·그립은 당분간 미사용 (기존 방송에 있으면 아래에서 그대로 표시)
 const EMPTY_SCHEDULE = { crew_label: "", title: "", scheduled_at: "", ended_at: "", vendor_id: "", location_type: "studio", location_detail: "", platforms: [] as string[], url: "", memo: "" };
 const when = (b: Broadcast) => {
   const d = new Date(b.scheduled_at);
@@ -132,7 +133,7 @@ export default function CrewHomePage() {
       scheduled_at: toLocalInput(b.scheduled_at),
       ended_at: b.ended_at ? toLocalInput(b.ended_at) : "",
       note: b.report_note ?? "",
-      views: Object.fromEntries(b.channels.filter((c) => !c.live_stream_id).map((c) => [c.platform, c.views?.toString() ?? ""])),
+      views: Object.fromEntries(b.channels.filter((c) => !isAutoChannel(c)).map((c) => [c.platform, c.views?.toString() ?? ""])),
     });
   };
 
@@ -277,7 +278,7 @@ export default function CrewHomePage() {
           <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
             {list.map((b) => {
               const started = Date.parse(b.scheduled_at) <= Date.now();
-              const editableChannels = b.channels.filter((c) => !c.live_stream_id);
+              const editableChannels = b.channels.filter((c) => !isAutoChannel(c));
               const missing = !b.reported_at;
               return (
                 <article key={b.id} style={{ ...card, opacity: b.status === "canceled" || b.status === "rejected" ? 0.7 : 1 }}>
@@ -303,10 +304,10 @@ export default function CrewHomePage() {
                       {b.channels.map((c) => (
                         <div key={c.platform}>
                           {PLATFORM_LABEL[c.platform] ?? c.platform}
-                          {started && (c.live_stream_id || c.views != null) && (
-                            <span style={{ color: c.live_stream_id ? "#2563eb" : "#374151", fontSize: "0.85rem" }}>
+                          {started && (isAutoChannel(c) || c.views != null) && (
+                            <span style={{ color: isAutoChannel(c) ? "#2563eb" : "#374151", fontSize: "0.85rem" }}>
                               {" · "}
-                              {c.live_stream_id ? "자동 집계" : `조회 ${(c.views ?? 0).toLocaleString("ko-KR")}`}
+                              {isAutoChannel(c) ? "자동 집계" : `조회 ${(c.views ?? 0).toLocaleString("ko-KR")}`}
                             </span>
                           )}
                         </div>
@@ -428,9 +429,29 @@ export default function CrewHomePage() {
                 <input style={input} type="datetime-local" value={sForm.ended_at} onChange={setS("ended_at")} min={sForm.scheduled_at || undefined} />
               </label>
               <div style={{ background: "#f9fafb", borderRadius: 10, padding: "0.65rem 0.75rem", fontSize: "0.85rem", color: "#374151", lineHeight: 1.6 }}>
-                <b>{sForm.scheduled_at ? "이 날 이미 잡힌 시간" : "앞으로 잡힌 시간"}</b>
-                {busySlots.length === 0 ? <div style={{ color: "#6b7280" }}>없습니다</div> : busySlots.map((s) => (
-                  <div key={s.id}>{slotText(s)} · {s.crew_label}{s.status === "requested" && <span style={{ color: "#c2410c" }}> (승인 대기)</span>}</div>
+                {[
+                  { title: "확정 방송일정", slots: busySlots.filter((s) => isConfirmed(s.status)), color: "#374151" },
+                  { title: "승인 대기 중", slots: busySlots.filter((s) => !isConfirmed(s.status)), color: "#c2410c" },
+                ].filter((g, i) => i === 0 || g.slots.length > 0).map((g, i) => (
+                  <div key={g.title} style={{ marginTop: i ? 8 : 0, color: g.color }}>
+                    <b>{g.title}{sForm.scheduled_at && " (선택한 날짜)"}</b>
+                    {g.slots.length === 0 ? <div style={{ color: "#6b7280" }}>없습니다</div> : (
+                      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, max-content) 1fr", columnGap: 10, rowGap: 4, marginTop: 4, fontVariantNumeric: "tabular-nums" }}>
+                        {g.slots.map((s) => {
+                          const p = slotParts(s);
+                          return (
+                            <Fragment key={s.id}>
+                              <span style={{ textAlign: "right" }}>{p.date}</span>
+                              <span>{p.weekday}</span>
+                              <span>{p.time}</span>
+                              <span style={{ fontWeight: 700 }}>{p.length}</span>
+                              <span style={{ minWidth: 0, wordBreak: "keep-all" }}>{s.crew_label}</span>
+                            </Fragment>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
                 ))}
               </div>
               <p role="status" style={{ margin: 0, fontSize: "0.85rem", fontWeight: 600, color: "#dc2626" }}>{taken ? `${slotText(taken)}은 이미 예약된 시간입니다. 다른 시간을 선택해주세요.` : ""}</p>
@@ -469,7 +490,7 @@ export default function CrewHomePage() {
               <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
                 {[...CREW_PLATFORMS, ...sForm.platforms.filter((p) => !CREW_PLATFORMS.includes(p))].map((p) => {
                   const on = sForm.platforms.includes(p);
-                  const locked = p === "modelbeauty"; // 관리자가 연결한 앱 라이브 — 크루는 못 뺌
+                  const locked = schedule !== "new" && schedule.channels.some((c) => c.platform === p && c.live_stream_id); // 관리자가 연결한 앱 라이브 — 크루는 못 뺌
                   return (
                     <button
                       key={p}

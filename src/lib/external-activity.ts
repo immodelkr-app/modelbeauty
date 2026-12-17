@@ -3,7 +3,34 @@
 import type { createSupabaseAdmin } from "@/lib/supabase/server";
 
 export const PLATFORMS = ["youtube", "naver", "coupang", "grip", "modelbeauty", "tiktok", "band", "instagram", "etc"] as const;
-export const STATUSES = ["scheduled", "done", "canceled"] as const;
+// requested = 크루 신청(승인 대기), rejected = 반려
+export const STATUSES = ["requested", "rejected", "scheduled", "done", "canceled"] as const;
+// 확정된 방송만 시간대를 차지하고 매출·기재 대상이 된다
+export const CONFIRMED_STATUSES = ["scheduled", "done"];
+export const isConfirmed = (status: string) => CONFIRMED_STATUSES.includes(status);
+
+export type Slot = { scheduled_at: string; ended_at: string | null };
+const DAY_MS = 24 * 3600_000;
+// 종료 시각이 없는 기존 방송은 2시간으로 본다
+const slotEnd = (s: Slot) => (s.ended_at ? Date.parse(s.ended_at) : Date.parse(s.scheduled_at) + 2 * 3600_000);
+export const overlaps = (a: Slot, b: Slot) => Date.parse(a.scheduled_at) < slotEnd(b) && Date.parse(b.scheduled_at) < slotEnd(a);
+export const slotText = (s: Slot) => {
+  const tz = { timeZone: "Asia/Seoul" } as const;
+  const time = (ms: number) => new Date(ms).toLocaleTimeString("ko-KR", { ...tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  return `${new Date(s.scheduled_at).toLocaleDateString("ko-KR", { ...tz, month: "numeric", day: "numeric", weekday: "short" })} ${time(Date.parse(s.scheduled_at))}~${time(slotEnd(s))}`;
+};
+
+/** 같은 시간대에 이미 확정된 방송 (크루·장소 구분 없이 한 시간대에 하나) */
+export async function findConflict(admin: ReturnType<typeof createSupabaseAdmin>, slot: Slot, excludeId?: string) {
+  const { data, error } = await admin
+    .from("crew_external_activities")
+    .select("id, crew_label, scheduled_at, ended_at")
+    .in("status", CONFIRMED_STATUSES)
+    .lt("scheduled_at", new Date(slotEnd(slot)).toISOString())
+    .gt("scheduled_at", new Date(Date.parse(slot.scheduled_at) - DAY_MS).toISOString());
+  if (error) throw error;
+  return (data ?? []).find((a) => a.id !== excludeId && overlaps(a, slot)) ?? null;
+}
 // 방송실: studio(=당산, 초기값 호환) · jamsil · namdaemun, 그 외 장소는 onsite + location_detail 필수
 export const LOCATIONS = ["jamsil", "namdaemun", "studio", "onsite"] as const;
 export const LOCATION_LABEL: Record<string, string> = {
@@ -112,7 +139,7 @@ export function parseActivity(body: any): { data?: ActivityInput; channels?: Cha
 }
 
 // 동시 송출한 앱 라이브 ↔ 등록 방송 짝짓기: 출연 크루가 겹치고 시작 시각 차이가 2시간 이내인 가장 가까운 방송.
-// 취소 방송과 이미 앱 채널이 있는 방송(hasApp)은 제외. 반환: 앱 라이브 id → 방송 id
+// 확정되지 않은 방송(승인 대기·반려·취소)과 이미 앱 채널이 있는 방송(hasApp)은 제외. 반환: 앱 라이브 id → 방송 id
 // shortcut: 관리자가 앱 채널을 빼도 조건이 맞으면 다시 합쳐진다, 따로 두어야 할 방송이 생기면 제외 표시 추가
 export function matchAppStreams(
   streams: { id: string; start: string; crew_ids: string[] }[],
@@ -120,7 +147,7 @@ export function matchAppStreams(
 ) {
   const gap = (s: { start: string }, a: { scheduled_at: string }) => Math.abs(Date.parse(s.start) - Date.parse(a.scheduled_at));
   const pairs = streams
-    .flatMap((s) => activities.filter((a) => a.status !== "canceled" && !a.hasApp && (a.crew_ids ?? []).some((c) => s.crew_ids.includes(c)) && gap(s, a) <= 2 * 3600_000).map((a) => ({ s, a, gap: gap(s, a) })))
+    .flatMap((s) => activities.filter((a) => isConfirmed(a.status) && !a.hasApp && (a.crew_ids ?? []).some((c) => s.crew_ids.includes(c)) && gap(s, a) <= 2 * 3600_000).map((a) => ({ s, a, gap: gap(s, a) })))
     .sort((x, y) => x.gap - y.gap);
   const matched = new Map<string, string>();
   const used = new Set<string>();
@@ -181,6 +208,8 @@ export function crewScheduleInput(
   existing: { platform: string; live_stream_id: string | null; sales: number | null; views: number | null }[] = []
 ) {
   if (!String(body?.vendor_id ?? "").trim()) return { error: "브랜드를 선택해주세요. 목록에 없으면 관리자에게 요청해주세요." };
+  if (!body?.ended_at) return { error: "방송 종료 시각을 입력해주세요." };
+  if (Date.parse(String(body.ended_at)) - Date.parse(String(body?.scheduled_at)) > DAY_MS) return { error: "방송 시간이 24시간을 넘습니다. 날짜를 확인해주세요." };
   const platforms: string[] = Array.isArray(body?.platforms) ? [...new Set(body.platforms.map(String))] as string[] : [];
   if (platforms.some((p) => p === "modelbeauty" && !existing.some((c) => c.platform === p))) {
     return { error: "아임모델 라이브 앱 채널은 관리자에게 요청해주세요." };

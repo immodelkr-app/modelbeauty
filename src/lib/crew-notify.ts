@@ -8,10 +8,12 @@ type Admin = ReturnType<typeof createSupabaseAdmin>;
 export type CrewNotifyVia = "push" | "kakao" | "sms";
 export const CREW_NOTIFY_VIA: CrewNotifyVia[] = ["push", "kakao", "sms"];
 
+export const CREW_HOME_URL = "https://www.modelbeauty.kr/crew"; // 앱은 신뢰 호스트 전체 URL만 연다
+
 export const reportRequestMessage = (title: string) => ({
   title: "방송 결과를 기재해주세요",
   body: `"${title}" 방송 수고하셨어요! 실제 방송 시간·채널별 조회수·특이사항을 기재해주세요.`,
-  linkUrl: "https://www.modelbeauty.kr/crew", // 앱은 신뢰 호스트 전체 URL만 연다
+  linkUrl: CREW_HOME_URL,
 });
 
 /** 크루 → 로그인 계정 → 활성 푸시 토큰 (토큰은 master_user_id, 없으면 auth user id로 저장됨) */
@@ -45,6 +47,31 @@ export async function pushTokens(admin: Admin, tokens: string[], msg: { title: s
   const dead = results.filter((r) => r.shouldRemove).map((r) => r.token);
   if (dead.length) await admin.from("push_tokens").update({ is_active: false }).in("fcm_token", dead);
   return results.some((r) => r.success);
+}
+
+/** 크루 방송 신청이 들어오면 관리자 계정과 system_settings.broadcast_request_notify({ crew_ids })에 지정한 크루 계정의 앱에 푸시. 실패해도 신청은 유지되도록 예외를 던지지 않는다 */
+export async function notifyAdminsOfRequest(admin: Admin, crewName: string, title: string, slot: string) {
+  try {
+    const { data, error } = await admin.auth.admin.listUsers({ perPage: 1000 });
+    if (error) throw error;
+    const ids = data.users
+      .filter((u) => ["admin", "super_admin"].includes(u.app_metadata?.role))
+      .map((u) => (u.user_metadata?.master_user_id as string | undefined) ?? u.id);
+    const [tokens, setting] = await Promise.all([
+      admin.from("push_tokens").select("fcm_token").eq("is_active", true).in("master_user_id", ids),
+      admin.from("system_settings").select("value").eq("key", "broadcast_request_notify").maybeSingle(),
+    ]);
+    if (tokens.error) throw tokens.error;
+    if (setting.error) throw setting.error;
+    const extra = await crewPushTokens(admin, setting.data?.value?.crew_ids ?? []);
+    await pushTokens(admin, [...new Set([...(tokens.data ?? []).map((t) => t.fcm_token), ...[...extra.values()].flat()])], {
+      title: "새 방송 신청이 있습니다",
+      body: `${crewName} · ${slot} · ${title}`,
+      linkUrl: "https://www.modelbeauty.kr/admin/external-activities",
+    });
+  } catch (e) {
+    console.error("[notifyAdminsOfRequest]", e);
+  }
 }
 
 /** 크루들에게 한 채널로 발송. 반환: 받은 크루 수 / 대상 크루 수 */

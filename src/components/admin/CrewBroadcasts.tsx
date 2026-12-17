@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useMemo } from "react";
-import { LOCATIONS, LOCATION_LABEL, locationText } from "@/lib/external-activity";
+import { LOCATIONS, LOCATION_LABEL, isConfirmed, locationText, overlaps, slotText } from "@/lib/external-activity";
 import { shipFeeOf, settlementOf } from "@/lib/live-order-sheet";
 
 const PLATFORM_LABEL: Record<string, string> = {
@@ -23,8 +23,10 @@ const PAUSED_PLATFORMS = ["naver", "coupang", "grip"];
 const isInternalCh =(c: { platform: string }) => c.platform === "modelbeauty";
 const GROUP_LABEL = { vendor: "브랜드별", crew: "크루별", channel: "채널별", location: "장소별", slot: "시간대별" } as const;
 type GroupKey = keyof typeof GROUP_LABEL;
-const STATUS_LABEL: Record<string, string> = { scheduled: "예정", done: "완료", canceled: "취소" };
+const STATUS_LABEL: Record<string, string> = { requested: "승인 대기", rejected: "반려", scheduled: "예정", done: "완료", canceled: "취소" };
 const STATUS_STYLE: Record<string, { bg: string; fg: string }> = {
+  requested: { bg: "#fff7ed", fg: "#c2410c" },
+  rejected: { bg: "#fef2f2", fg: "#dc2626" },
   scheduled: { bg: "#dbeafe", fg: "#1d4ed8" },
   done: { bg: "#dcfce7", fg: "#15803d" },
   canceled: { bg: "#f3f4f6", fg: "#6b7280" },
@@ -56,6 +58,8 @@ interface Activity {
   title: string;
   url: string | null;
   status: string;
+  reject_reason?: string | null;
+  updated_at?: string;
   memo: string | null;
   report_note?: string | null;
   reported_at?: string | null;
@@ -188,6 +192,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
     () =>
       activities
         .filter((a) => inScope(a.crew_label, localDate(a.scheduled_at)))
+        .filter((a) => !isSales || (a.status !== "requested" && a.status !== "rejected"))
         // 외부/내부 보기에서는 해당 채널(외부는 구글폼 주문 포함)이 있는 방송만
         .filter((a) => scope === "all" || scopedChannels(a).length > 0 || (scope === "external" && monthOrders.some((o) => o.crew_label === a.crew_label && o.broadcast_date === localDate(a.scheduled_at))))
         .sort((a, b) => b.scheduled_at.localeCompare(a.scheduled_at)),
@@ -218,7 +223,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
       rows.set(key, { count: r.count + count, minutes: r.minutes + minutes, sales: r.sales + sales, views: r.views + views });
     };
     for (const a of monthActivities) {
-      if (a.status === "canceled") continue;
+      if (!isConfirmed(a.status)) continue;
       const m = metricsOf(a);
       if (groupBy === "channel") {
         for (const c of m.chs) add(PLATFORM_LABEL[c.platform] ?? c.platform, chSales(c), chViews(c), m.minutes);
@@ -268,7 +273,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
     return [...groups.entries()]
       .map(([key, list]) => {
         const [date, label] = key.split("|");
-        const acts = activities.filter((a) => a.status !== "canceled" && a.crew_label === label && localDate(a.scheduled_at) === date);
+        const acts = activities.filter((a) => isConfirmed(a.status) && a.crew_label === label && localDate(a.scheduled_at) === date);
         // 같은 날 같은 크루 방송이 여러 건이면 주문을 나눌 수 없으므로 지급액은 합치고 수수료율은 먼저 입력된 방송 것을 쓴다
         const paid = acts.filter((a) => a.vendor_payout != null).map((a) => a.vendor_payout!);
         const payout = paid.length ? paid.reduce((t, v) => t + v, 0) : null;
@@ -289,7 +294,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
   const brandRows = useMemo(() => {
     const groups = new Map<string, { a: Activity; m: ReturnType<typeof metricsOf> }[]>();
     for (const a of monthActivities) {
-      if (a.status === "canceled") continue;
+      if (!isConfirmed(a.status)) continue;
       const name = vendorName(a.vendor_id);
       groups.set(name, [...(groups.get(name) ?? []), { a, m: metricsOf(a) }]);
     }
@@ -362,9 +367,46 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
     );
   };
 
+  // 승인 대기: 월·크루 필터와 무관하게 전부 보여준다
+  const confirmedOverlap = (slot: { scheduled_at: string; ended_at: string | null }, id: string) =>
+    activities.find((x) => x.source === "registered" && x.id !== id && isConfirmed(x.status) && overlaps(x, slot));
+  const requests = activities.filter((a) => a.status === "requested").sort((a, b) => a.scheduled_at.localeCompare(b.scheduled_at));
+  const [reviewing, setReviewing] = useState<string | null>(null);
+  const handleReview = async (a: Activity, approve: boolean) => {
+    let reason = "";
+    if (approve) {
+      if (!confirm(`${a.crew_label} · ${slotText(a)}\n"${a.title}" 방송을 승인할까요?`)) return;
+    } else {
+      reason = prompt(`"${a.title}" 신청을 반려합니다. 크루에게 보낼 사유를 적어주세요.`)?.trim() ?? "";
+      if (!reason) return;
+    }
+    setReviewing(a.id);
+    try {
+      const res = await fetch(`/api/admin/external-activities/${a.id}/review`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ approve, reason, updated_at: a.updated_at }),
+      });
+      const result = await res.json();
+      if (!result.success) alert(result.error ?? "처리에 실패했습니다.");
+      else alert(`${approve ? "승인" : "반려"}했습니다. 앱 알림 ${result.data.sent}/${result.data.total}명${result.data.sent < result.data.total ? "\n알림을 받지 못한 크루에게는 직접 알려주세요." : ""}`);
+      fetchAll();
+    } catch {
+      alert("네트워크 오류가 발생했습니다.");
+    } finally {
+      setReviewing(null);
+    }
+  };
+
   const handleSave = async () => {
     if (!editing) return;
     if (form.fee_total && !form.crew_share) return alert("크루 비율을 입력해주세요.");
+    // 관리자는 겹쳐도 저장할 수 있되 알고 저장하도록 확인만 받는다
+    if (form.status === "scheduled" && form.scheduled_at) {
+      const slot = { scheduled_at: new Date(form.scheduled_at).toISOString(), ended_at: form.ended_at ? new Date(form.ended_at).toISOString() : null };
+      const hit = confirmedOverlap(slot, editing === "new" ? "" : editing.id);
+      if (hit && !confirm(`${slotText(hit)}에 확정된 방송(${hit.crew_label})과 시간이 겹칩니다. 그래도 저장할까요?`)) return;
+    }
     const crewRate = form.fee_total ? Number(((Number(form.fee_total) * Number(form.crew_share)) / 100).toFixed(4)) : null;
     setSaving(true);
     try {
@@ -549,6 +591,45 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
         {unmatchedCount > 0 && <span style={{ color: "#b45309" }}> · 일정이 등록되지 않은 방송날짜의 주문 {unmatchedCount}건</span>}
         {activities.some(isUnchecked) && <span style={{ color: "#db2777", fontWeight: 700 }}> · 확인 안 한 크루 기재 {activities.filter(isUnchecked).length}건</span>}
       </p>
+
+      {!isSales && requests.length > 0 && (
+        <div className="admin-card" style={{ marginBottom: "1rem", border: "2px solid #fdba74" }}>
+          <p style={{ margin: 0, padding: "0.75rem 1rem", fontWeight: 700 }}>🙋 승인 대기 {requests.length}건</p>
+          <div className="admin-table-wrap">
+            <table className="admin-table">
+              <thead>
+                <tr style={{ whiteSpace: "nowrap" }}><th>방송시간</th><th>크루</th><th>브랜드·장소</th><th>제목</th><th>겹침</th><th>관리</th></tr>
+              </thead>
+              <tbody>
+                {requests.map((a) => {
+                  const hit = confirmedOverlap(a, a.id);
+                  const rivals = requests.filter((x) => x.id !== a.id && overlaps(x, a));
+                  return (
+                    <tr key={a.id}>
+                      <td style={{ whiteSpace: "nowrap", fontWeight: 700 }}>{slotText(a)}</td>
+                      <td style={{ whiteSpace: "nowrap" }}>{a.crew_label}<div style={{ fontSize: "0.72rem", color: "#6b7280" }}>{crewNames(a)}</div></td>
+                      <td style={{ whiteSpace: "nowrap" }}>{vendorName(a.vendor_id)}<div style={{ fontSize: "0.72rem", color: "#6b7280" }}>{locationText(a.location_type, a.location_detail)}</div></td>
+                      <td>{a.title}{a.memo && <div style={{ fontSize: "0.72rem", color: "#6b7280", whiteSpace: "pre-wrap" }}>{a.memo}</div>}</td>
+                      <td style={{ fontSize: "0.78rem" }}>
+                        {hit && <div style={{ color: "#dc2626", fontWeight: 700 }}>확정 방송과 겹침: {hit.crew_label} {slotText(hit)}</div>}
+                        {rivals.map((x) => <div key={x.id} style={{ color: "#c2410c" }}>다른 신청과 겹침: {x.crew_label} {slotText(x)}</div>)}
+                        {!hit && rivals.length === 0 && <span style={{ color: "#15803d" }}>없음</span>}
+                      </td>
+                      <td>
+                        <div style={{ display: "flex", gap: "0.35rem" }}>
+                          <button onClick={() => handleReview(a, true)} disabled={!!hit || reviewing === a.id} className="admin-btn admin-btn-primary admin-btn-sm">승인</button>
+                          <button onClick={() => handleReview(a, false)} disabled={reviewing === a.id} className="admin-btn admin-btn-sm" style={{ borderColor: "#ef4444", color: "#ef4444", backgroundColor: "#fef2f2" }}>반려</button>
+                          <button onClick={() => openForm(a)} className="admin-btn admin-btn-secondary admin-btn-sm">수정</button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       <div role="group" aria-label="월 선택" style={{ display: "flex", gap: "0.35rem", flexWrap: "wrap", marginBottom: "1rem" }}>
         {monthTabs.map((k) => (
@@ -898,6 +979,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
                         <span style={{ display: "inline-block", padding: "2px 8px", borderRadius: 9999, fontSize: "0.75rem", fontWeight: 700, whiteSpace: "nowrap", background: st.bg, color: st.fg }}>
                           {STATUS_LABEL[a.status] ?? a.status}
                         </span>
+                        {a.status === "rejected" && a.reject_reason && <div style={{ marginTop: 4, fontSize: "0.72rem", color: "#6b7280" }}>{a.reject_reason}</div>}
                         {isAwaitingReport(a) && (
                           <div style={{ marginTop: 4 }}>
                             <span style={{ display: "inline-block", padding: "2px 8px", borderRadius: 9999, fontSize: "0.72rem", fontWeight: 700, background: "#fff7ed", color: "#c2410c" }}>기재 대기</span>
@@ -990,8 +1072,8 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
                 </div>
                 <div className="admin-field">
                   <label className="admin-label admin-label-required" htmlFor="ea-status">상태</label>
-                  <select id="ea-status" className="admin-select" value={form.status} onChange={set("status")}>
-                    {Object.entries(STATUS_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                  <select id="ea-status" className="admin-select" value={form.status} onChange={set("status")} disabled={form.status === "requested"}>
+                    {Object.entries(STATUS_LABEL).filter(([v]) => !["requested", "rejected"].includes(v) || v === form.status).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                   </select>
                 </div>
               </div>

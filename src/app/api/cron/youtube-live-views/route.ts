@@ -5,6 +5,7 @@
 // ============================================================
 
 import { createSupabaseAdmin } from "@/lib/supabase/server";
+import { CONFIRMED_STATUSES } from "@/lib/external-activity";
 import { UPLOADS_PLAYLIST_ID } from "@/lib/youtube";
 
 const MATCH_WINDOW_MS = 2 * 3600_000; // 방송 시작 시각 ±2시간 안에 시작한 라이브만 같은 방송으로 본다
@@ -35,7 +36,7 @@ export async function GET(request: Request) {
       .from("crew_external_activity_channels")
       .select("id, youtube_video_id, activity:crew_external_activities!inner(id, scheduled_at, status, url)")
       .eq("platform", "youtube")
-      .neq("activity.status", "canceled")
+      .in("activity.status", CONFIRMED_STATUSES)
       .lte("activity.scheduled_at", new Date(now).toISOString())
       .gte("activity.scheduled_at", new Date(now - KEEP_UPDATING_DAYS * 86400_000).toISOString());
     if (error) throw error;

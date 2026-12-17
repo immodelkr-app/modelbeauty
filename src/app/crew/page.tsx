@@ -2,13 +2,21 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { LOCATIONS, LOCATION_LABEL, locationText } from "@/lib/external-activity";
+import { LOCATIONS, LOCATION_LABEL, isConfirmed, locationText, overlaps, slotText } from "@/lib/external-activity";
 
 const PLATFORM_LABEL: Record<string, string> = {
   youtube: "유튜브", naver: "네이버 쇼핑라이브", coupang: "쿠팡 라이브", grip: "그립", modelbeauty: "아임모델 라이브 앱",
   tiktok: "틱톡", band: "밴드", instagram: "인스타", etc: "기타",
 };
-const STATUS_LABEL: Record<string, string> = { scheduled: "예정", done: "완료", canceled: "취소" };
+const STATUS_LABEL: Record<string, string> = { requested: "승인 대기", rejected: "반려", scheduled: "예정", done: "완료", canceled: "취소" };
+const STATUS_STYLE: Record<string, { background: string; color: string }> = {
+  requested: { background: "#fff7ed", color: "#c2410c" },
+  rejected: { background: "#fef2f2", color: "#dc2626" },
+  scheduled: { background: "#dbeafe", color: "#1d4ed8" },
+  done: { background: "#dcfce7", color: "#15803d" },
+  canceled: { background: "#f3f4f6", color: "#6b7280" },
+};
+interface Busy { id: string; crew_label: string; scheduled_at: string; ended_at: string | null; status: string }
 
 interface Channel { platform: string; live_stream_id: string | null; sales: number | null; views: number | null }
 interface Broadcast {
@@ -21,6 +29,7 @@ interface Broadcast {
   vendor_id: string | null;
   url: string | null;
   status: string;
+  reject_reason: string | null;
   scheduled_at: string;
   ended_at: string | null;
   location_type: string;
@@ -68,6 +77,7 @@ export default function CrewHomePage() {
   const [saving, setSaving] = useState(false);
   const [labels, setLabels] = useState<string[]>([]);
   const [vendors, setVendors] = useState<{ id: string; name: string }[]>([]);
+  const [busy, setBusy] = useState<Busy[]>([]);
   const [schedule, setSchedule] = useState<Broadcast | "new" | null>(null);
   const [sForm, setSForm] = useState(EMPTY_SCHEDULE);
 
@@ -81,6 +91,7 @@ export default function CrewHomePage() {
         setBroadcasts(result.data.broadcasts);
         setLabels(result.data.labels);
         setVendors(result.data.vendors);
+        setBusy(result.data.busy);
         setError(null);
       } else setError(result.error ?? "불러올 수 없습니다.");
     } catch {
@@ -95,12 +106,12 @@ export default function CrewHomePage() {
   // 오늘 0시 이후 시작 = 예정 탭 (오늘 방송은 끝나도 예정 탭에서 바로 결과 입력 가능)
   const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
   const upcoming = broadcasts.filter((b) => Date.parse(b.scheduled_at) >= todayStart.getTime());
-  // 이번 달·지난달 내 매출 (취소 제외, 입금완료된 구글폼 주문 기준)
+  // 이번 달·지난달 내 매출 (확정 방송만, 입금완료된 구글폼 주문 기준)
   const monthly = [0, 1].map((ago) => {
     const m = new Date(todayStart.getFullYear(), todayStart.getMonth() - ago, 1);
     const list = broadcasts.filter((b) => {
       const d = new Date(b.scheduled_at);
-      return b.status !== "canceled" && d.getTime() <= Date.now() && d.getFullYear() === m.getFullYear() && d.getMonth() === m.getMonth();
+      return isConfirmed(b.status) && d.getTime() <= Date.now() && d.getFullYear() === m.getFullYear() && d.getMonth() === m.getMonth();
     });
     return {
       label: `${m.getMonth() + 1}월`,
@@ -163,6 +174,12 @@ export default function CrewHomePage() {
     );
   };
 
+  // 신청 화면: 고른 날짜(없으면 앞으로 전체)의 이미 찬 시간대와 겹침 여부
+  const busySlots = busy.filter((s) => (schedule === "new" || s.id !== schedule?.id) && (sForm.scheduled_at ? toLocalInput(s.scheduled_at).slice(0, 10) === sForm.scheduled_at.slice(0, 10) : Date.parse(s.scheduled_at) >= todayStart.getTime()));
+  const mySlot = sForm.scheduled_at && sForm.ended_at > sForm.scheduled_at ? { scheduled_at: new Date(sForm.scheduled_at).toISOString(), ended_at: new Date(sForm.ended_at).toISOString() } : null;
+  const taken = mySlot ? busy.find((s) => (schedule === "new" || s.id !== schedule?.id) && isConfirmed(s.status) && overlaps(s, mySlot)) : undefined;
+  const needsApproval = schedule === "new" || (!!schedule && (schedule.status !== "scheduled" || sForm.scheduled_at !== toLocalInput(schedule.scheduled_at) || sForm.ended_at !== (schedule.ended_at ? toLocalInput(schedule.ended_at) : "")));
+
   const submitSchedule = async (cancel = false) => {
     if (!schedule) return;
     if (cancel && !confirm("이 방송을 취소할까요? 취소한 방송은 관리자만 되돌릴 수 있습니다.")) return;
@@ -187,6 +204,7 @@ export default function CrewHomePage() {
         setSchedule(null);
         setTab("upcoming");
         load();
+        if (!cancel && needsApproval) alert("신청했습니다. 관리자가 승인하면 확정됩니다.");
       } else alert(result.error ?? "저장에 실패했습니다.");
     } catch {
       alert("네트워크 오류가 발생했습니다.");
@@ -238,7 +256,7 @@ export default function CrewHomePage() {
             onClick={() => openSchedule("new")}
             style={{ width: "100%", padding: "0.9rem", marginBottom: "0.75rem", borderRadius: 12, border: "2px dashed #db2777", background: "#fff", color: "#db2777", fontWeight: 700, fontSize: "1rem", cursor: "pointer" }}
           >
-            + 방송 일정 등록
+            + 방송 일정 신청
           </button>
           <div role="tablist" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, background: "#e5e7eb", padding: 4, borderRadius: 12, marginBottom: "1rem" }}>
             {([["upcoming", `오늘·예정 (${upcoming.length})`], ["past", `지난 방송 (${past.length})`]] as const).map(([k, l]) => (
@@ -262,16 +280,19 @@ export default function CrewHomePage() {
               const editableChannels = b.channels.filter((c) => !c.live_stream_id);
               const missing = !b.reported_at;
               return (
-                <article key={b.id} style={{ ...card, opacity: b.status === "canceled" ? 0.55 : 1 }}>
+                <article key={b.id} style={{ ...card, opacity: b.status === "canceled" || b.status === "rejected" ? 0.7 : 1 }}>
                   <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "flex-start" }}>
                     <div>
                       <p style={{ margin: 0, fontSize: "0.85rem", color: "#db2777", fontWeight: 700 }}>{when(b)}</p>
                       <h2 style={{ margin: "0.2rem 0", fontSize: "1.1rem" }}>{b.title}</h2>
                     </div>
-                    <span style={{ flexShrink: 0, fontSize: "0.75rem", fontWeight: 700, padding: "3px 9px", borderRadius: 999, background: b.status === "done" ? "#dcfce7" : b.status === "canceled" ? "#f3f4f6" : "#dbeafe", color: b.status === "done" ? "#15803d" : b.status === "canceled" ? "#6b7280" : "#1d4ed8" }}>
+                    <span style={{ flexShrink: 0, fontSize: "0.75rem", fontWeight: 700, padding: "3px 9px", borderRadius: 999, ...(STATUS_STYLE[b.status] ?? STATUS_STYLE.canceled) }}>
                       {STATUS_LABEL[b.status] ?? b.status}
                     </span>
                   </div>
+
+                  {b.status === "requested" && <p style={{ margin: "0.4rem 0 0", fontSize: "0.85rem", color: "#c2410c" }}>관리자 승인을 기다리는 중입니다. 아직 확정된 일정이 아닙니다.</p>}
+                  {b.status === "rejected" && <p style={{ margin: "0.4rem 0 0", fontSize: "0.85rem", color: "#dc2626", whiteSpace: "pre-wrap" }}>반려 사유: {b.reject_reason || "관리자에게 문의해주세요."}</p>}
 
                   <dl style={{ display: "grid", gridTemplateColumns: "4.5rem 1fr", gap: "0.3rem 0.5rem", margin: "0.5rem 0", fontSize: "0.92rem" }}>
                     <dt style={{ color: "#6b7280" }}>방송</dt><dd style={{ margin: 0, fontWeight: 600 }}>{b.crew_label}</dd>
@@ -321,14 +342,14 @@ export default function CrewHomePage() {
                     )}
                   </dl>
 
-                  {b.status === "scheduled" && !b.reported_at && (
+                  {["requested", "rejected", "scheduled"].includes(b.status) && !b.reported_at && (
                     <button onClick={() => openSchedule(b)} style={{ float: "right", padding: "0.35rem 0.75rem", borderRadius: 8, border: "1px solid #d1d5db", background: "#fff", fontSize: "0.85rem" }}>
-                      일정 수정
+                      {b.status === "rejected" ? "고쳐서 다시 신청" : "일정 수정"}
                     </button>
                   )}
                   {b.url && <a href={b.url} target="_blank" rel="noopener noreferrer" style={{ display: "inline-block", fontSize: "0.9rem", color: "#2563eb", marginBottom: "0.5rem" }}>방송 링크 열기 ↗</a>}
 
-                  {started && b.status !== "canceled" && (
+                  {started && isConfirmed(b.status) && (
                     editing === b.id ? (
                       <div style={{ borderTop: "1px solid #f3f4f6", paddingTop: "0.75rem", display: "flex", flexDirection: "column", gap: "0.6rem" }}>
                         <p style={{ margin: 0, fontWeight: 700, fontSize: "0.95rem" }}>실제 방송 시간</p>
@@ -377,10 +398,10 @@ export default function CrewHomePage() {
       )}
 
       {schedule && (
-        <div role="dialog" aria-modal="true" aria-label={schedule === "new" ? "방송 일정 등록" : "방송 일정 수정"} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)", display: "flex", alignItems: "flex-end", justifyContent: "center", zIndex: 50 }}>
+        <div role="dialog" aria-modal="true" aria-label={schedule === "new" ? "방송 일정 신청" : "방송 일정 수정"} style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)", display: "flex", alignItems: "flex-end", justifyContent: "center", zIndex: 50 }}>
           <div style={{ background: "#fff", width: "100%", maxWidth: 480, maxHeight: "92dvh", overflowY: "auto", borderRadius: "18px 18px 0 0", padding: "1.25rem 1rem 1.5rem", display: "flex", flexDirection: "column", gap: "0.8rem" }}>
             <div style={{ position: "sticky", top: "-1.25rem", zIndex: 1, background: "#fff", margin: "-1.25rem -1rem 0", padding: "1.1rem 1rem 0.6rem", borderBottom: "1px solid #f3f4f6", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <h2 style={{ margin: 0, fontSize: "1.15rem" }}>{schedule === "new" ? "방송 일정 등록" : "방송 일정 수정"}</h2>
+              <h2 style={{ margin: 0, fontSize: "1.15rem" }}>{schedule === "new" ? "방송 일정 신청" : "방송 일정 수정"}</h2>
               <button onClick={() => setSchedule(null)} aria-label="닫기" style={{ border: 0, background: "none", fontSize: "1.4rem", cursor: "pointer" }}>✕</button>
             </div>
 
@@ -399,13 +420,20 @@ export default function CrewHomePage() {
             </label>
             <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: 8 }}>
               <label style={field}>
-                시작
+                시작 (필수)
                 <input style={input} type="datetime-local" value={sForm.scheduled_at} onChange={setS("scheduled_at")} />
               </label>
               <label style={field}>
-                종료
+                종료 (필수)
                 <input style={input} type="datetime-local" value={sForm.ended_at} onChange={setS("ended_at")} min={sForm.scheduled_at || undefined} />
               </label>
+              <div style={{ background: "#f9fafb", borderRadius: 10, padding: "0.65rem 0.75rem", fontSize: "0.85rem", color: "#374151", lineHeight: 1.6 }}>
+                <b>{sForm.scheduled_at ? "이 날 이미 잡힌 시간" : "앞으로 잡힌 시간"}</b>
+                {busySlots.length === 0 ? <div style={{ color: "#6b7280" }}>없습니다</div> : busySlots.map((s) => (
+                  <div key={s.id}>{slotText(s)} · {s.crew_label}{s.status === "requested" && <span style={{ color: "#c2410c" }}> (승인 대기)</span>}</div>
+                ))}
+              </div>
+              <p role="status" style={{ margin: 0, fontSize: "0.85rem", fontWeight: 600, color: "#dc2626" }}>{taken ? `${slotText(taken)}은 이미 예약된 시간입니다. 다른 시간을 선택해주세요.` : ""}</p>
             </div>
             <label style={field}>
               브랜드 (필수)
@@ -466,8 +494,9 @@ export default function CrewHomePage() {
               <textarea style={{ ...input, minHeight: 70 }} value={sForm.memo} onChange={setS("memo")} maxLength={2000} />
             </label>
 
-            <button onClick={() => submitSchedule()} disabled={saving} style={{ padding: "0.9rem", borderRadius: 12, border: 0, background: "#db2777", color: "#fff", fontWeight: 700, fontSize: "1.05rem" }}>
-              {saving ? "저장 중..." : schedule === "new" ? "일정 등록" : "수정 저장"}
+            {schedule !== "new" && schedule.status === "scheduled" && needsApproval && <p style={{ margin: 0, fontSize: "0.82rem", color: "#c2410c" }}>확정된 방송의 시간을 바꾸면 관리자 승인을 다시 받아야 합니다.</p>}
+            <button onClick={() => submitSchedule()} disabled={saving || (!!taken && needsApproval)} style={{ padding: "0.9rem", borderRadius: 12, border: 0, opacity: taken && needsApproval ? 0.5 : 1, background: "#db2777", color: "#fff", fontWeight: 700, fontSize: "1.05rem" }}>
+              {saving ? "저장 중..." : needsApproval ? "승인 신청" : "수정 저장"}
             </button>
             {schedule !== "new" && (
               <button onClick={() => submitSchedule(true)} disabled={saving} style={{ padding: "0.75rem", borderRadius: 12, border: "1px solid #fca5a5", background: "#fff", color: "#dc2626", fontWeight: 600, fontSize: "0.95rem" }}>

@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 import { getCrew, crewLabels } from "@/lib/auth-crew";
-import { crewScheduleInput, saveChannels } from "@/lib/external-activity";
+import { CONFIRMED_STATUSES, crewScheduleInput, findConflict, saveChannels, slotText } from "@/lib/external-activity";
+import { notifyAdminsOfRequest } from "@/lib/crew-notify";
 import { settlementOf } from "@/lib/live-order-sheet";
 
 
@@ -21,7 +22,7 @@ export async function GET() {
     const since = new Date(Date.now() - 63 * 86400_000).toISOString();
     const { data: acts, error } = await admin
       .from("crew_external_activities")
-      .select("id, crew_label, crew_ids, crew_rate, house_rate, title, url, status, memo, report_note, reported_at, scheduled_at, ended_at, location_type, location_detail, vendor_id, vendor:vendors(name), channels:crew_external_activity_channels(platform, live_stream_id, sales, views)")
+      .select("id, crew_label, crew_ids, crew_rate, house_rate, title, url, status, reject_reason, memo, report_note, reported_at, scheduled_at, ended_at, location_type, location_detail, vendor_id, vendor:vendors(name), channels:crew_external_activity_channels(platform, live_stream_id, sales, views)")
       .contains("crew_ids", [crew.id])
       .gte("scheduled_at", since)
       .order("scheduled_at", { ascending: true });
@@ -52,19 +53,22 @@ export async function GET() {
         },
       };
     });
-    const [labelList, vendors] = await Promise.all([
+    const [labelList, vendors, busy] = await Promise.all([
       crewLabels(admin, crew),
       admin.from("vendors").select("id, name").eq("is_active", true).order("name"),
+      // 신청 화면에 보여줄 이미 찬 시간대 (전체 크루, 어제 이후)
+      admin.from("crew_external_activities").select("id, crew_label, scheduled_at, ended_at, status").in("status", [...CONFIRMED_STATUSES, "requested"]).gte("scheduled_at", new Date(Date.now() - 86400_000).toISOString()).order("scheduled_at"),
     ]);
     if (vendors.error) throw vendors.error;
-    return NextResponse.json({ success: true, data: { crew: { name: crew.name, nickname: crew.nickname }, broadcasts: data, labels: labelList, vendors: vendors.data ?? [] } });
+    if (busy.error) throw busy.error;
+    return NextResponse.json({ success: true, data: { crew: { name: crew.name, nickname: crew.nickname }, broadcasts: data, labels: labelList, vendors: vendors.data ?? [], busy: busy.data ?? [] } });
   } catch (error) {
     console.error("[GET /api/crew/broadcasts]", error);
     return NextResponse.json({ success: false, error: "방송 정보를 불러올 수 없습니다." }, { status: 500 });
   }
 }
 
-/** POST /api/crew/broadcasts - 크루가 본인 방송 일정 등록 (출연 크루 = 같은 이름의 직전 방송과 동일, 없으면 본인 1명) */
+/** POST /api/crew/broadcasts - 크루가 본인 방송 일정 신청 → 관리자 승인 후 확정 (출연 크루 = 같은 이름의 직전 방송과 동일, 없으면 본인 1명) */
 export async function POST(request: NextRequest) {
   const crew = await getCrew();
   if (crew instanceof Response) return crew;
@@ -87,8 +91,10 @@ export async function POST(request: NextRequest) {
       .maybeSingle();
     if (pErr) throw pErr;
 
-    const { data, channels, error: invalid } = crewScheduleInput(body, { crew_label, crew_ids: prev?.crew_ids ?? [crew.id], status: "scheduled" });
+    const { data, channels, error: invalid } = crewScheduleInput(body, { crew_label, crew_ids: prev?.crew_ids ?? [crew.id], status: "requested" });
     if (!data || !channels) return NextResponse.json({ success: false, error: invalid }, { status: 400 });
+    const conflict = await findConflict(admin, data);
+    if (conflict) return NextResponse.json({ success: false, error: `${slotText(conflict)}은 이미 예약된 시간입니다. 다른 시간을 선택해주세요.` }, { status: 409 });
 
     const { data: row, error } = await admin.from("crew_external_activities").insert(data).select("id").single();
     if (error) throw error;
@@ -98,6 +104,7 @@ export async function POST(request: NextRequest) {
       await admin.from("crew_external_activities").delete().eq("id", row.id);
       throw e;
     }
+    await notifyAdminsOfRequest(admin, crew_label, data.title, slotText(data));
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("[POST /api/crew/broadcasts]", error);

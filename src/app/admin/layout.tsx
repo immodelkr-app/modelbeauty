@@ -2,13 +2,14 @@
 
 // ============================================================
 // 관리자 레이아웃 — 다크 사이드바 + 메인 영역
-// 비관리자 접근 시 홈으로 리다이렉트
+// 비관리자 접근 시 관리자 로그인으로 이동
 // ============================================================
 
 import "@/app/admin/admin.css";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { loginPathFor } from "@/lib/session-timeout";
 
 const NAV = [
   { section: "메뉴", staff: true },
@@ -108,7 +109,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     fetch("/api/admin/stats")
       .then(async (r) => {
         if (r.status === 403) {
-          router.replace("/");
+          router.replace(loginPathFor(window.location.pathname));
           return;
         }
         setIsStaff((await r.json()).isStaff === true);

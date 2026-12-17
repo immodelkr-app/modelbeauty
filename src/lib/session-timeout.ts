@@ -44,6 +44,11 @@ function removeCookie(key: string) {
 export const SESSION_MAX_AGE_MS = 3 * 60 * 60 * 1000; // 3시간 (절대 만료)
 export const IDLE_MAX_MS = 90 * 60 * 1000; // 1시간 30분 (유휴 만료, 1~2시간 범위)
 
+/** 다시 로그인할 화면: 관리자 화면에 있었으면 관리자 로그인(로그인 후 보던 화면으로 복귀) */
+export function loginPathFor(pathname: string): string {
+  return /^\/admin(\/|$)/.test(pathname) ? `/login?mode=admin&redirect=${encodeURIComponent(pathname)}` : "/login";
+}
+
 export function markLoginAt(timestamp: number = Date.now()) {
   setCookie(LOGIN_AT_KEY, String(timestamp));
 }

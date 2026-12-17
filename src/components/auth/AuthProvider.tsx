@@ -17,6 +17,7 @@ import {
   isSessionExpired,
   markActivity,
   isIdleExpired,
+  loginPathFor,
 } from "@/lib/session-timeout";
 import { syncPushToken } from "@/lib/device/pushBridge";
 import { syncBiometricCredential } from "@/lib/device/biometricBridge";
@@ -72,7 +73,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       if (!isSessionExpired() && !isIdleExpired()) return false;
       await supabase.auth.signOut();
       onSignedOut();
-      router.push("/login");
+      router.push(loginPathFor(window.location.pathname));
       return true;
     };
 

@@ -60,6 +60,12 @@ export async function proxy(request: NextRequest) {
   }
 
   // 로그인 페이지 → 이미 로그인된 경우 메인 페이지로 리다이렉트
+  // 관리자 로그인(mode=admin)은 일반 회원으로 로그인돼 있어도 열어주고, 이미 관리자면 관리자 화면으로 보낸다
+  if (isAuthPath && user && request.nextUrl.searchParams.get("mode") === "admin") {
+    if (!["staff", "admin", "super_admin"].includes(user.app_metadata?.role)) return response;
+    const target = request.nextUrl.searchParams.get("redirect") ?? "";
+    return NextResponse.redirect(new URL(/^\/admin(\/|$)/.test(target) ? target : "/admin", request.url));
+  }
   if (isAuthPath && user) {
     return NextResponse.redirect(new URL("/", request.url));
   }

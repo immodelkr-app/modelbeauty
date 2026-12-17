@@ -32,7 +32,7 @@ export async function POST(
 
     const { data: order, error: fetchError } = await admin
       .from("orders")
-      .select("id, status, order_number, master_user_id, used_point_amount, used_coupon_id")
+      .select("id, status, payment_status, order_number, master_user_id, used_point_amount, used_coupon_id")
       .eq("id", id)
       .eq("master_user_id", masterUserId)
       .single();
@@ -60,8 +60,11 @@ export async function POST(
 
     if (error) throw error;
 
+    // 포인트·쿠폰은 결제 승인 때 차감되므로 결제된 주문만 되돌린다
+    const wasPaid = order.payment_status === "paid";
+
     // 포인트 반환
-    if (order.used_point_amount > 0) {
+    if (wasPaid && order.used_point_amount > 0) {
       try {
         await rewardPoints({
           masterUserId: order.master_user_id,
@@ -74,7 +77,7 @@ export async function POST(
     }
 
     // 쿠폰 복원
-    if (order.used_coupon_id) {
+    if (wasPaid && order.used_coupon_id) {
       try {
         await restoreCoupon(order.used_coupon_id);
       } catch (err) {

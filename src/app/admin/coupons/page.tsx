@@ -9,6 +9,8 @@ interface CouponTemplate {
   name: string;
   discountType: "fixed" | "percent";
   discountValue: number;
+  validityDays: number;
+  issuedCount: number;
 }
 
 interface RunResult {
@@ -34,6 +36,8 @@ export default function AdminCouponsPage() {
 
   // 생일 쿠폰 자동발급
   const [birthdayTemplateId, setBirthdayTemplateId] = useState("");
+  const [savedBirthdayId, setSavedBirthdayId] = useState("");
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [settingsLoading, setSettingsLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [running, setRunning] = useState(false);
@@ -56,7 +60,10 @@ export default function AdminCouponsPage() {
     try {
       const res = await fetch("/api/admin/settings");
       const { data, success } = await res.json();
-      if (success) setBirthdayTemplateId(data.birthday_coupon_template_id ?? "");
+      if (success) {
+        setBirthdayTemplateId(data.birthday_coupon_template_id ?? "");
+        setSavedBirthdayId(data.birthday_coupon_template_id ?? "");
+      }
     } catch (e) {
       console.error(e);
     } finally {
@@ -101,6 +108,28 @@ export default function AdminCouponsPage() {
     }
   };
 
+  const handleDelete = async (t: CouponTemplate) => {
+    const lines = [
+      `"${t.name}" 쿠폰을 삭제할까요?`,
+      t.issuedCount > 0 ? "더 이상 발급되지 않습니다. 회원이 이미 받은 쿠폰은 유효기간까지 쓸 수 있습니다." : "발급된 적이 없어 완전히 지워집니다.",
+      "MOCA 등 다른 앱에서도 이 쿠폰을 발급할 수 없게 됩니다.",
+      ...(savedBirthdayId === t.id ? ["생일 쿠폰 자동발급도 함께 꺼집니다."] : []),
+    ];
+    if (!confirm(lines.join("\n\n"))) return;
+    setDeletingId(t.id);
+    try {
+      const res = await fetch(`/api/admin/coupons/templates/${encodeURIComponent(t.id)}`, { method: "DELETE" });
+      const { success, error } = await res.json();
+      if (!success) alert(error ?? "삭제 실패");
+      await Promise.all([fetchTemplates(), fetchSettings()]);
+    } catch (e) {
+      console.error(e);
+      alert("네트워크 오류가 발생했습니다.");
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
   const handleSaveBirthdayTemplate = async () => {
     setSaving(true);
     try {
@@ -110,6 +139,7 @@ export default function AdminCouponsPage() {
         body: JSON.stringify({ key: "birthday_coupon_template_id", value: birthdayTemplateId || null }),
       });
       const { success, error } = await res.json();
+      if (success) setSavedBirthdayId(birthdayTemplateId);
       alert(success ? "저장되었습니다." : (error ?? "저장 실패"));
     } catch (e) {
       console.error(e);
@@ -120,7 +150,7 @@ export default function AdminCouponsPage() {
   };
 
   const handleRunNow = async () => {
-    if (!birthdayTemplateId) {
+    if (!birthdayTemplateId || birthdayTemplateId !== savedBirthdayId) {
       alert("먼저 생일 쿠폰 템플릿을 선택하고 저장해 주세요.");
       return;
     }
@@ -204,6 +234,9 @@ export default function AdminCouponsPage() {
                   <th>코드</th>
                   <th>이름</th>
                   <th>할인</th>
+                  <th>유효기간</th>
+                  <th>발급</th>
+                  <th>관리</th>
                 </tr>
               </thead>
               <tbody>
@@ -212,6 +245,13 @@ export default function AdminCouponsPage() {
                     <td className="admin-text-mono">{t.id}</td>
                     <td style={{ fontWeight: 600 }}>{t.name}</td>
                     <td>{t.discountType === "percent" ? `${t.discountValue}%` : `${t.discountValue.toLocaleString()}원`}</td>
+                    <td>발급 후 {t.validityDays}일</td>
+                    <td>{t.issuedCount.toLocaleString()}장</td>
+                    <td>
+                      <button onClick={() => handleDelete(t)} disabled={deletingId !== null} className="admin-btn admin-btn-danger admin-btn-sm">
+                        {deletingId === t.id ? "삭제 중..." : "삭제"}
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -248,6 +288,10 @@ export default function AdminCouponsPage() {
                 templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)
               )}
             </select>
+
+            <p style={{ fontSize: "0.8125rem", fontWeight: 600, color: savedBirthdayId ? "#15803d" : "#6b7280", margin: "0 0 0.75rem" }}>
+              현재 상태: {savedBirthdayId ? `켜짐 — ${templates.find((t) => t.id === savedBirthdayId)?.name ?? savedBirthdayId}` : "꺼짐"}
+            </p>
 
             <div style={{ display: "flex", gap: "0.5rem" }}>
               <button onClick={handleSaveBirthdayTemplate} disabled={saving} className="admin-btn admin-btn-primary">저장</button>

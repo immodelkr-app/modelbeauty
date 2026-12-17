@@ -109,11 +109,12 @@ export async function PATCH(
       ) {
         const { data: order } = await admin
           .from("orders")
-          .select("master_user_id, order_number, used_point_amount, used_coupon_id")
+          .select("master_user_id, order_number, payment_status, used_point_amount, used_coupon_id")
           .eq("id", orderId)
           .single();
 
-        if (order) {
+        // 포인트·쿠폰은 결제 승인 때 차감되므로 결제된 주문만 되돌린다
+        if (order?.payment_status === "paid") {
           // 포인트 반환
           if (order.used_point_amount > 0) {
             try {

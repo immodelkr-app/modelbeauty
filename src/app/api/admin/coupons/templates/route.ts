@@ -1,88 +1,68 @@
 // ============================================================
-// API 라우트: 관리자 - 발급 가능한 쿠폰 템플릿 목록 조회
-// GET /api/admin/coupons/templates
-// 아임모델 공화국 서버에서 쿠폰 템플릿 목록을 가져와 전달
+// GET  /api/admin/coupons/templates — 발급 가능한 쿠폰 목록
+// POST /api/admin/coupons/templates — 쿠폰 생성
+// 쿠폰 원장(public.coupon_master)은 아임모델 공화국과 같은 DB에 있고,
+// 공화국 서버에는 생성·삭제 API가 없어 여기서 직접 다룬다.
 // ============================================================
 
 import { NextResponse } from "next/server";
 import { requireAdmin, requireStaff } from "@/lib/auth-admin";
-
-const CORE_AUTH_URL = process.env.IM_CORE_AUTH_URL!;
-const CORE_AUTH_SECRET = process.env.IM_CORE_AUTH_SECRET!;
+import { couponInputError } from "@/lib/coupon";
+import { createSupabaseAdmin } from "@/lib/supabase/server";
 
 export async function GET() {
   const notAllowed = await requireStaff();
   if (notAllowed) return notAllowed;
 
-  try {
-    const res = await fetch(`${CORE_AUTH_URL}/api/coupons/templates`, {
-      headers: {
-        "Content-Type": "application/json",
-        "x-api-secret": CORE_AUTH_SECRET,
-      },
-      // 15초 캐시 (자주 바뀌지 않으므로 짧게 캐싱)
-      next: { revalidate: 15 },
-    });
+  const { data, error } = await createSupabaseAdmin()
+    .schema("public")
+    .from("coupon_master")
+    .select("coupon_code, coupon_name, discount_type, discount_value, validity_days, user_coupons(count)")
+    .eq("is_active", true)
+    .order("created_at", { ascending: false });
 
-    if (!res.ok) {
-      // 아임모델 공화국에 쿠폰 템플릿 API 없을 경우 빈 배열 반환 (graceful fallback)
-      console.warn("[GET /api/admin/coupons/templates] im-core-auth 쿠폰 템플릿 조회 실패:", res.status);
-      return NextResponse.json({ success: true, templates: [] });
-    }
-
-    const data = await res.json();
-
-    return NextResponse.json({
-      success: true,
-      templates: data.templates ?? data.coupons ?? [],
-    });
-  } catch (error) {
+  if (error) {
     console.error("[GET /api/admin/coupons/templates] Error:", error);
-    // 오류 시에도 빈 배열로 graceful fallback (어드민 화면 접근 차단 방지)
-    return NextResponse.json({ success: true, templates: [] });
+    return NextResponse.json({ success: false, error: "쿠폰 목록을 불러오지 못했습니다.", templates: [] }, { status: 500 });
   }
+
+  return NextResponse.json({
+    success: true,
+    templates: data.map((t) => ({
+      id: t.coupon_code,
+      name: t.coupon_name,
+      discountType: t.discount_type,
+      discountValue: t.discount_value,
+      validityDays: t.validity_days,
+      issuedCount: t.user_coupons[0]?.count ?? 0,
+    })),
+  });
 }
 
-// POST /api/admin/coupons/templates — 쿠폰 템플릿 신규 생성
 export async function POST(request: Request) {
   const notAllowed = await requireAdmin();
   if (notAllowed) return notAllowed;
 
-  try {
-    const body = await request.json();
-    const { code, name, discountType, discountValue, validityDays } = body;
+  const body = await request.json().catch(() => ({}));
+  const invalid = couponInputError(body);
+  if (invalid) return NextResponse.json({ success: false, error: invalid }, { status: 400 });
 
-    if (!code || !name || !discountType || !discountValue || !validityDays) {
-      return NextResponse.json(
-        { success: false, error: "코드, 이름, 할인유형, 할인값, 유효기간은 필수입니다." },
-        { status: 400 }
-      );
-    }
+  const { error } = await createSupabaseAdmin().schema("public").from("coupon_master").insert({
+    coupon_code: body.code,
+    coupon_name: body.name.trim(),
+    discount_type: body.discountType,
+    discount_value: body.discountValue,
+    validity_days: body.validityDays,
+    is_active: true,
+  });
 
-    const res = await fetch(`${CORE_AUTH_URL}/api/coupons/templates`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-api-secret": CORE_AUTH_SECRET,
-      },
-      body: JSON.stringify({ code, name, discountType, discountValue, validityDays }),
-    });
-
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      return NextResponse.json(
-        { success: false, error: err.error || `템플릿 생성 실패: ${res.status}` },
-        { status: res.status }
-      );
-    }
-
-    const data = await res.json();
-    return NextResponse.json({ success: true, template: data.template ?? null });
-  } catch (error) {
+  if (error) {
     console.error("[POST /api/admin/coupons/templates] Error:", error);
+    const dup = error.code === "23505";
     return NextResponse.json(
-      { success: false, error: error instanceof Error ? error.message : "서버 오류" },
-      { status: 500 }
+      { success: false, error: dup ? "이미 쓴 적 있는 코드입니다(삭제한 쿠폰 포함). 다른 코드를 입력해 주세요." : "쿠폰 생성에 실패했습니다." },
+      { status: dup ? 409 : 500 }
     );
   }
+  return NextResponse.json({ success: true });
 }

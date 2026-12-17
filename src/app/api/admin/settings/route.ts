@@ -42,9 +42,10 @@ export async function PATCH(request: Request) {
     }
 
     const admin = createSupabaseAdmin();
-    const { error } = await admin
-      .from("system_settings")
-      .upsert({ key, value, updated_at: new Date().toISOString() });
+    // value 컬럼은 NOT NULL — null 저장은 "설정 해제"로 보고 행을 지운다
+    const { error } = value == null
+      ? await admin.from("system_settings").delete().eq("key", key)
+      : await admin.from("system_settings").upsert({ key, value, updated_at: new Date().toISOString() });
 
     if (error) throw error;
 

@@ -6,6 +6,7 @@
 // ============================================================
 
 import { useState, useEffect, useRef } from "react";
+import { couponDiscountOf } from "@/lib/coupon";
 import { useRouter } from "next/navigation";
 import { useCartStore } from "@/store/cart.store";
 import { useAuthStore } from "@/store/auth.store";
@@ -98,17 +99,7 @@ export default function CheckoutPage() {
   const membershipDiscount = membershipDiscountRate > 0 ? Math.floor(subtotal * (membershipDiscountRate / 100)) : 0;
 
   // 쿠폰 할인 계산
-  let couponDiscount = 0;
-  if (selectedCoupon) {
-    if (selectedCoupon.discountType === "fixed") {
-      couponDiscount = selectedCoupon.discountValue;
-    } else if (selectedCoupon.discountType === "percent") {
-      couponDiscount = Math.floor(subtotal * (selectedCoupon.discountValue / 100));
-      if (selectedCoupon.maxDiscountAmount) {
-        couponDiscount = Math.min(couponDiscount, selectedCoupon.maxDiscountAmount);
-      }
-    }
-  }
+  const couponDiscount = couponDiscountOf(selectedCoupon, subtotal);
 
   // 포인트몰 상품(point_ratio 설정됨)만 담긴 주문인지 여부 — 장바구니 단계에서 일반 상품과 혼합이 막혀있어
   // 있다면 전체가 포인트몰 상품, 없다면 전체가 일반 상품이다.
@@ -292,8 +283,6 @@ export default function CheckoutPage() {
           recipientPhone: form.recipientPhone.replace(/-/g, ""),
           usedPointAmount: actualPointDiscount,
           usedCouponId: selectedCoupon?.userCouponId ?? null,
-          usedCouponCode: selectedCoupon?.code ?? null,
-          couponDiscount: couponDiscount,
           liveStreamId: typeof window !== "undefined" ? sessionStorage.getItem("last_live_stream_id") : null,
         }),
       });

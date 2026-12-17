@@ -9,6 +9,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseServerClient, createSupabaseAdmin } from "@/lib/supabase/server";
 import { generateOrderNumber } from "@/lib/tosspayments";
 import { getMembershipStatus } from "@/lib/membership";
+import { getAvailableCoupons } from "@/lib/core-auth";
+import { couponDiscountOf } from "@/lib/coupon";
 import { calcShippingFee, loadShipping } from "@/lib/shipping";
 
 
@@ -33,8 +35,6 @@ export async function POST(request: NextRequest) {
       deliveryMemo,
       usedPointAmount = 0,
       usedCouponId = null,
-      usedCouponCode = null,
-      couponDiscount = 0,
       liveStreamId = null,
     } = body;
 
@@ -119,6 +119,18 @@ export async function POST(request: NextRequest) {
       const maxPointsAllowed = Math.floor(subtotal * 0.3);
       pointDiscount = Math.min(usedPointAmount, maxPointsAllowed);
     }
+
+    // 쿠폰 할인도 클라이언트 금액을 믿지 않고, 본인이 가진 사용 가능 쿠폰인지 확인 후 서버가 계산
+    let coupon = null;
+    if (usedCouponId) {
+      const ownerId = (user.user_metadata?.master_user_id as string | undefined) ?? user.id;
+      coupon = (await getAvailableCoupons(ownerId)).find((c) => c.userCouponId === usedCouponId);
+      if (!coupon) {
+        return NextResponse.json({ error: "사용할 수 없는 쿠폰입니다. 쿠폰을 다시 선택해 주세요." }, { status: 400 });
+      }
+    }
+    const couponDiscount = couponDiscountOf(coupon, subtotal);
+
     const totalAmount = Math.max(0, subtotal + shippingFee - membershipDiscount - pointDiscount - couponDiscount);
 
     const orderNumber = generateOrderNumber();
@@ -145,7 +157,7 @@ export async function POST(request: NextRequest) {
         delivery_memo: deliveryMemo || null,
         used_point_amount: pointDiscount,
         used_coupon_id: usedCouponId,
-        used_coupon_code: usedCouponCode,
+        used_coupon_code: coupon?.code ?? null,
         status: "pending",
         live_stream_id: liveStreamId || null,
       })

@@ -41,7 +41,7 @@ export async function PATCH(request: Request) {
         // 현재 상태 조회
         const { data: current, error: fetchErr } = await admin
           .from("orders")
-          .select("status, master_user_id, total_amount, order_number, used_point_amount, used_coupon_id")
+          .select("status, payment_status, master_user_id, total_amount, order_number, used_point_amount, used_coupon_id")
           .eq("id", id)
           .single();
 
@@ -81,7 +81,8 @@ export async function PATCH(request: Request) {
         if (
           (status === "cancelled" || status === "refunded") &&
           current.status !== "cancelled" &&
-          current.status !== "refunded"
+          current.status !== "refunded" &&
+          current.payment_status === "paid" // 포인트·쿠폰은 결제 승인 때 차감됨
         ) {
           // 포인트 반환
           if (current.used_point_amount > 0) {

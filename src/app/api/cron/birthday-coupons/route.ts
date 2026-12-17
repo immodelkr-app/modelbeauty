@@ -35,7 +35,7 @@ async function runBirthdayCouponJob() {
   if (!couponTemplateId) {
     return {
       checked: 0, matched: 0, issued: 0, failed: 0, skipped: 0,
-      message: "생일 쿠폰 템플릿이 설정되지 않았습니다. /admin/settings에서 먼저 지정해 주세요.",
+      message: "생일 쿠폰 템플릿이 설정되지 않았습니다. 쿠폰 관리에서 먼저 지정해 주세요.",
     };
   }
 
@@ -69,11 +69,12 @@ async function runBirthdayCouponJob() {
 
       const { data: existing } = await admin
         .from("birthday_coupon_issues")
-        .select("id")
+        .select("status")
         .eq("master_user_id", masterUserId)
         .eq("year", year)
         .maybeSingle();
-      if (existing) {
+      // 실패 기록은 다시 시도한다 (지급된 경우만 건너뜀)
+      if (existing?.status === "issued") {
         skipped++;
         continue;
       }
@@ -84,22 +85,23 @@ async function runBirthdayCouponJob() {
           couponTemplateId,
           issuedBy: "model_beauty_birthday_cron",
         });
-        await admin.from("birthday_coupon_issues").insert({
+        await admin.from("birthday_coupon_issues").upsert({
           master_user_id: masterUserId,
           year,
           coupon_template_id: couponTemplateId,
           status: "issued",
-        });
+          error_message: null,
+        }, { onConflict: "master_user_id,year" });
         issued++;
       } catch (err: any) {
         console.error("[birthday-coupons] 쿠폰 발급 실패:", masterUserId, err);
-        await admin.from("birthday_coupon_issues").insert({
+        await admin.from("birthday_coupon_issues").upsert({
           master_user_id: masterUserId,
           year,
           coupon_template_id: couponTemplateId,
           status: "failed",
           error_message: err?.message ?? "알 수 없는 오류",
-        });
+        }, { onConflict: "master_user_id,year" });
         failed++;
       }
     }

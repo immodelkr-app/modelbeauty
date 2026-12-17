@@ -4,6 +4,8 @@
 // ============================================================
 
 import { isStaffOrAdmin, requireStaff } from "@/lib/auth-admin";
+import { after } from "next/server";
+import { sendBroadcastAlertsQuietly } from "@/lib/broadcast-alerts";
 import { createSupabaseServerClient, createSupabaseAdmin } from "@/lib/supabase/server";
 
 export async function GET(
@@ -150,7 +152,12 @@ export async function PATCH(
     if (streamerName !== undefined) updatePayload.streamer_name = streamerName;
     if (status !== undefined) {
       updatePayload.status = status;
-      if (status === "live") {
+      // 상태가 실제로 바뀔 때만 기록 — 제목만 고쳐도 시작·종료 시각이 덮어써지지 않게
+      const { data: current, error: currentError } = await admin.from("live_streams").select("status").eq("id", id).single();
+      if (currentError) throw currentError;
+      if (status === current.status) {
+        // 변화 없음
+      } else if (status === "live") {
         updatePayload.started_at = new Date().toISOString();
       } else if (status === "ended") {
         updatePayload.ended_at = new Date().toISOString();
@@ -171,6 +178,7 @@ export async function PATCH(
 
       if (updateError) throw updateError;
     }
+    if (updatePayload.started_at || updatePayload.ended_at) after(sendBroadcastAlertsQuietly);
 
     // 2. 상품 매핑 정보 업데이트
     if (productIds !== undefined) {

@@ -4,6 +4,8 @@
 // ============================================================
 
 import { isStaffOrAdmin, requireAdmin, requireStaff } from "@/lib/auth-admin";
+import { after } from "next/server";
+import { sendBroadcastAlertsQuietly } from "@/lib/broadcast-alerts";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 import type { NextRequest } from "next/server";
 import { IvsClient, CreateChannelCommand } from "@aws-sdk/client-ivs";
@@ -232,6 +234,7 @@ export async function POST(request: Request) {
       .single();
 
     if (streamError) throw streamError;
+    if (status === "live") after(sendBroadcastAlertsQuietly);
 
     // 2. 상품 매핑 정보 생성
     if (productIds.length > 0) {

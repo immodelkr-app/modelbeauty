@@ -10,6 +10,8 @@ export const CREW_NOTIFY_VIA: CrewNotifyVia[] = ["push", "kakao", "sms"];
 
 export const CREW_HOME_URL = "https://www.modelbeauty.kr/crew"; // 앱은 신뢰 호스트 전체 URL만 연다
 
+export const ADMIN_BROADCAST_URL = "https://www.modelbeauty.kr/admin/external-activities";
+
 export const reportRequestMessage = (title: string) => ({
   title: "방송 결과를 기재해주세요",
   body: `"${title}" 방송 수고하셨어요! 실제 방송 시간·채널별 조회수·특이사항을 기재해주세요.`,
@@ -49,25 +51,30 @@ export async function pushTokens(admin: Admin, tokens: string[], msg: { title: s
   return results.some((r) => r.success);
 }
 
-/** 크루 방송 신청이 들어오면 관리자 계정과 system_settings.broadcast_request_notify({ crew_ids })에 지정한 크루 계정의 앱에 푸시. 실패해도 신청은 유지되도록 예외를 던지지 않는다 */
+/** 관리자 알림을 받을 토큰: 관리자 계정 + system_settings.broadcast_request_notify({ crew_ids })에 지정한 크루 계정 */
+export async function adminPushTokens(admin: Admin): Promise<string[]> {
+  const { data, error } = await admin.auth.admin.listUsers({ perPage: 1000 });
+  if (error) throw error;
+  const ids = data.users
+    .filter((u) => ["admin", "super_admin"].includes(u.app_metadata?.role))
+    .map((u) => (u.user_metadata?.master_user_id as string | undefined) ?? u.id);
+  const [tokens, setting] = await Promise.all([
+    admin.from("push_tokens").select("fcm_token").eq("is_active", true).in("master_user_id", ids),
+    admin.from("system_settings").select("value").eq("key", "broadcast_request_notify").maybeSingle(),
+  ]);
+  if (tokens.error) throw tokens.error;
+  if (setting.error) throw setting.error;
+  const extra = await crewPushTokens(admin, setting.data?.value?.crew_ids ?? []);
+  return [...new Set([...(tokens.data ?? []).map((t) => t.fcm_token as string), ...[...extra.values()].flat()])];
+}
+
+/** 크루 방송 신청이 들어오면 관리자에게 푸시. 실패해도 신청은 유지되도록 예외를 던지지 않는다 */
 export async function notifyAdminsOfRequest(admin: Admin, crewName: string, title: string, slot: string) {
   try {
-    const { data, error } = await admin.auth.admin.listUsers({ perPage: 1000 });
-    if (error) throw error;
-    const ids = data.users
-      .filter((u) => ["admin", "super_admin"].includes(u.app_metadata?.role))
-      .map((u) => (u.user_metadata?.master_user_id as string | undefined) ?? u.id);
-    const [tokens, setting] = await Promise.all([
-      admin.from("push_tokens").select("fcm_token").eq("is_active", true).in("master_user_id", ids),
-      admin.from("system_settings").select("value").eq("key", "broadcast_request_notify").maybeSingle(),
-    ]);
-    if (tokens.error) throw tokens.error;
-    if (setting.error) throw setting.error;
-    const extra = await crewPushTokens(admin, setting.data?.value?.crew_ids ?? []);
-    await pushTokens(admin, [...new Set([...(tokens.data ?? []).map((t) => t.fcm_token), ...[...extra.values()].flat()])], {
+    await pushTokens(admin, await adminPushTokens(admin), {
       title: "새 방송 신청이 있습니다",
       body: `${crewName} · ${slot} · ${title}`,
-      linkUrl: "https://www.modelbeauty.kr/admin/external-activities",
+      linkUrl: ADMIN_BROADCAST_URL,
     });
   } catch (e) {
     console.error("[notifyAdminsOfRequest]", e);

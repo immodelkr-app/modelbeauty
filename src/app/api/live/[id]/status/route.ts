@@ -4,6 +4,8 @@
 
 import { requireStaff } from "@/lib/auth-admin";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
+import { after } from "next/server";
+import { sendBroadcastAlertsQuietly } from "@/lib/broadcast-alerts";
 
 export async function PATCH(
   request: Request,
@@ -65,6 +67,7 @@ export async function PATCH(
 
       if (updateError) throw updateError;
     }
+    if (updatePayload.started_at || updatePayload.ended_at) after(sendBroadcastAlertsQuietly);
 
     // ── 4. 방송 종료 시 상품 영상 자동 등록 처리 ───────────────
     const targetStatus = status || stream.status;

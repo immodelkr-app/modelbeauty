@@ -728,7 +728,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
           )}
         </div>
         <p style={{ margin: 0, padding: "0.5rem 1rem 0.75rem", fontSize: "0.75rem", color: "#6b7280" }}>
-          내부 = 아임모델 라이브 앱 방송(결제완료 주문·시청자 자동, 등록 안 한 앱 라이브도 자동 포함) · 외부 = 그 외 채널 입력값 + 구글폼 입금완료분.
+          내부 = 아임모델 라이브 앱 방송(결제완료 주문·시청자 자동, 같은 크루가 2시간 이내에 시작한 방송은 동시 송출로 보고 한 방송으로 합침) · 외부 = 그 외 채널 입력값 + 구글폼 입금완료분.
           취소된 방송 제외. 공동 방송 매출은 크루별 집계에서 출연 크루에게 똑같이 나눠 반영됩니다(2명이면 5:5).
         </p>
       </div>
@@ -752,7 +752,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
                     <tr key={a.id}>
                       <td />
                       <td style={{ whiteSpace: "nowrap" }}>{localDate(a.scheduled_at)}</td>
-                      <td>{a.title}<div style={{ fontSize: "0.72rem", color: "#6b7280" }}>{a.crew_label}</div></td>
+                      <td>{a.title}<div style={{ fontSize: "0.72rem", color: "#6b7280" }}>{a.crew_label} · {m.chs.map((c) => PLATFORM_LABEL[c.platform] ?? c.platform).join(", ")}</div></td>
                       <td style={{ whiteSpace: "nowrap" }}>{won(m.sales - m.form.paidTotal)}</td>
                       <td style={{ whiteSpace: "nowrap" }}>{won(m.form.paidTotal)}</td>
                       <td style={{ whiteSpace: "nowrap", fontWeight: 700 }}>{won(m.sales)}</td>

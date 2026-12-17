@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth-admin";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
-import { parseActivity, parseTerms, saveChannels } from "@/lib/external-activity";
+import { matchAppStreams, parseActivity, parseTerms, saveChannels } from "@/lib/external-activity";
 
 /**
  * GET /api/admin/external-activities
@@ -58,16 +58,26 @@ export async function GET() {
 
     // 방송 관리에 등록(연결)되지 않은 앱 라이브는 "내부 방송"으로 자동 포함 — 읽기 전용, id 앞에 app: 표시
     const linked = new Set(channelRows.map((c) => c.live_stream_id).filter(Boolean));
-    const internal = (streams.data ?? [])
-      .filter((s) => !linked.has(s.id))
+    const unlinked = (streams.data ?? []).filter((s) => !linked.has(s.id)).map((s) => ({
+      ...s,
+      start: s.started_at ?? s.scheduled_at ?? s.created_at,
+      crew_ids: (streamCrews.data ?? []).filter((c) => c.stream_id === s.id).map((c) => c.crew_id),
+    }));
+    const appChannel = (s: { id: string; viewer_count: number | null }) => ({ platform: "modelbeauty", live_stream_id: s.id, sales: null, views: null, auto_sales: appSales.get(s.id) ?? 0, auto_views: s.viewer_count ?? 0, auto_ship: appShip.get(s.id) ?? null });
+    // 동시 송출한 앱 라이브는 별도 행 대신 그 방송의 앱 채널로 합친다 (DB에는 관리자가 방송을 수정·저장할 때 연결이 남음)
+    const matched = matchAppStreams(unlinked, (acts.data ?? []).map((a) => ({ ...a, hasApp: channelRows.some((c) => c.activity_id === a.id && c.platform === "modelbeauty") })));
+    for (const s of unlinked) if (matched.has(s.id)) channelRows.push({ ...appChannel(s), activity_id: matched.get(s.id) });
+
+    const internal = unlinked
+      .filter((s) => !matched.has(s.id))
       .map((s) => {
-        const start = s.started_at ?? s.scheduled_at ?? s.created_at;
+        const { start } = s;
         const vendorIds = [...new Set((streamProducts.data ?? []).filter((p: any) => p.stream_id === s.id).map((p: any) => p.product?.vendor_id).filter(Boolean))];
         return {
           id: `app:${s.id}`,
           source: "internal",
           crew_label: "아임모델 라이브 앱 방송",
-          crew_ids: (streamCrews.data ?? []).filter((c) => c.stream_id === s.id).map((c) => c.crew_id),
+          crew_ids: s.crew_ids,
           vendor_id: vendorIds.length === 1 ? vendorIds[0] : null,
           location_type: "app",
           location_detail: null,
@@ -77,7 +87,7 @@ export async function GET() {
           url: null,
           status: s.status === "ended" ? "done" : "scheduled",
           memo: null,
-          channels: [{ platform: "modelbeauty", live_stream_id: s.id, sales: null, views: null, auto_sales: appSales.get(s.id) ?? 0, auto_views: s.viewer_count ?? 0, auto_ship: appShip.get(s.id) ?? null }],
+          channels: [appChannel(s)],
         };
       });
 

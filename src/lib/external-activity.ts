@@ -111,6 +111,27 @@ export function parseActivity(body: any): { data?: ActivityInput; channels?: Cha
   };
 }
 
+// 동시 송출한 앱 라이브 ↔ 등록 방송 짝짓기: 출연 크루가 겹치고 시작 시각 차이가 2시간 이내인 가장 가까운 방송.
+// 취소 방송과 이미 앱 채널이 있는 방송(hasApp)은 제외. 반환: 앱 라이브 id → 방송 id
+// shortcut: 관리자가 앱 채널을 빼도 조건이 맞으면 다시 합쳐진다, 따로 두어야 할 방송이 생기면 제외 표시 추가
+export function matchAppStreams(
+  streams: { id: string; start: string; crew_ids: string[] }[],
+  activities: { id: string; scheduled_at: string; crew_ids: string[] | null; status: string; hasApp: boolean }[]
+) {
+  const gap = (s: { start: string }, a: { scheduled_at: string }) => Math.abs(Date.parse(s.start) - Date.parse(a.scheduled_at));
+  const pairs = streams
+    .flatMap((s) => activities.filter((a) => a.status !== "canceled" && !a.hasApp && (a.crew_ids ?? []).some((c) => s.crew_ids.includes(c)) && gap(s, a) <= 2 * 3600_000).map((a) => ({ s, a, gap: gap(s, a) })))
+    .sort((x, y) => x.gap - y.gap);
+  const matched = new Map<string, string>();
+  const used = new Set<string>();
+  for (const { s, a } of pairs) {
+    if (matched.has(s.id) || used.has(a.id)) continue;
+    matched.set(s.id, a.id);
+    used.add(a.id);
+  }
+  return matched;
+}
+
 // 채널 행 교체: 먼저 upsert 후 빠진 채널만 삭제 → 중간 실패해도 기존 입력값이 사라지지 않음
 export async function saveChannels(admin: ReturnType<typeof createSupabaseAdmin>, activityId: string, channels: ChannelInput[]) {
   const { error } = await admin

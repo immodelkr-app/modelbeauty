@@ -60,6 +60,7 @@ interface Activity {
   status: string;
   reject_reason?: string | null;
   updated_at?: string;
+  requested_at?: string | null;
   memo: string | null;
   report_note?: string | null;
   reported_at?: string | null;
@@ -598,15 +599,22 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
           <div className="admin-table-wrap">
             <table className="admin-table">
               <thead>
-                <tr style={{ whiteSpace: "nowrap" }}><th>방송시간</th><th>크루</th><th>브랜드·장소</th><th>채널</th><th>제목</th><th>겹침</th><th>관리</th></tr>
+                <tr style={{ whiteSpace: "nowrap" }}><th>방송시간</th><th>신청 시각</th><th>크루</th><th>브랜드·장소</th><th>채널</th><th>제목</th><th>겹침</th><th>관리</th></tr>
               </thead>
               <tbody>
                 {requests.map((a) => {
                   const hit = confirmedOverlap(a, a.id);
                   const rivals = requests.filter((x) => x.id !== a.id && overlaps(x, a));
+                  const rank = 1 + rivals.filter((x) => x.requested_at && a.requested_at && Date.parse(x.requested_at) < Date.parse(a.requested_at)).length;
                   return (
                     <tr key={a.id}>
                       <td style={{ whiteSpace: "nowrap", fontWeight: 700 }}>{slotText(a)}</td>
+                      <td style={{ whiteSpace: "nowrap", fontSize: "0.8rem" }}>
+                        {a.requested_at ? new Date(a.requested_at).toLocaleString("ko-KR", { month: "numeric", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }) : "-"}
+                        {rivals.length > 0 && a.requested_at && (
+                          <div style={{ fontWeight: 700, color: rank === 1 ? "#15803d" : "#6b7280" }}>{rank === 1 ? "가장 먼저 신청" : `${rank}번째 신청`}</div>
+                        )}
+                      </td>
                       <td style={{ whiteSpace: "nowrap" }}>{a.crew_label}<div style={{ fontSize: "0.72rem", color: "#6b7280" }}>{crewNames(a)}</div></td>
                       <td style={{ whiteSpace: "nowrap" }}>{vendorName(a.vendor_id)}<div style={{ fontSize: "0.72rem", color: "#6b7280" }}>{locationText(a.location_type, a.location_detail)}</div></td>
                       <td style={{ fontSize: "0.78rem" }}>{a.channels.map((c) => <div key={c.platform} style={{ whiteSpace: "nowrap" }}>{PLATFORM_LABEL[c.platform] ?? c.platform}</div>)}</td>

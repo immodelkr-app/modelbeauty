@@ -101,12 +101,14 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
       if (conflict) return NextResponse.json({ success: false, error: `${slotText(conflict)}은 이미 예약된 시간입니다. 다른 시간을 선택해주세요.` }, { status: 409 });
     }
 
+    // 새로 승인받아야 하는 신청이면 신청 시각도 지금으로 (제목·메모만 고치면 순서 유지)
+    const renewed = status === "requested" && (act.status !== "requested" || !sameTime);
     // 그 사이 관리자가 승인·반려했으면 덮어쓰지 않는다
-    const { data: rows, error: uErr } = await admin.from("crew_external_activities").update({ ...data, reject_reason: null }).eq("id", id).eq("status", act.status).select("id");
+    const { data: rows, error: uErr } = await admin.from("crew_external_activities").update({ ...data, reject_reason: null, ...(renewed ? { requested_at: new Date().toISOString() } : {}) }).eq("id", id).eq("status", act.status).select("id");
     if (uErr) throw uErr;
     if (!rows?.length) return NextResponse.json({ success: false, error: "그 사이 방송 상태가 바뀌었습니다. 새로고침 후 다시 시도해주세요." }, { status: 409 });
     await saveChannels(admin, id, channels);
-    if (status === "requested" && (act.status !== "requested" || !sameTime)) await notifyAdminsOfRequest(admin, act.crew_label, data.title, slotText(data));
+    if (renewed) await notifyAdminsOfRequest(admin, act.crew_label, data.title, slotText(data));
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("[PATCH /api/crew/broadcasts/[id]]", error);

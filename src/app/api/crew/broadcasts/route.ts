@@ -96,7 +96,7 @@ export async function POST(request: NextRequest) {
     const conflict = await findConflict(admin, data);
     if (conflict) return NextResponse.json({ success: false, error: `${slotText(conflict)}은 이미 예약된 시간입니다. 다른 시간을 선택해주세요.` }, { status: 409 });
 
-    const { data: row, error } = await admin.from("crew_external_activities").insert(data).select("id").single();
+    const { data: row, error } = await admin.from("crew_external_activities").insert({ ...data, requested_at: new Date().toISOString() }).select("id").single();
     if (error) throw error;
     try {
       await saveChannels(admin, row.id, channels);

@@ -5,6 +5,7 @@
 
 import { NextResponse } from "next/server";
 import { createSupabaseAdmin, createSupabaseServerClient } from "@/lib/supabase/server";
+import { trustedMasterUserId } from "@/lib/session-user";
 import { anonymizeOrderPII } from "@/lib/privacy";
 
 export async function POST() {
@@ -21,7 +22,7 @@ export async function POST() {
     }
 
     const userId = user.id;
-    const masterUserId = (user.user_metadata?.master_user_id as string | undefined) ?? user.id;
+    const masterUserId = await trustedMasterUserId(user);
     const adminClient = createSupabaseAdmin();
 
     // 2. 개인정보 파기 및 익명화 처리 (개인정보보호법 및 구글 플레이 가이드 준수)

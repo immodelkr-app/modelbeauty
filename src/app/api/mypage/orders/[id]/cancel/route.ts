@@ -3,6 +3,7 @@
 // ============================================================
 
 import { createSupabaseServerClient, createSupabaseAdmin } from "@/lib/supabase/server";
+import { trustedMasterUserId } from "@/lib/session-user";
 import { rewardPoints, restoreCoupon } from "@/lib/core-auth";
 
 const CANCELLABLE_STATUSES = ["pending", "paid"];
@@ -11,7 +12,7 @@ async function getAuthenticatedMasterUserId(): Promise<string | null> {
   const supabase = await createSupabaseServerClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return null;
-  return (user.user_metadata?.master_user_id as string | undefined) ?? user.id;
+  return await trustedMasterUserId(user);
 }
 
 export async function POST(

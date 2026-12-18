@@ -277,7 +277,6 @@ export default function CheckoutPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          masterUserId: masterUser?.masterUserId,
           items: orderItems,
           ...form,
           recipientPhone: form.recipientPhone.replace(/-/g, ""),

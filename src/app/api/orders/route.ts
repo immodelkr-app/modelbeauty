@@ -9,6 +9,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseServerClient, createSupabaseAdmin } from "@/lib/supabase/server";
 import { generateOrderNumber } from "@/lib/tosspayments";
 import { getMembershipStatus } from "@/lib/membership";
+import { trustedMasterUserId } from "@/lib/session-user";
 import { getAvailableCoupons } from "@/lib/core-auth";
 import { couponDiscountOf } from "@/lib/coupon";
 import { calcShippingFee, loadShipping } from "@/lib/shipping";
@@ -25,7 +26,6 @@ export async function POST(request: NextRequest) {
 
     const body = await request.json();
     const {
-      masterUserId,
       items,               // [{ cartItemId, productId, variantId, productName, variantInfo, unitPrice, quantity }]
       recipientName,
       recipientPhone,
@@ -47,6 +47,8 @@ export async function POST(request: NextRequest) {
     }
 
     const admin = createSupabaseAdmin();
+    // 요청 본문의 회원 ID는 믿지 않는다 — 남의 포인트·쿠폰·등급이 쓰이지 않게
+    const masterUserId = await trustedMasterUserId(user);
 
     // 상품 금액은 클라이언트 값을 신뢰하지 않고 DB에서 다시 조회해 서버가 직접 계산
     const productIds: string[] = Array.from(
@@ -123,8 +125,7 @@ export async function POST(request: NextRequest) {
     // 쿠폰 할인도 클라이언트 금액을 믿지 않고, 본인이 가진 사용 가능 쿠폰인지 확인 후 서버가 계산
     let coupon = null;
     if (usedCouponId) {
-      const ownerId = (user.user_metadata?.master_user_id as string | undefined) ?? user.id;
-      coupon = (await getAvailableCoupons(ownerId)).find((c) => c.userCouponId === usedCouponId);
+      coupon = (await getAvailableCoupons(masterUserId)).find((c) => c.userCouponId === usedCouponId);
       if (!coupon) {
         return NextResponse.json({ error: "사용할 수 없는 쿠폰입니다. 쿠폰을 다시 선택해 주세요." }, { status: 400 });
       }

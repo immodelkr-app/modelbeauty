@@ -6,6 +6,7 @@
 
 import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { trustedMasterUserId } from "@/lib/session-user";
 import { getAvailableCoupons } from "@/lib/core-auth";
 
 export async function GET() {
@@ -27,7 +28,7 @@ export async function GET() {
 
     try {
       // master_user_id가 있으면 사용, 없으면 user.id로 폴백
-      const masterUserId = (user.user_metadata?.master_user_id as string | undefined) ?? user.id;
+      const masterUserId = await trustedMasterUserId(user);
       const coupons = await getAvailableCoupons(masterUserId);
       return NextResponse.json({ success: true, coupons });
     } catch (coreAuthError) {

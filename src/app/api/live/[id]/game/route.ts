@@ -1,170 +1,229 @@
 // ============================================================
-// GET   /api/live/[id]/game — 현재/최근 게임 라운드 상태 조회 (정답 미노출)
-// POST  /api/live/[id]/game — 새 라운드 시작 (Admin Only)
-// PATCH /api/live/[id]/game — 진행 중인 라운드 취소 (Admin Only)
+// GET   /api/live/[id]/game — 현재/최근 가위바위보 게임 상태 (진행자 제한시간 초과 시 자동 선택 처리)
+// POST  /api/live/[id]/game — 게임 열기 (Staff Only)
+// PATCH /api/live/[id]/game — 라운드 시작 / 진행자 선택 / 당첨 발표 / 취소 (Staff Only)
 // ============================================================
 
 import { requireStaff } from "@/lib/auth-admin";
+import { issueCoupon } from "@/lib/core-auth";
+import { isRpsPick, type RpsGame } from "@/lib/rps";
+import { trustedMasterUserId } from "@/lib/session-user";
 import { createSupabaseServerClient, createSupabaseAdmin } from "@/lib/supabase/server";
 
-export async function GET(
-  _request: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
+type Params = { params: Promise<{ id: string }> };
+
+const fail = (error: string, status: number) => Response.json({ success: false, error }, { status });
+
+async function latestGame(streamId: string) {
+  const { data, error } = await createSupabaseAdmin()
+    .from("live_rps_games")
+    .select("*")
+    .eq("stream_id", streamId)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
+export async function GET(_request: Request, { params }: Params) {
   try {
     const { id } = await params;
+    const admin = createSupabaseAdmin();
+
+    let game = await latestGame(id);
+    if (!game) return Response.json({ success: true, data: null });
+
+    // 별도 타이머 없이, 화면들이 폴링할 때 시간 초과를 확인해 서버가 대신 고른다
+    if (game.status === "active" && game.round_status === "picking" && Date.now() > Date.parse(game.host_closes_at)) {
+      const { error } = await admin.rpc("live_rps_reveal", { p_game_id: game.id, p_host_pick: null });
+      if (error) throw error;
+      game = await latestGame(id);
+      if (!game) return Response.json({ success: true, data: null });
+    }
+
     const supabase = await createSupabaseServerClient();
-    const admin = createSupabaseAdmin();
+    const [countResult, survivorResult, authResult] = await Promise.all([
+      admin
+        .from("live_rps_entries")
+        .select("round", { count: "exact", head: true })
+        .eq("game_id", game.id)
+        .eq("round", game.round),
+      admin
+        .from("live_rps_entries")
+        .select("nickname, coupon_issue_status")
+        .eq("game_id", game.id)
+        .eq("round", game.eligible_round)
+        .eq("result", "win")
+        .order("picked_at"),
+      supabase.auth.getUser(),
+    ]);
+    if (countResult.error) throw countResult.error;
+    if (survivorResult.error) throw survivorResult.error;
 
-    const { data: round } = await admin
-      .from("live_game_rounds")
-      .select("id, status, min_value, max_value, prize_label, winner_count, current_winners, created_at, ended_at")
-      .eq("stream_id", id)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-
-    if (!round) {
-      return Response.json({ success: true, data: null });
-    }
-
-    const { count: entryCount } = await admin
-      .from("live_game_entries")
-      .select("id", { count: "exact", head: true })
-      .eq("round_id", round.id);
-
-    // 우승자 목록 (선착순 N명) — 정답 값은 절대 내려주지 않음
-    const { data: winnerEntries } = await admin
-      .from("live_game_entries")
-      .select("nickname, coupon_issue_status")
-      .eq("round_id", round.id)
-      .eq("is_winner", true)
-      .order("created_at", { ascending: true });
-
-    // 로그인한 유저의 본인 제출 여부/결과 확인
-    let myEntry: { guess: number; isCorrect: boolean; isWinner: boolean } | null = null;
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+    const user = authResult.data.user;
+    let mine: { round: number; pick: RpsGame["myPick"]; result: RpsGame["myResult"] }[] = [];
     if (user) {
-      const masterUserId = (user.user_metadata?.master_user_id as string | undefined) ?? user.id;
-      const { data: entry } = await admin
-        .from("live_game_entries")
-        .select("guess, is_correct, is_winner")
-        .eq("round_id", round.id)
-        .eq("master_user_id", masterUserId)
-        .maybeSingle();
-      if (entry) myEntry = { guess: entry.guess, isCorrect: entry.is_correct, isWinner: entry.is_winner };
+      const { data, error } = await admin
+        .from("live_rps_entries")
+        .select("round, pick, result")
+        .eq("game_id", game.id)
+        .eq("master_user_id", await trustedMasterUserId(user))
+        .in("round", [game.round, game.eligible_round]);
+      if (error) throw error;
+      mine = data;
     }
+    const myRound = mine.find((e) => e.round === game.round);
+    const isSurvivor = mine.some((e) => e.round === game.eligible_round && e.result === "win");
+    const msLeft = (at: string | null) => (at ? Math.max(0, Date.parse(at) - Date.now()) : 0);
 
-    return Response.json({
-      success: true,
-      data: {
-        id: round.id,
-        status: round.status,
-        minValue: round.min_value,
-        maxValue: round.max_value,
-        prizeLabel: round.prize_label,
-        winnerCount: round.winner_count,
-        currentWinners: round.current_winners,
-        winners: (winnerEntries ?? []).map((w) => ({ nickname: w.nickname, couponIssueStatus: w.coupon_issue_status })),
-        entryCount: entryCount ?? 0,
-        createdAt: round.created_at,
-        endedAt: round.ended_at,
-        myEntry,
-      },
-    });
-  } catch (err: any) {
+    const data: RpsGame = {
+      id: game.id,
+      status: game.status,
+      prizeLabel: game.prize_label,
+      winnerTarget: game.winner_target,
+      round: game.round,
+      roundStatus: game.round_status,
+      pickMsLeft: msLeft(game.pick_closes_at),
+      hostMsLeft: msLeft(game.host_closes_at),
+      hostPick: game.host_pick,
+      hostAuto: game.host_auto,
+      pickCount: countResult.count ?? 0,
+      survivorCount: game.survivor_count,
+      lastRoundParticipants: game.last_round_participants,
+      lastRoundSurvivors: game.last_round_survivors,
+      survivors: survivorResult.data.map((s) => ({ nickname: s.nickname, couponIssueStatus: s.coupon_issue_status })),
+      eligible: game.eligible_round === 0 || isSurvivor,
+      isSurvivor,
+      myPick: myRound?.pick ?? null,
+      myResult: myRound?.result ?? null,
+    };
+    return Response.json({ success: true, data });
+  } catch (err) {
     console.error("[GET /api/live/[id]/game] Error:", err);
-    return Response.json({ success: false, error: err.message ?? "서버 오류" }, { status: 500 });
+    return fail("서버 오류", 500);
   }
 }
 
-export async function POST(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function POST(request: Request, { params }: Params) {
   const notAllowed = await requireStaff();
   if (notAllowed) return notAllowed;
 
   try {
     const { id } = await params;
-    const body = await request.json();
-    const { minValue, maxValue, answer, prizeLabel, couponTemplateId, winnerCount } = body;
-
-    const parsedWinnerCount = winnerCount == null ? 1 : Number(winnerCount);
-
-    if (
-      typeof minValue !== "number" ||
-      typeof maxValue !== "number" ||
-      typeof answer !== "number" ||
-      !prizeLabel ||
-      minValue >= maxValue ||
-      answer < minValue ||
-      answer > maxValue ||
-      !Number.isInteger(parsedWinnerCount) ||
-      parsedWinnerCount < 1
-    ) {
-      return Response.json({ success: false, error: "입력값을 확인해 주세요." }, { status: 400 });
+    const { prizeLabel, couponTemplateId, winnerTarget } = await request.json();
+    if (typeof prizeLabel !== "string" || !prizeLabel.trim() || !Number.isInteger(winnerTarget) || winnerTarget < 1) {
+      return fail("입력값을 확인해 주세요.", 400);
     }
 
-    const admin = createSupabaseAdmin();
-
-    // 동시에 진행 중인 라운드는 하나만 허용 — 기존 진행중 라운드는 취소 처리
-    await admin
-      .from("live_game_rounds")
-      .update({ status: "cancelled" })
-      .eq("stream_id", id)
-      .eq("status", "active");
-
-    const { data: newRound, error } = await admin
-      .from("live_game_rounds")
-      .insert({
-        stream_id: id,
-        min_value: minValue,
-        max_value: maxValue,
-        answer,
-        prize_label: prizeLabel,
-        coupon_template_id: couponTemplateId || null,
-        winner_count: parsedWinnerCount,
-      })
-      .select("id")
-      .single();
-
+    const { error } = await createSupabaseAdmin().from("live_rps_games").insert({
+      stream_id: id,
+      prize_label: prizeLabel.trim(),
+      coupon_template_id: couponTemplateId || null,
+      winner_target: winnerTarget,
+    });
+    if (error?.code === "23505") return fail("이미 진행 중인 게임이 있습니다.", 409);
     if (error) throw error;
-
-    return Response.json({ success: true, data: { id: newRound.id } });
-  } catch (err: any) {
+    return Response.json({ success: true });
+  } catch (err) {
     console.error("[POST /api/live/[id]/game] Error:", err);
-    return Response.json({ success: false, error: err.message ?? "서버 오류" }, { status: 500 });
+    return fail("서버 오류", 500);
   }
 }
 
-export async function PATCH(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function PATCH(request: Request, { params }: Params) {
   const notAllowed = await requireStaff();
   if (notAllowed) return notAllowed;
 
   try {
     const { id } = await params;
-    const body = await request.json();
-    const { roundId } = body;
-
+    const { gameId, action, pick } = await request.json();
     const admin = createSupabaseAdmin();
-    const { error } = await admin
-      .from("live_game_rounds")
-      .update({ status: "cancelled" })
-      .eq("id", roundId)
+
+    const { data: game, error: gameError } = await admin
+      .from("live_rps_games")
+      .select("id")
+      .eq("id", gameId)
       .eq("stream_id", id)
-      .eq("status", "active");
+      .maybeSingle();
+    if (gameError) throw gameError;
+    if (!game) return fail("게임을 찾을 수 없습니다.", 404);
 
-    if (error) throw error;
+    if (action === "start") {
+      const { data: started, error } = await admin.rpc("live_rps_start_round", { p_game_id: gameId });
+      if (error) throw error;
+      return started ? Response.json({ success: true }) : fail("지금은 라운드를 시작할 수 없습니다.", 409);
+    }
 
-    return Response.json({ success: true });
-  } catch (err: any) {
+    if (action === "reveal") {
+      if (!isRpsPick(pick)) return fail("가위·바위·보 중 하나를 골라 주세요.", 400);
+      const { data: result, error } = await admin.rpc("live_rps_reveal", { p_game_id: gameId, p_host_pick: pick });
+      if (error) throw error;
+      if (result === "not_closed") return fail("아직 고객이 고르는 중입니다.", 409);
+      if (result === "not_open") return fail("이미 결과가 공개되었습니다.", 409);
+      return Response.json({ success: true });
+    }
+
+    if (action === "cancel") {
+      const { error } = await admin
+        .from("live_rps_games")
+        .update({ status: "cancelled", ended_at: new Date().toISOString() })
+        .eq("id", gameId)
+        .eq("status", "active");
+      if (error) throw error;
+      return Response.json({ success: true });
+    }
+
+    if (action === "finish") {
+      // 조건부 업데이트로 한 번만 통과 → 쿠폰 중복 발급 방지
+      const { data: ended, error } = await admin
+        .from("live_rps_games")
+        .update({ status: "ended", ended_at: new Date().toISOString() })
+        .eq("id", gameId)
+        .eq("status", "active")
+        .eq("round_status", "revealed")
+        .gt("eligible_round", 0)
+        .select("eligible_round, coupon_template_id")
+        .maybeSingle();
+      if (error) throw error;
+      if (!ended) return fail("먼저 생존자가 나와야 발표할 수 있습니다.", 409);
+
+      const couponTemplateId = ended.coupon_template_id;
+      if (couponTemplateId) {
+        const { data: winners, error: winnerError } = await admin
+          .from("live_rps_entries")
+          .update({ coupon_issue_status: "pending" })
+          .eq("game_id", gameId)
+          .eq("round", ended.eligible_round)
+          .eq("result", "win")
+          .select("master_user_id");
+        if (winnerError) throw winnerError;
+
+        await Promise.all(
+          winners.map(async ({ master_user_id }) => {
+            let status = "issued";
+            try {
+              await issueCoupon({ masterUserId: master_user_id, couponTemplateId, issuedBy: "model_beauty_live_game" });
+            } catch (couponError) {
+              console.error("[PATCH /api/live/[id]/game] 쿠폰 자동 발급 실패:", couponError);
+              status = "failed";
+            }
+            const { error: statusError } = await admin
+              .from("live_rps_entries")
+              .update({ coupon_issue_status: status })
+              .eq("game_id", gameId)
+              .eq("round", ended.eligible_round)
+              .eq("master_user_id", master_user_id);
+            if (statusError) console.error("[PATCH /api/live/[id]/game] 발급 상태 저장 실패:", statusError);
+          })
+        );
+      }
+      return Response.json({ success: true });
+    }
+
+    return fail("잘못된 요청입니다.", 400);
+  } catch (err) {
     console.error("[PATCH /api/live/[id]/game] Error:", err);
-    return Response.json({ success: false, error: err.message ?? "서버 오류" }, { status: 500 });
+    return fail("서버 오류", 500);
   }
 }

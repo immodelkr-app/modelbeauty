@@ -15,7 +15,7 @@ export async function DELETE(_request: Request, { params }: { params: Promise<{ 
     const admin = createSupabaseAdmin();
 
     // 진행 중인 라이브 이벤트 경품이면 당첨자 지급이 실패하므로 막는다
-    for (const table of ["live_game_rounds", "live_keyword_events"]) {
+    for (const table of ["live_rps_games", "live_keyword_events"]) {
       const { data, error } = await admin.from(table).select("id").eq("coupon_template_id", id).eq("status", "active").limit(1);
       if (error) throw error;
       if (data.length) {

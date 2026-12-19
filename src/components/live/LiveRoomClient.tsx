@@ -9,6 +9,7 @@ import Link from "next/link";
 import Image from "next/image";
 import type Hls from "hls.js";
 import { useAuthStore } from "@/store/auth.store";
+import RpsGameCard from "./RpsGameCard";
 
 interface Product {
   id: string;
@@ -66,19 +67,6 @@ interface GameWinner {
   couponIssueStatus: "not_applicable" | "pending" | "issued" | "failed";
 }
 
-interface GameRound {
-  id: string;
-  status: "active" | "ended" | "cancelled";
-  minValue: number;
-  maxValue: number;
-  prizeLabel: string;
-  winnerCount: number;
-  currentWinners: number;
-  winners: GameWinner[];
-  entryCount: number;
-  myEntry: { guess: number; isCorrect: boolean; isWinner: boolean } | null;
-}
-
 interface KeywordEvent {
   id: string;
   status: "active" | "ended" | "cancelled";
@@ -131,13 +119,6 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
   const [subscribed, setSubscribed] = useState(!!initialStream.isSubscribed);
   const [subscribing, setSubscribing] = useState(false);
   const prevStatusRef = useRef(initialStream.status);
-
-  // ── 미니게임 (숫자 맞추기) ────────────────────────────────────
-  const [gameRound, setGameRound] = useState<GameRound | null>(null);
-  const [guessInput, setGuessInput] = useState("");
-  const [guessSubmitting, setGuessSubmitting] = useState(false);
-  const [guessResult, setGuessResult] = useState<{ isCorrect: boolean; isWinner: boolean; prizeLabel?: string; winnerRank?: number; winnerCount?: number } | null>(null);
-  const seenRoundIdRef = useRef<string | null>(null);
 
   // ── 미니게임 (선착순 댓글 이벤트) ─────────────────────────────
   const [keywordEvent, setKeywordEvent] = useState<KeywordEvent | null>(null);
@@ -256,25 +237,6 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
       }
     }, 5000);
 
-    // 미니게임 라운드 폴링: 5초마다 갱신 (새 라운드 시작/종료를 빠르게 감지)
-    const gameTimer = setInterval(async () => {
-      try {
-        const res = await fetch(`/api/live/${stream.id}/game`);
-        const { data, success } = await res.json();
-        if (success) {
-          if (data && data.id !== seenRoundIdRef.current) {
-            // 새 라운드로 전환됨 — 이전 라운드의 결과 배너/입력값 초기화
-            setGuessInput("");
-            setGuessResult(null);
-            seenRoundIdRef.current = data.id;
-          }
-          setGameRound(data);
-        }
-      } catch (e) {
-        console.error("[GamePoll]", e);
-      }
-    }, 5000);
-
     // 미니게임(선착순 댓글 이벤트) 폴링: 5초마다 갱신 (새 이벤트 시작/종료를 빠르게 감지)
     const keywordTimer = setInterval(async () => {
       try {
@@ -330,24 +292,14 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
 
     return () => {
       clearInterval(chatTimer);
-      clearInterval(gameTimer);
       clearInterval(keywordTimer);
       clearInterval(streamTimer);
     };
   }, [stream.id]);
 
-  // 최초 진입 시 진행 중인 게임/이벤트가 있는지 즉시 확인 (5초 폴링 대기 없이)
+  // 최초 진입 시 진행 중인 이벤트가 있는지 즉시 확인 (5초 폴링 대기 없이)
   useEffect(() => {
     if (!stream.id) return;
-    fetch(`/api/live/${stream.id}/game`)
-      .then((res) => res.json())
-      .then(({ data, success }) => {
-        if (success && data) {
-          seenRoundIdRef.current = data.id;
-          setGameRound(data);
-        }
-      })
-      .catch(() => {});
     fetch(`/api/live/${stream.id}/keyword-event`)
       .then((res) => res.json())
       .then(({ data, success }) => {
@@ -540,42 +492,6 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
       console.error(e);
     } finally {
       setSubscribing(false);
-    }
-  };
-
-  // ── 미니게임: 정답 제출 ─────────────────────────────────────
-  const handleSubmitGuess = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!isLoggedIn) {
-      window.location.href = `/login?redirect=/live/${stream.id}`;
-      return;
-    }
-    if (!gameRound || guessSubmitting) return;
-
-    const guess = parseInt(guessInput, 10);
-    if (Number.isNaN(guess) || guess < gameRound.minValue || guess > gameRound.maxValue) {
-      alert(`${gameRound.minValue}~${gameRound.maxValue} 사이의 숫자를 입력해 주세요.`);
-      return;
-    }
-
-    setGuessSubmitting(true);
-    try {
-      const res = await fetch(`/api/live/${stream.id}/game/guess`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ roundId: gameRound.id, guess }),
-      });
-      const { success, data, error } = await res.json();
-      if (success) {
-        setGuessResult(data);
-      } else {
-        alert(error ?? "제출에 실패했습니다.");
-      }
-    } catch (err) {
-      console.error(err);
-      alert("네트워크 오류가 발생했습니다.");
-    } finally {
-      setGuessSubmitting(false);
     }
   };
 
@@ -1049,58 +965,7 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
             <h3>실시간 채팅</h3>
           </div>
 
-          {/* 미니게임: 숫자 맞추기 */}
-          {gameRound && gameRound.status === "active" && (
-            <div className="game-banner">
-              <div className="game-banner-title">
-                🎮 숫자 맞추기 진행 중! {gameRound.minValue}~{gameRound.maxValue} 중 하나를 맞혀보세요
-              </div>
-              <div className="game-banner-prize">
-                🎁 경품: {gameRound.prizeLabel}
-                {gameRound.winnerCount > 1 && ` · 선착순 ${gameRound.winnerCount}명`}
-              </div>
-
-              {guessResult ? (
-                <div className={`game-result${guessResult.isWinner ? " winner" : ""}`}>
-                  {guessResult.isWinner
-                    ? `🎉 정답! 우승하셨습니다${guessResult.winnerRank && guessResult.winnerCount && guessResult.winnerCount > 1 ? ` (${guessResult.winnerRank}/${guessResult.winnerCount}번째)` : ""} — ${guessResult.prizeLabel ?? gameRound.prizeLabel}`
-                    : guessResult.isCorrect
-                    ? "😢 정답은 맞혔지만 우승 인원이 마감됐어요."
-                    : "❌ 아쉽지만 오답이에요. 다음 게임을 기다려주세요!"}
-                </div>
-              ) : gameRound.myEntry ? (
-                <div className="game-result">
-                  이미 {gameRound.myEntry.guess}(으)로 참여하셨어요. 결과를 기다려주세요!
-                </div>
-              ) : (
-                <form onSubmit={handleSubmitGuess} className="game-guess-form">
-                  <input
-                    type="number"
-                    className="game-guess-input"
-                    value={guessInput}
-                    onChange={(e) => setGuessInput(e.target.value)}
-                    placeholder={`${gameRound.minValue}~${gameRound.maxValue}`}
-                    min={gameRound.minValue}
-                    max={gameRound.maxValue}
-                  />
-                  <button type="submit" disabled={guessSubmitting} className="game-guess-submit">
-                    {guessSubmitting ? "제출 중..." : "제출"}
-                  </button>
-                </form>
-              )}
-              <div className="game-banner-count">
-                👥 {gameRound.entryCount}명 참여 중 · 우승 {gameRound.currentWinners}/{gameRound.winnerCount}명
-              </div>
-            </div>
-          )}
-          {gameRound && gameRound.status === "ended" && gameRound.winners.length > 0 && !guessResult && (
-            <div className="game-banner ended">
-              <div className="game-banner-title">
-                🏆 게임 종료! 우승자: {gameRound.winners.map((w) => w.nickname).join(", ")}
-              </div>
-              <div className="game-banner-prize">경품: {gameRound.prizeLabel}</div>
-            </div>
-          )}
+          <RpsGameCard streamId={stream.id} hostName={stream.streamerName} isLoggedIn={isLoggedIn} />
 
           {/* 미니게임: 선착순 댓글 이벤트 — 정답 키워드는 방송에서 구두로만 안내됨 */}
           {keywordEvent && keywordEvent.status === "active" && (
@@ -1759,37 +1624,36 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
           color: #94a3b8;
           margin-top: 0.5rem;
         }
-        .game-guess-form {
+        .rps-count {
+          font-size: 2rem;
+          font-weight: 800;
+          line-height: 1;
+          text-align: center;
+          color: #f472b6;
+          margin-top: 0.5rem;
+        }
+        .rps-picks {
           display: flex;
           gap: 0.5rem;
           margin-top: 0.625rem;
         }
-        .game-guess-input {
+        .rps-pick {
           flex: 1;
-          min-width: 0;
+          padding: 0.625rem 0;
           background: rgba(0,0,0,0.3);
-          border: 1px solid rgba(255,255,255,0.2);
-          border-radius: 8px;
-          padding: 0.5rem 0.75rem;
+          border: 1px solid rgba(255,255,255,0.25);
+          border-radius: 12px;
           color: #fff;
-          font-size: 0.875rem;
-        }
-        .game-guess-input:focus {
-          outline: none;
-          border-color: #ec4899;
-        }
-        .game-guess-submit {
-          flex-shrink: 0;
-          background: linear-gradient(135deg, #ec4899 0%, #a855f7 100%);
-          color: #fff;
-          border: none;
-          padding: 0.5rem 1rem;
-          border-radius: 8px;
-          font-size: 0.8125rem;
+          font-size: 0.75rem;
           font-weight: 700;
           cursor: pointer;
         }
-        .game-guess-submit:disabled {
+        .rps-pick span {
+          display: block;
+          font-size: 1.75rem;
+          line-height: 1.3;
+        }
+        .rps-pick:disabled {
           opacity: 0.6;
           cursor: not-allowed;
         }

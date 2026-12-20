@@ -4,7 +4,7 @@
 // ============================================================
 
 import { createSupabaseAdmin } from "@/lib/supabase/server";
-import { deductPoints } from "@/lib/core-auth";
+import { deductPoints, rewardPoints } from "@/lib/core-auth";
 import { cancelPayment, confirmPayment } from "@/lib/tosspayments";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -63,7 +63,7 @@ export async function POST(
       }
     }
 
-    const { error: updErr } = await supabase
+    const { data: saved, error: updErr } = await supabase
       .from("personal_payments")
       .update({
         status: "paid",
@@ -74,10 +74,27 @@ export async function POST(
         master_user_id: pp.master_user_id,
       })
       .eq("id", id)
-      .eq("status", "pending");
+      .eq("status", "pending")
+      .select("id");
     if (updErr) {
       // 돈은 승인됨 — 관리자가 토스 상점관리자에서 대조할 수 있게 키를 남긴다
       console.error("[pay/confirm] 승인 후 상태 저장 실패! 수동 확인 필요:", id, result.paymentKey, updErr);
+    } else if (!saved?.length) {
+      // 결제하는 사이 관리자가 링크를 취소했거나 다른 창에서 먼저 결제됨 → 이번 결제는 되돌린다
+      try {
+        await cancelPayment(result.paymentKey, { cancelReason: "취소되었거나 이미 결제된 링크" });
+        if (pp.point_amount > 0) {
+          await rewardPoints({
+            masterUserId: pp.master_user_id,
+            amount: pp.point_amount,
+            description: `개인결제 취소 포인트 반환 (${pp.title})`,
+          });
+        }
+      } catch (err) {
+        console.error("[pay/confirm] 되돌리기 실패! 카드·포인트 수동 확인 필요:", id, result.paymentKey, err);
+        return Response.json({ success: false, error: "이미 닫힌 링크입니다. 환불은 판매자에게 문의해주세요." }, { status: 502 });
+      }
+      return Response.json({ success: false, error: "이미 결제됐거나 취소된 링크라 이번 결제는 취소했습니다." }, { status: 409 });
     }
 
     return Response.json({ success: true, title: pp.title, amount: pp.amount, points: pp.point_amount });

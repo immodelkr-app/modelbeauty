@@ -87,6 +87,17 @@ export async function notifyAdminsOfRequest(admin: Admin, crewName: string, titl
   }
 }
 
+/** 문자 발송. 반환: 접수된 건수 */
+export async function sendSms(phones: string[], text: string): Promise<number> {
+  const apiKey = process.env.SOLAPI_API_KEY;
+  const apiSecret = process.env.SOLAPI_API_SECRET;
+  const from = process.env.SOLAPI_SENDER_NUMBER;
+  if (!apiKey || !apiSecret || !from) throw new Error("문자 발송 설정(SOLAPI_*)이 없습니다.");
+  const { SolapiMessageService } = await import("solapi");
+  const res = await new SolapiMessageService(apiKey, apiSecret).send(phones.map((to) => ({ to, from, text })));
+  return phones.length - (res.failedMessageList?.length ?? 0);
+}
+
 /** 크루들에게 한 채널로 발송. 반환: 받은 크루 수 / 대상 크루 수 */
 export async function notifyCrews(
   admin: Admin,
@@ -119,11 +130,5 @@ export async function notifyCrews(
     return { sent: r.succeeded, total };
   }
 
-  const apiKey = process.env.SOLAPI_API_KEY;
-  const apiSecret = process.env.SOLAPI_API_SECRET;
-  const from = process.env.SOLAPI_SENDER_NUMBER;
-  if (!apiKey || !apiSecret || !from) throw new Error("문자 발송 설정(SOLAPI_*)이 없습니다.");
-  const { SolapiMessageService } = await import("solapi");
-  const res = await new SolapiMessageService(apiKey, apiSecret).send(phones.map((to) => ({ to, from, text })));
-  return { sent: phones.length - (res.failedMessageList?.length ?? 0), total };
+  return { sent: await sendSms(phones, text), total };
 }

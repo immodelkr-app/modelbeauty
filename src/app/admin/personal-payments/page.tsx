@@ -12,6 +12,10 @@ interface PersonalPayment {
   amount: number;
   point_ratio: number;
   point_amount: number;
+  winner_nickname: string | null;
+  winner_phone: string | null;
+  link_sent_at: string | null;
+  refunded_at: string | null;
   admin_memo: string | null;
   status: "pending" | "paid" | "canceled";
   customer_name: string | null;
@@ -25,6 +29,12 @@ interface PersonalPayment {
 
 const STATUS_LABEL = { pending: "결제대기", paid: "결제완료", canceled: "취소" } as const;
 const STATUS_COLOR = { pending: "#d97706", paid: "#16a34a", canceled: "#9ca3af" } as const;
+const POINT_OPTIONS = [
+  [0, "사용 안 함 (카드만)"],
+  [30, "결제금액의 30%까지"],
+  [50, "결제금액의 50%까지"],
+  [100, "전액 가능"],
+] as const;
 const fmt = (s: string) => new Date(s).toLocaleString("ko-KR", { dateStyle: "short", timeStyle: "short" });
 
 export default function AdminPersonalPaymentsPage() {
@@ -32,6 +42,8 @@ export default function AdminPersonalPaymentsPage() {
   const [loading, setLoading] = useState(true);
   const [form, setForm] = useState({ title: "", amount: "", pointRatio: 0, adminMemo: "" });
   const [saving, setSaving] = useState(false);
+  const [ratios, setRatios] = useState<Record<string, number>>({}); // 낙찰자에게 보낼 때 고른 포인트 한도
+  const [busyId, setBusyId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -77,6 +89,24 @@ export default function AdminPersonalPaymentsPage() {
     load();
   }
 
+  async function act(p: PersonalPayment, body: { action: "send"; pointRatio: number } | { action: "refund" }) {
+    const ask =
+      body.action === "send"
+        ? `${p.winner_nickname}님(${p.winner_phone})에게 결제 링크를 문자로 보낼까요?`
+        : `카드 ${(p.amount - p.point_amount).toLocaleString()}원을 취소하고 ${p.point_amount.toLocaleString()}P를 돌려줄까요? 되돌릴 수 없습니다.`;
+    if (!confirm(ask)) return;
+    setBusyId(p.id);
+    const res = await fetch(`/api/admin/personal-payments/${p.id}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const d = await res.json();
+    setBusyId(null);
+    alert(d.success ? (body.action === "send" ? "결제 링크를 보냈습니다." : "환불했습니다.") : d.error);
+    load();
+  }
+
   return (
     <div>
       <div className="admin-card" style={{ marginBottom: "1.5rem" }}>
@@ -117,10 +147,7 @@ export default function AdminPersonalPaymentsPage() {
                 value={form.pointRatio}
                 onChange={(e) => setForm({ ...form, pointRatio: Number(e.target.value) })}
               >
-                <option value={0}>사용 안 함 (카드만)</option>
-                <option value={30}>결제금액의 30%까지</option>
-                <option value={50}>결제금액의 50%까지</option>
-                <option value={100}>전액 가능</option>
+                {POINT_OPTIONS.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
               </select>
             </div>
             <div className="admin-field">
@@ -184,21 +211,50 @@ export default function AdminPersonalPaymentsPage() {
                       )}
                     </td>
                     <td style={{ whiteSpace: "nowrap", color: STATUS_COLOR[p.status], fontWeight: 700 }}>
-                      {STATUS_LABEL[p.status]}
+                      {p.refunded_at ? "환불" : STATUS_LABEL[p.status]}
                       {p.paid_at && <div style={{ fontSize: "0.75rem", color: "#888", fontWeight: 400 }}>{fmt(p.paid_at)}</div>}
                     </td>
                     <td style={{ fontSize: "0.85rem" }}>
-                      {p.status === "paid" ? (
+                      {p.winner_nickname && (
+                        <div style={{ fontWeight: 600 }}>🔨 낙찰자 {p.winner_nickname} · {p.winner_phone ?? "연락처 없음"}</div>
+                      )}
+                      {p.status === "paid" || p.refunded_at ? (
                         <>
                           <div>{p.customer_name} · {p.customer_phone}</div>
                           <div>{p.address}</div>
                           {p.delivery_memo && <div style={{ color: "#888" }}>메모: {p.delivery_memo}</div>}
                         </>
                       ) : (
-                        <span style={{ color: "#aaa" }}>-</span>
+                        !p.winner_nickname && <span style={{ color: "#aaa" }}>-</span>
                       )}
                     </td>
                     <td style={{ whiteSpace: "nowrap" }}>
+                      {p.status === "paid" && (
+                        <button className="admin-btn admin-btn-secondary" disabled={busyId === p.id} onClick={() => act(p, { action: "refund" })}>
+                          환불
+                        </button>
+                      )}
+                      {p.status === "pending" && p.winner_phone && (
+                        <div style={{ marginBottom: 6 }}>
+                          <select
+                            className="admin-input"
+                            aria-label="포인트 사용 한도"
+                            style={{ width: "auto", display: "inline-block" }}
+                            value={ratios[p.id] ?? (p.link_sent_at ? p.point_ratio : 30)}
+                            onChange={(e) => setRatios({ ...ratios, [p.id]: Number(e.target.value) })}
+                          >
+                            {POINT_OPTIONS.map(([v, label]) => <option key={v} value={v}>포인트 {label}</option>)}
+                          </select>{" "}
+                          <button
+                            className="admin-btn admin-btn-primary"
+                            disabled={busyId === p.id}
+                            onClick={() => act(p, { action: "send", pointRatio: ratios[p.id] ?? (p.link_sent_at ? p.point_ratio : 30) })}
+                          >
+                            {p.link_sent_at ? "문자 다시 보내기" : "📩 결제 링크 문자"}
+                          </button>
+                          {p.link_sent_at && <div style={{ fontSize: "0.75rem", color: "#888" }}>{fmt(p.link_sent_at)} 보냄</div>}
+                        </div>
+                      )}
                       {p.status === "pending" && (
                         <>
                           <button className="admin-btn admin-btn-primary" onClick={() => copy(p.id)}>

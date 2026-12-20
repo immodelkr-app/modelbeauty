@@ -291,6 +291,19 @@ export default function AdminLiveControlPage({ params }: { params: Promise<{ id:
     };
   }, [streamId]);
 
+  // ── 방송 시작 알림 신청자 명단 ─────────────────────────────
+  const [subscribers, setSubscribers] = useState<{ source: string; nickname: string; createdAt: string }[] | null>(null);
+  const toggleSubscribers = async () => {
+    if (subscribers) return setSubscribers(null);
+    try {
+      const result = await (await fetch(`/api/admin/live/${streamId}/subscribers`)).json();
+      if (!result.success) return alert(result.error ?? "신청자 명단을 불러오지 못했습니다.");
+      setSubscribers(result.data);
+    } catch {
+      alert("네트워크 오류가 발생했습니다.");
+    }
+  };
+
   // ── 방송 상태 변경 제어 ──────────────────────────────────
   const handleStatusChange = async (newStatus: "live" | "ended") => {
     // 실수로 종료하는 일을 막기 위해 시작 시각·진행 시간을 함께 보여준다 (live_streams엔 예정 종료시각 컬럼이 없음)
@@ -608,11 +621,26 @@ export default function AdminLiveControlPage({ params }: { params: Promise<{ id:
           <p style={{ color: "#6b7280", fontSize: "0.875rem", marginTop: "4px" }}>
             {stream.title} ({stream.streamerName})
             {typeof stream.subscriberCount === "number" && stream.subscriberCount > 0 && (
-              <span style={{ marginLeft: "0.75rem", color: "#db2777", fontWeight: 700 }}>
-                🔔 알림 신청 {stream.subscriberCount}명
-              </span>
+              <button
+                type="button"
+                onClick={toggleSubscribers}
+                aria-expanded={!!subscribers}
+                style={{ marginLeft: "0.75rem", padding: 0, border: "none", background: "none", color: "#db2777", fontWeight: 700, cursor: "pointer", textDecoration: "underline" }}
+              >
+                🔔 알림 신청 {stream.subscriberCount}명 {subscribers ? "닫기" : "보기"}
+              </button>
             )}
           </p>
+          {subscribers && (
+            <ul style={{ listStyle: "none", margin: "0.5rem 0 0", padding: "0.5rem 0.75rem", maxHeight: 220, overflowY: "auto", fontSize: "0.8125rem", background: "#fff", border: "1px solid #f9a8d4", borderRadius: 8 }}>
+              {subscribers.map((s, i) => (
+                <li key={i} style={{ padding: "0.2rem 0" }}>
+                  <strong>{s.nickname}</strong>
+                  <span style={{ color: "#6b7280" }}> · {s.source} · {new Date(s.createdAt).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", dateStyle: "short", timeStyle: "short" })}</span>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
         <div style={{ display: "flex", gap: "0.5rem" }}>
           <button

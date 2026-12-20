@@ -3,6 +3,7 @@
 
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 import { adminPushTokens, crewPushTokens, pushTokens, reportRequestMessage, ADMIN_BROADCAST_URL } from "@/lib/crew-notify";
+import { signMocaTicket } from "@/lib/moca-ticket";
 import { CONFIRMED_STATUSES, dueAlerts, hasAppResult, locationText, matchAppStreams } from "@/lib/external-activity";
 
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -82,6 +83,54 @@ export async function sendBroadcastAlerts() {
     }
   }
   return { sent };
+}
+
+/** 방송 시작 알림을 신청한 회원에게만 푸시 (아임모델 라이브 신청자 → 이 앱, 모카 신청자 → 모카앱). 한 방송당 한 번만 */
+async function notifySubscribers(streamId: string) {
+  const admin = createSupabaseAdmin();
+  const [stream, app, moca] = await Promise.all([
+    admin.from("live_streams").select("title, streamer_name").eq("id", streamId).single(),
+    admin.from("live_stream_subscriptions").select("master_user_id").eq("stream_id", streamId),
+    admin.from("live_stream_moca_subscriptions").select("nickname").eq("stream_id", streamId),
+  ]);
+  const error = stream.error ?? app.error ?? moca.error;
+  if (error) throw error;
+  if (!app.data!.length && !moca.data!.length) return;
+
+  const { data: claimed, error: cErr } = await admin.from("broadcast_alerts").upsert({ key: `subscribers:${streamId}` }, { onConflict: "key", ignoreDuplicates: true }).select("key");
+  if (cErr) throw cErr;
+  if (!claimed?.length) return;
+
+  const title = `🔴 ${stream.data!.streamer_name || "아임모델"} 라이브가 시작됐어요!`;
+  const body = stream.data!.title as string;
+
+  const toApp = async () => {
+    if (!app.data!.length) return;
+    // shortcut: 신청자 id를 한 번에 조회, 한 방송 신청자가 수백 명을 넘으면 나눠서 조회
+    const { data, error: tErr } = await admin.from("push_tokens").select("fcm_token").eq("is_active", true).in("master_user_id", app.data!.map((s) => s.master_user_id));
+    if (tErr) throw tErr;
+    await pushTokens(admin, data.map((t) => t.fcm_token), { title, body, linkUrl: `https://www.modelbeauty.kr/live/${streamId}` });
+  };
+  const toMoca = async () => {
+    if (!moca.data!.length) return;
+    const res = await fetch("https://immoca.kr/api/live-alert", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ticket: signMocaTicket({ kind: "live-start", title, body, nicknames: moca.data!.map((s) => s.nickname) }) }),
+    });
+    if (!res.ok) throw new Error(`모카 푸시 요청 실패: ${res.status}`);
+  };
+  // 한쪽이 실패해도 다른 앱 신청자는 받는다
+  for (const r of await Promise.allSettled([toApp(), toMoca()])) if (r.status === "rejected") console.error("[notifySubscribers]", r.reason);
+}
+
+/** 방송이 시작된 직후(응답 후) 호출 */
+export async function notifySubscribersQuietly(streamId: string) {
+  try {
+    await notifySubscribers(streamId);
+  } catch (e) {
+    console.error("[notifySubscribers]", e);
+  }
 }
 
 /** 라이브 시작·종료 API에서 응답 후 호출. 알림 실패가 방송 제어에 영향을 주지 않는다 */

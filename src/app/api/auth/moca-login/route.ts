@@ -9,10 +9,10 @@
 // shortcut: 티켓은 60초 만료만 있고 1회용 처리는 없음(서버리스라 사용 기록 저장소가 없음).
 //           URL 유출로 인한 재사용이 우려되면 used_tickets 테이블로 jti 1회용 처리 추가.
 
-import { createHmac, timingSafeEqual } from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { syncMasterUser } from "@/lib/core-auth";
+import { verifyMocaTicket } from "@/lib/moca-ticket";
 import { createSupabaseAdmin, createSupabaseServerClient } from "@/lib/supabase/server";
 
 interface TicketPayload {
@@ -23,23 +23,8 @@ interface TicketPayload {
 }
 
 function verifyTicket(ticket: string | null): TicketPayload | null {
-  const secret = process.env.MOCA_TICKET_SECRET;
-  if (!secret || !ticket) return null;
-  const [body, sig] = ticket.split(".");
-  if (!body || !sig) return null;
-
-  const expected = createHmac("sha256", secret).update(body).digest();
-  const given = Buffer.from(sig, "base64url");
-  if (given.length !== expected.length || !timingSafeEqual(given, expected)) return null;
-
-  try {
-    const payload = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as TicketPayload;
-    if (typeof payload.exp !== "number" || Date.now() > payload.exp) return null;
-    if (!/^01\d{8,9}$/.test(payload.phone ?? "")) return null;
-    return payload;
-  } catch {
-    return null;
-  }
+  const payload = verifyMocaTicket<TicketPayload>(ticket);
+  return payload && /^01\d{8,9}$/.test(payload.phone ?? "") ? payload : null;
 }
 
 // 오픈 리다이렉트 방지: 아임모델 라이브 내부 경로("/...")만 허용

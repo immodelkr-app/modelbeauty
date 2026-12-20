@@ -5,8 +5,10 @@
 
 import { isStaffOrAdmin, requireStaff } from "@/lib/auth-admin";
 import { after } from "next/server";
-import { sendBroadcastAlertsQuietly } from "@/lib/broadcast-alerts";
+import { notifySubscribersQuietly, sendBroadcastAlertsQuietly } from "@/lib/broadcast-alerts";
 import { createSupabaseServerClient, createSupabaseAdmin } from "@/lib/supabase/server";
+
+export const maxDuration = 60; // 응답 후 신청자 푸시 발송 시간
 
 export async function GET(
   _request: Request,
@@ -80,10 +82,10 @@ export async function GET(
       .sort((a: any, b: any) => a.sortOrder - b.sortOrder);
 
     // 알림 구독자 수 (관리자 제어실 참고용)
-    const { count: subscriberCount } = await supabase
-      .from("live_stream_subscriptions")
-      .select("id", { count: "exact", head: true })
-      .eq("stream_id", id);
+    const [appSubs, mocaSubs] = await Promise.all([
+      admin.from("live_stream_subscriptions").select("id", { count: "exact", head: true }).eq("stream_id", id),
+      admin.from("live_stream_moca_subscriptions").select("stream_id", { count: "exact", head: true }).eq("stream_id", id),
+    ]);
 
     const streamData = {
       id: stream.id,
@@ -98,7 +100,7 @@ export async function GET(
       activeProductId: stream.active_product_id,
       pinnedMessage: stream.pinned_message ?? null,
       viewerCount: stream.viewer_count,
-      subscriberCount: subscriberCount ?? 0,
+      subscriberCount: (appSubs.count ?? 0) + (mocaSubs.count ?? 0),
       createdAt: stream.created_at,
       startedAt: stream.started_at,
       endedAt: stream.ended_at,
@@ -179,6 +181,7 @@ export async function PATCH(
       if (updateError) throw updateError;
     }
     if (updatePayload.started_at || updatePayload.ended_at) after(sendBroadcastAlertsQuietly);
+    if (updatePayload.started_at) after(() => notifySubscribersQuietly(id));
 
     // 2. 상품 매핑 정보 업데이트
     if (productIds !== undefined) {

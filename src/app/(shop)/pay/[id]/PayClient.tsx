@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
+import { MIN_POINTS, maxPoints, pointError } from "@/lib/personal-pay";
 
 const box: React.CSSProperties = {
   maxWidth: 480,
@@ -26,18 +28,38 @@ export default function PayClient({
   amount,
   status,
   failMessage,
+  pointRatio,
+  balance,
 }: {
   id: string;
   title: string;
   amount: number;
   status: string;
   failMessage: string | null;
+  pointRatio: number;
+  balance: number | null;
 }) {
   const [form, setForm] = useState({ name: "", phone: "", address: "", deliveryMemo: "" });
   const [error, setError] = useState(failMessage ? `결제가 완료되지 않았습니다: ${failMessage}` : "");
   const [busy, setBusy] = useState(false);
+  const [pointsInput, setPointsInput] = useState("");
+  const [paidByPoints, setPaidByPoints] = useState(false);
+  const points = Number(pointsInput.replace(/\D/g, ""));
+  const max = maxPoints(amount, pointRatio, balance ?? 0);
+  const cardAmount = Math.max(0, amount - points);
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm({ ...form, [k]: e.target.value });
+
+  if (paidByPoints) {
+    return (
+      <div style={{ ...box, textAlign: "center" }}>
+        <div style={{ fontSize: "3rem" }}>✅</div>
+        <h1 style={{ fontSize: "1.3rem" }}>결제가 완료되었습니다</h1>
+        <p style={{ margin: "0.5rem 0" }}>{title}</p>
+        <p style={{ fontSize: "1.4rem", fontWeight: 800 }}>{amount.toLocaleString()}P 사용</p>
+      </div>
+    );
+  }
 
   if (status !== "pending") {
     return (
@@ -50,17 +72,23 @@ export default function PayClient({
 
   async function pay(e: React.FormEvent) {
     e.preventDefault();
-    setError("");
+    const invalid = pointError(points, amount, pointRatio, balance ?? 0);
+    setError(invalid ?? "");
+    if (invalid) return;
     setBusy(true);
     try {
       const res = await fetch(`/api/pay/${id}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form),
+        body: JSON.stringify({ ...form, points }),
       });
       const data = await res.json();
       if (!data.success) {
         setError(data.error);
+        return;
+      }
+      if (data.paid) {
+        setPaidByPoints(true);
         return;
       }
 
@@ -126,6 +154,51 @@ export default function PayClient({
       <label style={label}>배송 메모 (선택)</label>
       <input style={input} value={form.deliveryMemo} onChange={set("deliveryMemo")} maxLength={200} />
 
+      {pointRatio > 0 && (
+        <div style={{ marginTop: "1.25rem", padding: "1rem", background: "#f5f3ff", borderRadius: 12 }}>
+          {balance === null ? (
+            <>
+              <p style={{ margin: 0, fontWeight: 600 }}>포인트를 사용하시겠어요?</p>
+              <p style={{ margin: "0.3rem 0 0.6rem", fontSize: "0.9rem", color: "#666" }}>
+                로그인하면 보유한 포인트를 쓸 수 있어요.
+              </p>
+              <Link href={`/login?redirect=/pay/${id}`} style={{ color: "#7c3aed", fontWeight: 700 }}>
+                로그인하고 포인트 쓰기
+              </Link>
+            </>
+          ) : (
+            <>
+              <label htmlFor="pay-points" style={{ ...label, marginTop: 0 }}>포인트 사용</label>
+              <div style={{ display: "flex", gap: 8 }}>
+                <input
+                  id="pay-points"
+                  style={{ ...input, flex: 1, minWidth: 0 }}
+                  value={pointsInput}
+                  onChange={(e) => setPointsInput(e.target.value)}
+                  inputMode="numeric"
+                  placeholder="0"
+                  disabled={max < MIN_POINTS}
+                />
+                <button
+                  type="button"
+                  onClick={() => setPointsInput(String(max))}
+                  disabled={max < MIN_POINTS}
+                  style={{ padding: "0 1rem", borderRadius: 10, border: "1px solid #7c3aed", background: "#fff", color: "#7c3aed", fontWeight: 700 }}
+                >
+                  최대
+                </button>
+              </div>
+              <p style={{ margin: "0.5rem 0 0", fontSize: "0.9rem", color: "#666" }}>
+                보유 {balance.toLocaleString()}P ·{" "}
+                {max < MIN_POINTS
+                  ? `${MIN_POINTS.toLocaleString()}P부터 사용할 수 있어요`
+                  : `이 결제에 최대 ${max.toLocaleString()}P 사용 가능`}
+              </p>
+            </>
+          )}
+        </div>
+      )}
+
       {error && <p style={{ color: "#dc2626", marginTop: "1rem" }}>{error}</p>}
 
       <button
@@ -144,7 +217,7 @@ export default function PayClient({
           cursor: busy ? "default" : "pointer",
         }}
       >
-        {busy ? "결제창 여는 중..." : `${amount.toLocaleString()}원 결제하기`}
+        {busy ? "결제창 여는 중..." : cardAmount === 0 ? `${points.toLocaleString()}P로 결제하기` : `${cardAmount.toLocaleString()}원 결제하기`}
       </button>
     </form>
   );

@@ -1,10 +1,12 @@
 // ============================================================
-// /pay/[id] — 개인결제창 (비회원 결제, 링크만 있으면 접근)
+// /pay/[id] — 개인결제창 (비회원 카드 결제, 포인트는 로그인해야 사용)
 // ============================================================
 
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
-import { createSupabaseAdmin } from "@/lib/supabase/server";
+import { createSupabaseAdmin, createSupabaseServerClient } from "@/lib/supabase/server";
+import { getPointBalance } from "@/lib/core-auth";
+import { trustedMasterUserId } from "@/lib/session-user";
 import PayClient from "./PayClient";
 
 export const dynamic = "force-dynamic";
@@ -43,10 +45,24 @@ export default async function PersonalPayPage({
 
   const { data } = await createSupabaseAdmin()
     .from("personal_payments")
-    .select("id, title, amount, status")
+    .select("id, title, amount, status, point_ratio")
     .eq("id", id)
     .single();
   if (!data) notFound();
+
+  // null = 로그인 안 함
+  let balance: number | null = null;
+  if (data.point_ratio > 0 && data.status === "pending") {
+    const { data: { user } } = await (await createSupabaseServerClient()).auth.getUser();
+    if (user) {
+      balance = await getPointBalance(await trustedMasterUserId(user))
+        .then((b) => b.integratedPoints)
+        .catch((err) => {
+          console.error("[/pay] 포인트 조회 실패:", err);
+          return 0; // 조회가 안 돼도 카드 결제는 되게
+        });
+    }
+  }
 
   return (
     <PayClient
@@ -55,6 +71,8 @@ export default async function PersonalPayPage({
       amount={data.amount}
       status={data.status}
       failMessage={message ?? null}
+      pointRatio={data.point_ratio}
+      balance={balance}
     />
   );
 }

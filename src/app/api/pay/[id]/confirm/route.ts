@@ -4,7 +4,8 @@
 // ============================================================
 
 import { createSupabaseAdmin } from "@/lib/supabase/server";
-import { confirmPayment } from "@/lib/tosspayments";
+import { deductPoints } from "@/lib/core-auth";
+import { cancelPayment, confirmPayment } from "@/lib/tosspayments";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -31,16 +32,36 @@ export async function POST(
 
     // 성공 화면 새로고침 등으로 다시 호출된 경우
     if (pp.status === "paid" && pp.payment_key === paymentKey) {
-      return Response.json({ success: true, title: pp.title, amount: pp.amount, method: pp.payment_method });
+      return Response.json({ success: true, title: pp.title, amount: pp.amount, points: pp.point_amount });
     }
     if (pp.status !== "pending") {
       return Response.json({ success: false, error: "이미 결제됐거나 취소된 링크입니다." }, { status: 400 });
     }
-    if (pp.toss_order_id !== orderId || pp.amount !== Number(amount)) {
+    const cardAmount = pp.amount - pp.point_amount;
+    if (pp.toss_order_id !== orderId || cardAmount !== Number(amount)) {
       return Response.json({ success: false, error: "결제 금액 또는 주문 정보가 일치하지 않습니다." }, { status: 400 });
     }
 
-    const result = await confirmPayment({ paymentKey, orderId, amount: pp.amount });
+    const result = await confirmPayment({ paymentKey, orderId, amount: cardAmount });
+
+    if (pp.point_amount > 0) {
+      try {
+        await deductPoints({
+          masterUserId: pp.master_user_id,
+          amount: pp.point_amount,
+          description: `개인결제 포인트 사용 (${pp.title})`,
+        });
+      } catch (err) {
+        console.error("[pay/confirm] 포인트 차감 실패 → 카드 자동 취소:", id, err);
+        try {
+          await cancelPayment(result.paymentKey, { cancelReason: "포인트 차감 실패로 인한 자동 취소" });
+        } catch (cancelErr) {
+          console.error("[pay/confirm] 자동 취소 실패! 수동 취소 필요:", id, result.paymentKey, cancelErr);
+          return Response.json({ success: false, error: "포인트 사용에 실패했습니다. 카드 취소는 판매자에게 문의해주세요." }, { status: 502 });
+        }
+        return Response.json({ success: false, error: "포인트를 사용하지 못해 카드 결제를 취소했습니다. 다시 시도해주세요." }, { status: 502 });
+      }
+    }
 
     const { error: updErr } = await supabase
       .from("personal_payments")
@@ -49,6 +70,8 @@ export async function POST(
         payment_key: result.paymentKey,
         payment_method: result.method,
         paid_at: result.approvedAt,
+        point_amount: pp.point_amount,
+        master_user_id: pp.master_user_id,
       })
       .eq("id", id)
       .eq("status", "pending");
@@ -57,7 +80,7 @@ export async function POST(
       console.error("[pay/confirm] 승인 후 상태 저장 실패! 수동 확인 필요:", id, result.paymentKey, updErr);
     }
 
-    return Response.json({ success: true, title: pp.title, amount: pp.amount, method: result.method });
+    return Response.json({ success: true, title: pp.title, amount: pp.amount, points: pp.point_amount });
   } catch (err) {
     console.error("[POST /api/pay/[id]/confirm]", err);
     return Response.json(

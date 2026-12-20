@@ -10,7 +10,7 @@ import { useParams, useSearchParams } from "next/navigation";
 function SuccessContent() {
   const { id } = useParams<{ id: string }>();
   const sp = useSearchParams();
-  const [state, setState] = useState<{ ok?: boolean; msg?: string; title?: string; amount?: number }>({});
+  const [state, setState] = useState<{ ok?: boolean; msg?: string; title?: string; amount?: number; points?: number }>({});
   const called = useRef(false);
 
   useEffect(() => {
@@ -26,7 +26,7 @@ function SuccessContent() {
       }),
     })
       .then((r) => r.json())
-      .then((d) => setState(d.success ? { ok: true, title: d.title, amount: d.amount } : { ok: false, msg: d.error }))
+      .then((d) => setState(d.success ? { ok: true, title: d.title, amount: d.amount, points: d.points } : { ok: false, msg: d.error }))
       .catch(() => setState({ ok: false, msg: "결제 확인 중 오류가 발생했습니다." }));
   }, [id, sp]);
 
@@ -39,6 +39,7 @@ function SuccessContent() {
           <h1 style={{ fontSize: "1.3rem" }}>결제가 완료되었습니다</h1>
           <p style={{ margin: "0.5rem 0" }}>{state.title}</p>
           <p style={{ fontSize: "1.4rem", fontWeight: 800 }}>{state.amount?.toLocaleString()}원</p>
+          {!!state.points && <p style={{ color: "#666" }}>이 중 {state.points.toLocaleString()}P 사용</p>}
         </>
       )}
       {state.ok === false && (

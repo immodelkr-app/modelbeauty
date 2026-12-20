@@ -10,6 +10,8 @@ interface PersonalPayment {
   id: string;
   title: string;
   amount: number;
+  point_ratio: number;
+  point_amount: number;
   admin_memo: string | null;
   status: "pending" | "paid" | "canceled";
   customer_name: string | null;
@@ -28,7 +30,7 @@ const fmt = (s: string) => new Date(s).toLocaleString("ko-KR", { dateStyle: "sho
 export default function AdminPersonalPaymentsPage() {
   const [items, setItems] = useState<PersonalPayment[]>([]);
   const [loading, setLoading] = useState(true);
-  const [form, setForm] = useState({ title: "", amount: "", adminMemo: "" });
+  const [form, setForm] = useState({ title: "", amount: "", pointRatio: 0, adminMemo: "" });
   const [saving, setSaving] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
@@ -62,7 +64,7 @@ export default function AdminPersonalPaymentsPage() {
     const d = await res.json();
     setSaving(false);
     if (!d.success) return alert(d.error);
-    setForm({ title: "", amount: "", adminMemo: "" });
+    setForm({ title: "", amount: "", pointRatio: 0, adminMemo: "" });
     await load();
     copy(d.data.id);
   }
@@ -106,6 +108,20 @@ export default function AdminPersonalPaymentsPage() {
                 placeholder="59000"
                 required
               />
+            </div>
+            <div className="admin-field">
+              <label className="admin-label" htmlFor="pp-pointRatio">포인트 사용 한도</label>
+              <select
+                id="pp-pointRatio"
+                className="admin-input"
+                value={form.pointRatio}
+                onChange={(e) => setForm({ ...form, pointRatio: Number(e.target.value) })}
+              >
+                <option value={0}>사용 안 함 (카드만)</option>
+                <option value={30}>결제금액의 30%까지</option>
+                <option value={50}>결제금액의 50%까지</option>
+                <option value={100}>전액 가능</option>
+              </select>
             </div>
             <div className="admin-field">
               <label className="admin-label" htmlFor="pp-adminMemo">관리자 메모 (고객에겐 안 보임, 선택)</label>
@@ -157,7 +173,16 @@ export default function AdminPersonalPaymentsPage() {
                       <div style={{ fontWeight: 600 }}>{p.title}</div>
                       {p.admin_memo && <div style={{ fontSize: "0.8rem", color: "#888" }}>{p.admin_memo}</div>}
                     </td>
-                    <td style={{ whiteSpace: "nowrap" }}>{p.amount.toLocaleString()}원</td>
+                    <td style={{ whiteSpace: "nowrap" }}>
+                      {p.amount.toLocaleString()}원
+                      {p.status === "paid" && p.point_amount > 0 ? (
+                        <div style={{ fontSize: "0.75rem", color: "#888" }}>
+                          카드 {(p.amount - p.point_amount).toLocaleString()}원 + {p.point_amount.toLocaleString()}P
+                        </div>
+                      ) : (
+                        p.point_ratio > 0 && <div style={{ fontSize: "0.75rem", color: "#888" }}>포인트 {p.point_ratio}%까지</div>
+                      )}
+                    </td>
                     <td style={{ whiteSpace: "nowrap", color: STATUS_COLOR[p.status], fontWeight: 700 }}>
                       {STATUS_LABEL[p.status]}
                       {p.paid_at && <div style={{ fontSize: "0.75rem", color: "#888", fontWeight: 400 }}>{fmt(p.paid_at)}</div>}

@@ -39,7 +39,7 @@ function getEmbedUrl(url: string): { type: "youtube" | "vimeo" | "direct"; url: 
   if (!url) return { type: "direct", url: "" };
 
   // YouTube url matches (including shorts, embeds, and standard watch URLs)
-  const ytMatch = url.match(/(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/)([^"&?\/\s]{11})/i);
+  const ytMatch = url.match(/(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?|live)\/|.*[?&]v=)|youtu\.be\/)([^"&?\/\s]{11})/i);
   if (ytMatch && ytMatch[1]) {
     return { type: "youtube", url: `https://www.youtube.com/embed/${ytMatch[1]}` };
   }

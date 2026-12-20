@@ -2416,7 +2416,7 @@ function renderChatMessage(text: string, products: Product[], onMention: (p: Pro
 function getEmbedUrl(url: string): { type: "youtube" | "vimeo" | "direct"; url: string } {
   if (!url) return { type: "direct", url: "" };
 
-  const ytMatch = url.match(/(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?)\/|.*[?&]v=)|youtu\.be\/)([^"&?\/\s]{11})/i);
+  const ytMatch = url.match(/(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?|live)\/|.*[?&]v=)|youtu\.be\/)([^"&?\/\s]{11})/i);
   if (ytMatch && ytMatch[1]) {
     return { type: "youtube", url: `https://www.youtube.com/embed/${ytMatch[1]}` };
   }

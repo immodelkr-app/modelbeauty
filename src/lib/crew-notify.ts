@@ -18,6 +18,12 @@ export const reportRequestMessage = (title: string) => ({
   linkUrl: CREW_HOME_URL,
 });
 
+export const upcomingMessage = (title: string, start: string, place: string) => ({
+  title: "방송 일정 안내",
+  body: `${start} 시작 · ${place} · ${title}`,
+  linkUrl: CREW_HOME_URL,
+});
+
 /** 크루 → 로그인 계정 → 활성 푸시 토큰 (토큰은 master_user_id, 없으면 auth user id로 저장됨) */
 export async function crewPushTokens(admin: Admin, crewIds: string[]): Promise<Map<string, string[]>> {
   const out = new Map<string, string[]>();
@@ -107,7 +113,7 @@ export async function notifyCrews(
   if (via === "kakao") {
     // 친구톡은 채널을 친구추가한 크루에게만 도착한다. 링크는 본문 대신 버튼으로
     const r = await sendFriendTalkBulk(phones, `[아임모델 라이브]\n${msg.title}\n\n${msg.body}`, {
-      name: "바로 기재하기",
+      name: "크루 화면 열기",
       url: msg.linkUrl,
     });
     return { sent: r.succeeded, total };

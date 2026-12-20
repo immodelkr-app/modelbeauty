@@ -440,10 +440,11 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
   // 방송 시각이 지났는데 크루 기재가 없는 예정 방송
   const isAwaitingReport = (a: Activity) =>
     a.source !== "internal" && a.status === "scheduled" && !a.reported_at && Date.parse(a.scheduled_at) <= Date.now();
+  const isUpcoming = (a: Activity) => a.source !== "internal" && a.status === "scheduled" && Date.parse(a.scheduled_at) > Date.now();
   const [reminding, setReminding] = useState<string | null>(null);
   const handleRemind = async (a: Activity, via: string) => {
     const label = { push: "앱 알림", kakao: "카카오톡", sms: "문자" }[via];
-    if (!label || !confirm(`출연 크루에게 ${label}로 방송 결과 기재를 요청할까요?`)) return;
+    if (!label || !confirm(`출연 크루에게 ${label}로 ${isUpcoming(a) ? "방송 일정을 안내할까요" : "방송 결과 기재를 요청할까요"}?`)) return;
     setReminding(a.id);
     try {
       const res = await fetch(`/api/admin/external-activities/${a.id}/remind`, {
@@ -989,18 +990,18 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
                           {STATUS_LABEL[a.status] ?? a.status}
                         </span>
                         {a.status === "rejected" && a.reject_reason && <div style={{ marginTop: 4, fontSize: "0.72rem", color: "#6b7280" }}>{a.reject_reason}</div>}
-                        {isAwaitingReport(a) && (
+                        {(isAwaitingReport(a) || isUpcoming(a)) && (
                           <div style={{ marginTop: 4 }}>
-                            <span style={{ display: "inline-block", padding: "2px 8px", borderRadius: 9999, fontSize: "0.72rem", fontWeight: 700, background: "#fff7ed", color: "#c2410c" }}>기재 대기</span>
+                            {isAwaitingReport(a) && <span style={{ display: "inline-block", padding: "2px 8px", borderRadius: 9999, fontSize: "0.72rem", fontWeight: 700, background: "#fff7ed", color: "#c2410c" }}>기재 대기</span>}
                             <select
                               className="admin-input"
                               value=""
                               disabled={reminding === a.id}
                               onChange={(e) => handleRemind(a, e.target.value)}
-                              aria-label="기재 요청 보내기"
+                              aria-label={isUpcoming(a) ? "방송 일정 안내 보내기" : "기재 요청 보내기"}
                               style={{ display: "block", marginTop: 4, padding: "2px 6px", fontSize: "0.72rem", height: "auto", minWidth: 0, width: "auto" }}
                             >
-                              <option value="">{reminding === a.id ? "발송 중…" : "기재 요청 ▾"}</option>
+                              <option value="">{reminding === a.id ? "발송 중…" : isUpcoming(a) ? "일정 안내 ▾" : "기재 요청 ▾"}</option>
                               <option value="push">앱 알림</option>
                               <option value="kakao">카카오톡</option>
                               <option value="sms">문자</option>

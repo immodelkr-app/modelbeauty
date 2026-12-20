@@ -26,18 +26,13 @@ assert.equal(slotParts(slot("2026-12-20T09:00:00Z", "2026-12-20T11:30:00Z")).len
 assert.equal(slotParts(slot("2026-12-20T09:00:00Z", "2026-12-20T09:29:00Z")).length, "29분");
 assert.equal(slotParts(slot("2026-12-20T09:00:00Z")).length, "2시간");
 
-// 알림 시점
-const types = (u, at) => dueAlerts({ key: "k", stream: null, slot: null, ...u }, Date.parse(at)).map((x) => x.type);
-assert.deepEqual(types({ slot: base }, "2026-12-20T07:50:00Z"), []); // 70분 전
-assert.deepEqual(types({ slot: base }, "2026-12-20T08:00:00Z"), ["pre"]);
-assert.deepEqual(types({ slot: base }, "2026-12-20T09:05:00Z"), ["start"]);
-assert.deepEqual(types({ slot: base }, "2026-12-20T11:05:00Z"), ["end"]);
-assert.deepEqual(types({ slot: base }, "2026-12-20T12:30:00Z"), []); // 뒤늦게 보내지 않음
-const live = (status, started_at = null, ended_at = null) => ({ slot: base, stream: { status, started_at, ended_at } });
-assert.deepEqual(types(live("upcoming"), "2026-12-20T09:05:00Z"), []); // 앱 라이브는 실제 시작 전이면 안 보냄
-assert.deepEqual(types(live("live", "2026-12-20T09:10:00Z"), "2026-12-20T09:10:01Z"), ["start"]);
-assert.deepEqual(types(live("live", "2026-12-20T09:10:00Z"), "2026-12-20T11:05:00Z"), []); // 예정 종료가 지나도 방송 중
-assert.deepEqual(types(live("ended", "2026-12-20T09:10:00Z", "2026-12-20T11:20:00Z"), "2026-12-20T11:20:01Z"), ["end"]);
+// 알림 시점: 실제 시작·종료만, 예정 시각만으로는 보내지 않는다
+const types = (status, started_at, ended_at, at) => dueAlerts({ key: "k", stream: { status, started_at, ended_at } }, Date.parse(at)).map((x) => x.type);
+assert.deepEqual(types("upcoming", null, null, "2026-12-20T09:05:00Z"), []);
+assert.deepEqual(types("live", "2026-12-20T09:10:00Z", null, "2026-12-20T09:10:01Z"), ["start"]);
+assert.deepEqual(types("live", "2026-12-20T09:10:00Z", null, "2026-12-20T11:05:00Z"), []); // 방송 중
+assert.deepEqual(types("ended", "2026-12-20T09:10:00Z", "2026-12-20T11:20:00Z", "2026-12-20T11:20:01Z"), ["end"]);
+assert.deepEqual(types("ended", "2026-12-20T09:10:00Z", "2026-12-20T11:20:00Z", "2026-12-20T12:30:00Z"), []); // 뒤늦게 보내지 않음
 
 // 크루가 앱 채널을 고르기만 하면 자동 짝짓기 대상, 연결·수기 결과가 있으면 제외
 const ch = (over = {}) => ({ platform: "modelbeauty", live_stream_id: null, sales: null, views: null, ...over });

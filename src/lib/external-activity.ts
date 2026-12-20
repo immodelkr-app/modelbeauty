@@ -175,23 +175,17 @@ export function matchAppStreams(
   return matched;
 }
 
-// 지금 보내야 할 방송 알림. 1시간 안에 일어난 시작·종료만 (크론이 밀려도 보내되, 지난 방송에 뒤늦게 보내지 않음)
-// 앱 라이브(stream)가 있으면 실제 시작·종료만 기준으로 삼는다
+// 지금 보내야 할 방송 알림. 앱 라이브의 실제 시작·종료만 기준으로 삼고, 예정 시각만으로는 보내지 않는다.
+// 1시간 안에 일어난 것만 (지난 방송에 뒤늦게 보내지 않음)
 export function dueAlerts(
-  u: { key: string; slot: Slot | null; stream: { status: string; started_at: string | null; ended_at: string | null } | null },
+  u: { key: string; stream: { status: string; started_at: string | null; ended_at: string | null } },
   now: number
-): { type: "pre" | "start" | "end"; key: string }[] {
-  const HOUR = 3600_000;
-  const ms = (v: string | null | undefined) => (v ? Date.parse(v) : null);
-  const planned = ms(u.slot?.scheduled_at);
-  const start = u.stream ? ms(u.stream.started_at) : planned;
-  const end = u.stream ? (u.stream.status === "ended" && u.stream.started_at ? ms(u.stream.ended_at) : null) : u.slot && slotEnd(u.slot);
-  const recent = (t: number | null) => t != null && t <= now && now - t < HOUR;
-  const out: { type: "pre" | "start" | "end"; key: string }[] = [];
-  // 시간이 바뀌면 새 시간으로 다시 알리도록 예정 시각을 키에 포함
-  if (planned != null && planned > now && planned - now <= HOUR && !u.stream?.started_at) out.push({ type: "pre", key: `pre:${u.key}:${planned}` });
-  if (recent(start)) out.push({ type: "start", key: `start:${u.key}` });
-  if (recent(end)) out.push({ type: "end", key: `end:${u.key}` });
+): { type: "start" | "end"; key: string }[] {
+  const recent = (v: string | null) => !!v && Date.parse(v) <= now && now - Date.parse(v) < 3600_000;
+  const { status, started_at, ended_at } = u.stream;
+  const out: { type: "start" | "end"; key: string }[] = [];
+  if (recent(started_at)) out.push({ type: "start", key: `start:${u.key}` });
+  if (status === "ended" && started_at && recent(ended_at)) out.push({ type: "end", key: `end:${u.key}` });
   return out;
 }
 

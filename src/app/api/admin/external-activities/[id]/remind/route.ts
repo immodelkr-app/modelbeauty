@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth-admin";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
-import { CREW_NOTIFY_VIA, notifyCrews, reportRequestMessage, type CrewNotifyVia } from "@/lib/crew-notify";
+import { CREW_NOTIFY_VIA, notifyCrews, reportRequestMessage, upcomingMessage, type CrewNotifyVia } from "@/lib/crew-notify";
+import { locationText, slotText } from "@/lib/external-activity";
 
-/** POST /api/admin/external-activities/[id]/remind  body: { via: "push" | "kakao" | "sms" } - 출연 크루에게 방송 결과 기재 요청 */
+/** POST /api/admin/external-activities/[id]/remind  body: { via: "push" | "kakao" | "sms" } - 출연 크루에게 시작 전이면 일정 안내, 지났으면 결과 기재 요청 */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const notAllowed = await requireAdmin();
   if (notAllowed) return notAllowed;
@@ -14,12 +15,15 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if (!CREW_NOTIFY_VIA.includes(via)) return NextResponse.json({ success: false, error: "발송 방법이 올바르지 않습니다." }, { status: 400 });
 
     const admin = createSupabaseAdmin();
-    const { data: act, error } = await admin.from("crew_external_activities").select("title, crew_ids").eq("id", id).maybeSingle();
+    const { data: act, error } = await admin.from("crew_external_activities").select("title, crew_ids, scheduled_at, ended_at, location_type, location_detail").eq("id", id).maybeSingle();
     if (error) throw error;
     if (!act) return NextResponse.json({ success: false, error: "방송을 찾을 수 없습니다." }, { status: 404 });
     if (!act.crew_ids?.length) return NextResponse.json({ success: false, error: "연결된 크루가 없습니다. 수정에서 크루를 선택해주세요." }, { status: 400 });
 
-    const data = await notifyCrews(admin, act.crew_ids, via, reportRequestMessage(act.title));
+    const msg = Date.parse(act.scheduled_at) > Date.now()
+      ? upcomingMessage(act.title, slotText(act).split("~")[0], locationText(act.location_type, act.location_detail))
+      : reportRequestMessage(act.title);
+    const data = await notifyCrews(admin, act.crew_ids, via, msg);
     return NextResponse.json({ success: true, data });
   } catch (error: any) {
     console.error("[POST /api/admin/external-activities/[id]/remind]", error);

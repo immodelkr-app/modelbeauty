@@ -28,6 +28,7 @@ export async function GET() {
     const { data: crews, error } = await admin
       .from("live_crews")
       .select("*")
+      .is("deleted_at", null)
       .order("created_at", { ascending: false });
 
     if (error) {

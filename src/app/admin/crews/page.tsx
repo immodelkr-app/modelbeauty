@@ -228,6 +228,19 @@ export default function AdminCrewsPage() {
     }
   };
 
+  const handleDelete = async (crew: LiveCrew) => {
+    if (!confirm(`"${crew.nickname}" 크루를 삭제할까요?\n목록에서 사라지고 크루 화면(/crew)에 들어갈 수 없게 됩니다.\n지난 방송·정산 기록은 그대로 남습니다.`)) return;
+    try {
+      const res = await fetch(`/api/admin/crews/${crew.id}`, { method: "DELETE" });
+      const result = await res.json();
+      if (!result.success) return alert(result.error ?? "크루 삭제에 실패했습니다.");
+      alert(result.kept ? "✅ 삭제되었습니다. 지난 방송·정산 기록은 남아 있습니다." : "✅ 완전히 삭제되었습니다.");
+      fetchCrews();
+    } catch {
+      alert("네트워크 오류가 발생했습니다.");
+    }
+  };
+
   // Handle decryption request for a specific crew member
   const handleDecrypt = async (crewId: string) => {
     if (decryptedValues[crewId]) {
@@ -405,6 +418,12 @@ export default function AdminCrewsPage() {
                               }}
                             >
                               {reissuingId === crew.id ? "⏳" : hasIvs ? "🔄 재발급" : "📡 채널 발급"}
+                            </button>
+                            <button
+                              onClick={() => handleDelete(crew)}
+                              className="admin-btn admin-btn-danger admin-btn-sm"
+                            >
+                              🗑️ 삭제
                             </button>
                           </div>
                         </td>

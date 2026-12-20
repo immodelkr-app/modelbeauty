@@ -90,8 +90,11 @@ export async function POST(request: NextRequest) {
       .limit(1)
       .maybeSingle();
     if (pErr) throw pErr;
+    // 삭제된 크루는 새 방송의 출연자(매출 분배 대상)에서 뺀다
+    const { data: active, error: aErr } = await admin.from("live_crews").select("id").in("id", prev?.crew_ids ?? [crew.id]).is("deleted_at", null);
+    if (aErr) throw aErr;
 
-    const { data, channels, error: invalid } = crewScheduleInput(body, { crew_label, crew_ids: prev?.crew_ids ?? [crew.id], status: "requested" });
+    const { data, channels, error: invalid } = crewScheduleInput(body, { crew_label, crew_ids: active.map((c) => c.id), status: "requested" });
     if (!data || !channels) return NextResponse.json({ success: false, error: invalid }, { status: 400 });
     const conflict = await findConflict(admin, data);
     if (conflict) return NextResponse.json({ success: false, error: `${slotText(conflict)}은 이미 예약된 시간입니다. 다른 시간을 선택해주세요.` }, { status: 409 });

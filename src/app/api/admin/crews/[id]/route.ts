@@ -130,3 +130,44 @@ export async function PUT(
     return NextResponse.json({ success: false, error: "서버 오류" }, { status: 500 });
   }
 }
+
+/** DELETE /api/admin/crews/[id] - 크루 삭제. 방송·정산 기록이 있으면 기록은 남기고 목록·로그인에서만 제외 */
+export async function DELETE(
+  _request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const notAllowed = await requireAdmin();
+  if (notAllowed) return notAllowed;
+
+  try {
+    const { id } = await params;
+    const admin = createSupabaseAdmin();
+
+    // FK가 ON DELETE CASCADE라 그냥 지우면 방송 연결·정산 이력까지 사라진다
+    const records = await Promise.all([
+      admin.from("live_stream_crews").select("crew_id").eq("crew_id", id).limit(1),
+      admin.from("crew_settlement_history").select("crew_id").eq("crew_id", id).limit(1),
+      admin.from("crew_external_activities").select("id").contains("crew_ids", [id]).limit(1),
+    ]);
+    for (const { error } of records) if (error) throw error;
+    const kept = records.some(({ data }) => data?.length);
+
+    const crews = admin.from("live_crews");
+    const { data, error } = kept
+      ? await crews.update({ deleted_at: new Date().toISOString(), auth_user_id: null }).eq("id", id).is("deleted_at", null).select("id")
+      : await crews.delete().eq("id", id).select("id");
+    if (error) throw error;
+    if (!data.length) return NextResponse.json({ success: false, error: "이미 삭제된 크루입니다." }, { status: 404 });
+
+    if (kept) {
+      // 완전 삭제 때의 FK 동작(SET NULL)과 같게 상품의 추천 크루도 비운다
+      const { error: pErr } = await admin.from("products").update({ recommender_crew_id: null }).eq("recommender_crew_id", id);
+      if (pErr) console.error("[DELETE /api/admin/crews/[id]] recommender:", pErr);
+    }
+
+    return NextResponse.json({ success: true, kept });
+  } catch (error) {
+    console.error("[DELETE /api/admin/crews/[id]]", error);
+    return NextResponse.json({ success: false, error: "크루 삭제에 실패했습니다." }, { status: 500 });
+  }
+}

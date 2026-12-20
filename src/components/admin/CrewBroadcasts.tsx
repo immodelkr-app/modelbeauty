@@ -79,7 +79,7 @@ interface SheetOrder {
   paid: boolean;
   shipped: boolean;
 }
-interface Crew { id: string; name: string; nickname: string | null }
+interface Crew { id: string; name: string; nickname: string | null; deleted_at: string | null }
 interface Vendor { id: string; name: string; is_active: boolean }
 interface Stream { id: string; title: string; scheduled_at: string | null }
 type FormChannel = { platform: string; live_stream_id: string; sales: string; views: string };
@@ -1058,7 +1058,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
               <div className="admin-field">
                 <span className="admin-label">출연 크루 (공동 방송이면 모두 선택)</span>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem 1rem" }}>
-                  {crews.map((c) => (
+                  {crews.filter((c) => !c.deleted_at || form.crew_ids.includes(c.id)).map((c) => (
                     <label key={c.id} style={{ display: "flex", alignItems: "center", gap: "0.3rem", fontSize: "0.85rem", cursor: "pointer" }}>
                       <input
                         type="checkbox"

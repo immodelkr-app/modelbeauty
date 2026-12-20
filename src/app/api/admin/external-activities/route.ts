@@ -22,7 +22,7 @@ export async function GET() {
         .select("submitted_at, crew_label, broadcast_date, product_name, quantity_text, quantity, option_text, unit_price, total, paid, shipped, synced_at")
         .order("submitted_at", { ascending: true })
         .limit(20000),
-      admin.from("live_crews").select("id, name, nickname").order("created_at"),
+      admin.from("live_crews").select("id, name, nickname, deleted_at").order("created_at"),
       admin.from("vendors").select("id, name, is_active").order("name"),
       admin.from("live_streams").select("id, title, status, scheduled_at, started_at, ended_at, created_at, viewer_count").order("created_at", { ascending: false }).limit(500),
       admin.from("live_stream_crews").select("stream_id, crew_id"),

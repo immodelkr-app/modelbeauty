@@ -84,7 +84,8 @@ export async function POST(
 
         const { data: allCrews } = await supabase
           .from("live_crews")
-          .select("nickname, phone");
+          .select("nickname, phone")
+          .is("deleted_at", null);
 
         const matchedCrew = (allCrews ?? []).find(c => {
           const cleanCrewPhone = c.phone.replace(/[^0-9]/g, "");

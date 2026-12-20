@@ -98,7 +98,7 @@ export async function notifyCrews(
     return { sent, total };
   }
 
-  const { data: crews, error } = await admin.from("live_crews").select("phone").in("id", crewIds);
+  const { data: crews, error } = await admin.from("live_crews").select("phone").in("id", crewIds).is("deleted_at", null);
   if (error) throw error;
   const phones = (crews ?? []).map((c) => String(c.phone ?? "").replace(/\D/g, "")).filter((p) => p.length >= 10);
   if (!phones.length) return { sent: 0, total };

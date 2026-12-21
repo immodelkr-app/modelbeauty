@@ -90,3 +90,18 @@ export async function sendFriendTalkBulk(
   const succeeded = results.filter((r) => r.success).length;
   return { attempted: results.length, succeeded, failed: results.length - succeeded, results };
 }
+
+/**
+ * 결제 완료 시 운영자에게 친구톡 알림 (채널 친구가 아니면 문자로 대체 발송).
+ * 수신번호는 ADMIN_NOTIFY_PHONE 환경변수 — 공개 저장소라 코드에 번호를 적지 않는다.
+ * 실패해도 결제 흐름을 막지 않도록 예외를 삼킨다.
+ */
+export async function notifyAdminPayment(text: string): Promise<void> {
+  const phone = process.env.ADMIN_NOTIFY_PHONE;
+  if (!phone) return;
+  try {
+    await sendFriendTalkBulk([phone], text, undefined, true);
+  } catch (err) {
+    console.error("[notifyAdminPayment]", err);
+  }
+}

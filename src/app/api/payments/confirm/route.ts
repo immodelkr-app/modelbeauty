@@ -8,6 +8,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { confirmPayment, cancelPayment } from "@/lib/tosspayments";
 import { deductPoints, rewardPoints, useCoupon } from "@/lib/core-auth";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
+import { notifyAdminPayment } from "@/lib/kakao-friendtalk";
 
 export async function POST(request: NextRequest) {
   const supabase = createSupabaseAdmin();
@@ -198,6 +199,11 @@ export async function POST(request: NextRequest) {
     } catch (e) {
       console.error("[payments/confirm] 알림 발송 중 모듈 오류:", e);
     }
+
+    // 8. 운영자 결제 알림
+    await notifyAdminPayment(
+      `[아임모델 라이브] 새 주문 결제\n- 주문번호: ${order.order_number}\n- 주문자: ${order.recipient_name}\n- 결제금액: ${Number(amount).toLocaleString()}원`
+    );
 
     return NextResponse.json({
       success: true,

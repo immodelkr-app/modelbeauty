@@ -6,6 +6,7 @@
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 import { deductPoints, rewardPoints } from "@/lib/core-auth";
 import { cancelPayment, confirmPayment } from "@/lib/tosspayments";
+import { notifyAdminPayment } from "@/lib/kakao-friendtalk";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -96,6 +97,10 @@ export async function POST(
       }
       return Response.json({ success: false, error: "이미 결제됐거나 취소된 링크라 이번 결제는 취소했습니다." }, { status: 409 });
     }
+
+    await notifyAdminPayment(
+      `[아임모델 라이브] 개인결제 완료\n- 항목: ${pp.title}\n- 결제자: ${pp.customer_name ?? "-"}\n- 금액: ${Number(pp.amount).toLocaleString()}원`
+    );
 
     return Response.json({ success: true, title: pp.title, amount: pp.amount, points: pp.point_amount });
   } catch (err) {

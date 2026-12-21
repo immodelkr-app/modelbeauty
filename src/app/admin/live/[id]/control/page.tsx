@@ -9,6 +9,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import MultiImageUploader from "@/components/admin/MultiImageUploader";
 import RpsGamePanel from "@/components/admin/RpsGamePanel";
+import AuctionPanel from "@/components/admin/AuctionPanel";
 
 interface Product {
   id: string;
@@ -987,6 +988,8 @@ export default function AdminLiveControlPage({ params }: { params: Promise<{ id:
               )}
             </div>
           </div>
+
+          <AuctionPanel streamId={streamId} isLive={stream.status === "live"} />
 
           <RpsGamePanel
             streamId={streamId}

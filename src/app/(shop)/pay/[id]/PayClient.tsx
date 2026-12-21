@@ -30,6 +30,7 @@ export default function PayClient({
   failMessage,
   pointRatio,
   balance,
+  backUrl,
 }: {
   id: string;
   title: string;
@@ -38,6 +39,8 @@ export default function PayClient({
   failMessage: string | null;
   pointRatio: number;
   balance: number | null;
+  /** 경매 낙찰 결제면 방송 화면 주소 */
+  backUrl: string | null;
 }) {
   const [form, setForm] = useState({ name: "", phone: "", address: "", deliveryMemo: "" });
   const [error, setError] = useState(failMessage ? `결제가 완료되지 않았습니다: ${failMessage}` : "");
@@ -57,6 +60,7 @@ export default function PayClient({
         <h1 style={{ fontSize: "1.3rem" }}>결제가 완료되었습니다</h1>
         <p style={{ margin: "0.5rem 0" }}>{title}</p>
         <p style={{ fontSize: "1.4rem", fontWeight: 800 }}>{amount.toLocaleString()}P 사용</p>
+        {backUrl && <Link href={backUrl} style={{ color: "#7c3aed", fontWeight: 700 }}>방송으로 돌아가기</Link>}
       </div>
     );
   }
@@ -66,6 +70,7 @@ export default function PayClient({
       <div style={{ ...box, textAlign: "center" }}>
         <h1 style={{ fontSize: "1.25rem" }}>{status === "paid" ? "이미 결제가 완료된 링크입니다" : "취소된 결제 링크입니다"}</h1>
         <p style={{ color: "#666" }}>문의사항은 판매자에게 연락해주세요.</p>
+        {backUrl && <Link href={backUrl} style={{ color: "#7c3aed", fontWeight: 700 }}>방송으로 돌아가기</Link>}
       </div>
     );
   }
@@ -103,7 +108,7 @@ export default function PayClient({
         amount: { currency: "KRW", value: data.amount },
         orderId: data.orderId,
         orderName: data.title,
-        successUrl: `${window.location.origin}/pay/${id}/success`,
+        successUrl: `${window.location.origin}/pay/${id}/success${backUrl ? `?back=${encodeURIComponent(backUrl)}` : ""}`,
         failUrl: `${window.location.origin}/pay/${id}`,
         customerName: form.name.trim(),
         customerMobilePhone: form.phone.replace(/\D/g, ""),

@@ -46,17 +46,33 @@ export async function POST(
     }
 
     const supabase = createSupabaseAdmin();
+    const { data: link } = await supabase
+      .from("personal_payments")
+      .select("amount, point_ratio, bidder_id, pay_due_at")
+      .eq("id", id)
+      .single();
+    if (!link) {
+      return Response.json({ success: false, error: "결제 링크를 찾을 수 없습니다." }, { status: 404 });
+    }
+
     let masterUserId: string | null = null;
-    if (points !== 0) {
+    if (points !== 0 || link.bidder_id) {
       const { data: { user } } = await (await createSupabaseServerClient()).auth.getUser();
       if (!user) {
-        return Response.json({ success: false, error: "포인트를 사용하려면 로그인해주세요." }, { status: 401 });
-      }
-      const { data: link } = await supabase.from("personal_payments").select("amount, point_ratio").eq("id", id).single();
-      if (!link) {
-        return Response.json({ success: false, error: "결제 링크를 찾을 수 없습니다." }, { status: 404 });
+        return Response.json({ success: false, error: "로그인해주세요." }, { status: 401 });
       }
       masterUserId = await trustedMasterUserId(user);
+    }
+    // 경매 낙찰 링크: 낙찰자 본인만, 30분 기한 안에만
+    if (link.bidder_id) {
+      if (masterUserId !== link.bidder_id) {
+        return Response.json({ success: false, error: "낙찰자 본인만 결제할 수 있습니다." }, { status: 403 });
+      }
+      if (link.pay_due_at && Date.parse(link.pay_due_at) < Date.now()) {
+        return Response.json({ success: false, error: "결제 기한(30분)이 지났습니다." }, { status: 400 });
+      }
+    }
+    if (points !== 0 && masterUserId) {
       const { integratedPoints: balance } = await getPointBalance(masterUserId);
       const invalid = pointError(points, link.amount, link.point_ratio, balance);
       if (invalid) return Response.json({ success: false, error: invalid }, { status: 400 });

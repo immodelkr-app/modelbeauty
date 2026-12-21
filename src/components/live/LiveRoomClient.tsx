@@ -10,6 +10,7 @@ import Image from "next/image";
 import type Hls from "hls.js";
 import { useAuthStore } from "@/store/auth.store";
 import RpsGameCard from "./RpsGameCard";
+import AuctionCard from "./AuctionCard";
 
 interface Product {
   id: string;
@@ -965,6 +966,7 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
             <h3>실시간 채팅</h3>
           </div>
 
+          <AuctionCard streamId={stream.id} isLoggedIn={isLoggedIn} />
           <RpsGameCard streamId={stream.id} hostName={stream.streamerName} isLoggedIn={isLoggedIn} />
 
           {/* 미니게임: 선착순 댓글 이벤트 — 정답 키워드는 방송에서 구두로만 안내됨 */}

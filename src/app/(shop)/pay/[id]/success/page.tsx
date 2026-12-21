@@ -12,6 +12,8 @@ function SuccessContent() {
   const sp = useSearchParams();
   const [state, setState] = useState<{ ok?: boolean; msg?: string; title?: string; amount?: number; points?: number }>({});
   const called = useRef(false);
+  const back = sp.get("back");
+  const backUrl = back?.startsWith("/live/") ? back : null; // 경매 결제 → 방송 화면으로 (다른 주소는 무시)
 
   useEffect(() => {
     if (called.current) return;
@@ -40,6 +42,7 @@ function SuccessContent() {
           <p style={{ margin: "0.5rem 0" }}>{state.title}</p>
           <p style={{ fontSize: "1.4rem", fontWeight: 800 }}>{state.amount?.toLocaleString()}원</p>
           {!!state.points && <p style={{ color: "#666" }}>이 중 {state.points.toLocaleString()}P 사용</p>}
+          {backUrl && <a href={backUrl} style={{ color: "#7c3aed", fontWeight: 700 }}>방송으로 돌아가기</a>}
         </>
       )}
       {state.ok === false && (

@@ -2,7 +2,7 @@
 // /pay/[id] — 개인결제창 (비회원 카드 결제, 포인트는 로그인해야 사용)
 // ============================================================
 
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { createSupabaseAdmin, createSupabaseServerClient } from "@/lib/supabase/server";
 import { getPointBalance } from "@/lib/core-auth";
@@ -45,17 +45,26 @@ export default async function PersonalPayPage({
 
   const { data } = await createSupabaseAdmin()
     .from("personal_payments")
-    .select("id, title, amount, status, point_ratio")
+    .select("id, title, amount, status, point_ratio, bidder_id, live_auctions(stream_id)")
     .eq("id", id)
     .single();
   if (!data) notFound();
 
+  const { data: { user } } = await (await createSupabaseServerClient()).auth.getUser();
+  const me = user ? await trustedMasterUserId(user) : null;
+
+  // 경매 낙찰 링크: 낙찰자 본인만 열 수 있다 (다른 사람에게는 낙찰가를 보여주지 않음)
+  if (data.bidder_id) {
+    if (!me) redirect(`/login?redirect=/pay/${id}`);
+    if (me !== data.bidder_id) notFound();
+  }
+  const auction = data.live_auctions as unknown as { stream_id: string } | null;
+
   // null = 로그인 안 함
   let balance: number | null = null;
   if (data.point_ratio > 0 && data.status === "pending") {
-    const { data: { user } } = await (await createSupabaseServerClient()).auth.getUser();
-    if (user) {
-      balance = await getPointBalance(await trustedMasterUserId(user))
+    if (me) {
+      balance = await getPointBalance(me)
         .then((b) => b.integratedPoints)
         .catch((err) => {
           console.error("[/pay] 포인트 조회 실패:", err);
@@ -73,6 +82,7 @@ export default async function PersonalPayPage({
       failMessage={message ?? null}
       pointRatio={data.point_ratio}
       balance={balance}
+      backUrl={auction ? `/live/${auction.stream_id}` : null}
     />
   );
 }

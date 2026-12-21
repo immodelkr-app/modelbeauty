@@ -41,8 +41,8 @@ export async function POST(
     if (!/^01\d{8,9}$/.test(phone)) {
       return Response.json({ success: false, error: "휴대폰 번호를 정확히 입력해주세요." }, { status: 400 });
     }
-    if (!address || address.length > 300) {
-      return Response.json({ success: false, error: "배송지 주소를 입력해주세요." }, { status: 400 });
+    if (address.length > 300) {
+      return Response.json({ success: false, error: "배송지 주소가 너무 깁니다." }, { status: 400 });
     }
 
     const supabase = createSupabaseAdmin();
@@ -84,7 +84,7 @@ export async function POST(
       .update({
         customer_name: name,
         customer_phone: phone,
-        address,
+        address: address || null,
         delivery_memo: deliveryMemo.slice(0, 200) || null,
         toss_order_id: tossOrderId,
         point_amount: points,

@@ -42,7 +42,7 @@ export default function PayClient({
   /** 경매 낙찰 결제면 방송 화면 주소 */
   backUrl: string | null;
 }) {
-  const [form, setForm] = useState({ name: "", phone: "", address: "", deliveryMemo: "" });
+  const [form, setForm] = useState({ name: "", phone: "", deliveryMemo: "" });
   const [error, setError] = useState(failMessage ? `결제가 완료되지 않았습니다: ${failMessage}` : "");
   const [busy, setBusy] = useState(false);
   const [pointsInput, setPointsInput] = useState("");
@@ -131,7 +131,7 @@ export default function PayClient({
         {amount.toLocaleString()}원
       </p>
 
-      <label style={label}>받는 분 이름</label>
+      <label style={label}>이름</label>
       <input style={input} value={form.name} onChange={set("name")} required maxLength={50} autoComplete="name" />
 
       <label style={label}>휴대폰 번호</label>
@@ -143,17 +143,6 @@ export default function PayClient({
         inputMode="numeric"
         placeholder="01012345678"
         autoComplete="tel"
-      />
-
-      <label style={label}>배송지 주소</label>
-      <input
-        style={input}
-        value={form.address}
-        onChange={set("address")}
-        required
-        maxLength={300}
-        placeholder="도로명 주소와 동·호수까지 적어주세요"
-        autoComplete="street-address"
       />
 
       <label style={label}>배송 메모 (선택)</label>

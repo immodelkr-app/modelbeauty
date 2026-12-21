@@ -8,6 +8,9 @@ export const STATUSES = ["requested", "rejected", "scheduled", "done", "canceled
 // 확정된 방송만 시간대를 차지하고 매출·기재 대상이 된다
 export const CONFIRMED_STATUSES = ["scheduled", "done"];
 export const isConfirmed = (status: string) => CONFIRMED_STATUSES.includes(status);
+// 구글폼 크루 이름 ↔ 방송 크루 이름: 띄어쓰기·끝의 "라이브"는 무시 ("핸썸언니 라이브" = "핸썸언니")
+const crewKey = (label: string | null | undefined) => (label ?? "").replace(/\s+/g, "").replace(/라이브$/, "");
+export const sameCrew = (a: string | null | undefined, b: string | null | undefined) => crewKey(a) === crewKey(b);
 
 export type Slot = { scheduled_at: string; ended_at: string | null };
 const DAY_MS = 24 * 3600_000;

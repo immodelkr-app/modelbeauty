@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useMemo } from "react";
-import { LOCATIONS, LOCATION_LABEL, isConfirmed, locationText, overlaps, slotText } from "@/lib/external-activity";
+import { LOCATIONS, LOCATION_LABEL, isConfirmed, locationText, overlaps, sameCrew, slotText } from "@/lib/external-activity";
 import { shipFeeOf, settlementOf } from "@/lib/live-order-sheet";
 
 const PLATFORM_LABEL: Record<string, string> = {
@@ -195,7 +195,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
         .filter((a) => inScope(a.crew_label, localDate(a.scheduled_at)))
         .filter((a) => !isSales || (a.status !== "requested" && a.status !== "rejected"))
         // 외부/내부 보기에서는 해당 채널(외부는 구글폼 주문 포함)이 있는 방송만
-        .filter((a) => scope === "all" || scopedChannels(a).length > 0 || (scope === "external" && monthOrders.some((o) => o.crew_label === a.crew_label && o.broadcast_date === localDate(a.scheduled_at))))
+        .filter((a) => scope === "all" || scopedChannels(a).length > 0 || (scope === "external" && monthOrders.some((o) => sameCrew(o.crew_label, a.crew_label) &&o.broadcast_date === localDate(a.scheduled_at))))
         .sort((a, b) => b.scheduled_at.localeCompare(a.scheduled_at)),
     [activities, month, crewFilter, scope] // eslint-disable-line react-hooks/exhaustive-deps
   );
@@ -207,7 +207,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
   const crewNames = (a: Activity) => a.crew_ids.map((id) => { const c = crews.find((x) => x.id === id); return c ? c.nickname || c.name : "(삭제된 크루)"; }).join(" + ");
 
   // 활동 ↔ 주문 매칭: 같은 폼 크루 이름 + 같은 방송 날짜
-  const ordersOf = (a: Activity) => monthOrders.filter((o) => o.crew_label === a.crew_label && o.broadcast_date === localDate(a.scheduled_at));
+  const ordersOf = (a: Activity) => monthOrders.filter((o) => sameCrew(o.crew_label, a.crew_label) &&o.broadcast_date === localDate(a.scheduled_at));
 
   // 방송 매출 = 채널별(수기/앱 자동) + 구글폼 주문 중 입금완료분
   const metricsOf = (a: Activity) => {
@@ -274,7 +274,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
     return [...groups.entries()]
       .map(([key, list]) => {
         const [date, label] = key.split("|");
-        const acts = activities.filter((a) => isConfirmed(a.status) && a.crew_label === label && localDate(a.scheduled_at) === date);
+        const acts = activities.filter((a) => isConfirmed(a.status) && sameCrew(a.crew_label, label) &&localDate(a.scheduled_at) === date);
         // 같은 날 같은 크루 방송이 여러 건이면 주문을 나눌 수 없으므로 지급액은 합치고 수수료율은 먼저 입력된 방송 것을 쓴다
         const paid = acts.filter((a) => a.vendor_payout != null).map((a) => a.vendor_payout!);
         const payout = paid.length ? paid.reduce((t, v) => t + v, 0) : null;

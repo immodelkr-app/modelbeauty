@@ -17,6 +17,9 @@ interface ProductRow {
   salePrice: number | null;
   stockQuantity: number;
   isActive: boolean;
+  approvalStatus: "pending" | "approved" | "rejected";
+  rejectReason: string | null;
+  vendor: { id: string; name: string } | null;
   isFeatured: boolean;
   thumbnail: string | null;
   createdAt: string;
@@ -82,6 +85,24 @@ export default function AdminProductsPage() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ isActive: !current }),
     });
+    fetchProducts();
+  };
+
+  // 입점업체가 등록한 상품 승인/반려
+  const review = async (p: ProductRow, approve: boolean) => {
+    let body: object;
+    if (approve) {
+      if (!confirm(`"${p.name}"을(를) 승인하고 판매를 시작할까요?\n승인 전에 [수정]에서 카테고리·공급가(수수료율)를 확인하세요.`)) return;
+      body = { approvalStatus: "approved", isActive: true };
+    } else {
+      const reason = prompt(`"${p.name}" 반려 사유 (업체 화면에 보입니다)`);
+      if (reason === null) return;
+      body = { approvalStatus: "rejected", rejectReason: reason };
+    }
+    const res = await fetch(`/api/admin/products/${p.id}`, {
+      method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+    if (!res.ok) alert((await res.json()).error ?? "처리에 실패했습니다.");
     fetchProducts();
   };
 
@@ -222,6 +243,7 @@ export default function AdminProductsPage() {
           <option value="">전체 상태</option>
           <option value="active">판매중</option>
           <option value="inactive">비활성</option>
+          <option value="pending">업체 등록 승인대기</option>
         </select>
       </div>
 
@@ -269,7 +291,7 @@ export default function AdminProductsPage() {
                         </div>
                         <div>
                           <div style={{ fontWeight: 600, color: "#111827" }}>{p.name}</div>
-                          <div style={{ fontSize: "0.75rem", color: "#9ca3af" }}>/{p.slug}</div>
+                          <div style={{ fontSize: "0.75rem", color: "#9ca3af" }}>/{p.slug}{p.vendor && ` · 🏢 ${p.vendor.name}`}</div>
                         </div>
                       </div>
                     </td>
@@ -288,6 +310,17 @@ export default function AdminProductsPage() {
                       </span>
                     </td>
                     <td>
+                      {p.approvalStatus !== "approved" ? (
+                        <div style={{ display: "flex", flexDirection: "column", gap: "0.25rem", alignItems: "flex-start" }}>
+                          <span className={`admin-badge ${p.approvalStatus === "pending" ? "admin-badge-yellow" : "admin-badge-red"}`} title={p.rejectReason ?? ""}>
+                            {p.approvalStatus === "pending" ? "승인대기" : "반려"}
+                          </span>
+                          <div style={{ display: "flex", gap: "0.25rem" }}>
+                            <button onClick={() => review(p, true)} className="admin-btn admin-btn-primary admin-btn-sm">승인</button>
+                            {p.approvalStatus === "pending" && <button onClick={() => review(p, false)} className="admin-btn admin-btn-secondary admin-btn-sm">반려</button>}
+                          </div>
+                        </div>
+                      ) : (
                       <button
                         onClick={() => toggleActive(p.id, p.isActive)}
                         className={`admin-badge ${p.isActive ? "admin-badge-green" : "admin-badge-gray"}`}
@@ -296,6 +329,7 @@ export default function AdminProductsPage() {
                       >
                         {p.isActive ? "판매중" : "비활성"}
                       </button>
+                      )}
                     </td>
                     <td style={{ color: "#9ca3af", fontSize: "0.8125rem" }}>
                       {new Date(p.createdAt).toLocaleDateString("ko-KR")}

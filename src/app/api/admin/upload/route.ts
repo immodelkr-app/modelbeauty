@@ -6,6 +6,7 @@
 
 import { randomUUID } from "crypto";
 import { requireStaff } from "@/lib/auth-admin";
+import { getVendor } from "@/lib/auth-vendor";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 
 const ALLOWED_TYPES: Record<string, string> = {
@@ -17,8 +18,9 @@ const ALLOWED_TYPES: Record<string, string> = {
 const MAX_SIZE = 5 * 1024 * 1024; // 5MB
 
 export async function POST(request: Request) {
+  // 입점업체(/partner)도 상품 이미지 등록에 사용
   const notAllowed = await requireStaff();
-  if (notAllowed) return notAllowed;
+  if (notAllowed && (await getVendor()) instanceof Response) return notAllowed;
 
   try {
     const formData = await request.formData();

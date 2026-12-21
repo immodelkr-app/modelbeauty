@@ -19,6 +19,7 @@ interface Vendor {
   note: string | null;
   is_active: boolean;
   created_at: string;
+  auth_user_id: string | null;
 }
 
 const EMPTY_FORM = {
@@ -129,6 +130,40 @@ export default function AdminVendorsPage() {
     }
   };
 
+  // 업체 전용 화면(/partner) 로그인 계정 — 아이디·비밀번호는 업체에 따로 전달
+  const handleAccount = async (vendor: Vendor) => {
+    const call = async (method: string, body?: object) => {
+      const res = await fetch(`/api/admin/vendors/${vendor.id}/account`, {
+        method, headers: { "Content-Type": "application/json" }, body: body && JSON.stringify(body),
+      });
+      const result = await res.json();
+      if (!result.success) alert(result.error ?? "처리에 실패했습니다.");
+      return result.success as boolean;
+    };
+    try {
+      if (!vendor.auth_user_id) {
+        const loginId = prompt(`"${vendor.name}" 업체 로그인 아이디 (영문 소문자·숫자·_ 4~20자)`)?.trim();
+        if (!loginId) return;
+        const password = prompt("비밀번호 (8자 이상)");
+        if (!password) return;
+        if (await call("POST", { loginId, password })) {
+          alert(`✅ 계정을 만들었습니다.\n업체에 아래 정보를 전달하세요.\n\n로그인: ${window.location.origin}/login?mode=admin\n아이디: ${loginId}`);
+          fetchVendors();
+        }
+        return;
+      }
+      const action = prompt(`"${vendor.name}" 계정\n1 = 비밀번호 재설정\n2 = 계정 삭제`)?.trim();
+      if (action === "1") {
+        const password = prompt("새 비밀번호 (8자 이상)");
+        if (password && (await call("PATCH", { password }))) alert("✅ 비밀번호를 바꿨습니다.");
+      } else if (action === "2" && confirm("계정을 삭제하면 업체가 더 이상 로그인할 수 없습니다. 상품·정산 기록은 남습니다.")) {
+        if (await call("DELETE")) fetchVendors();
+      }
+    } catch {
+      alert("네트워크 오류가 발생했습니다.");
+    }
+  };
+
   const setF = (key: keyof typeof EMPTY_FORM, value: any) =>
     setForm((prev) => ({ ...prev, [key]: value }));
 
@@ -221,6 +256,13 @@ export default function AdminVendorsPage() {
                           className="admin-btn admin-btn-secondary admin-btn-sm"
                         >
                           ✏️ 수정
+                        </button>
+                        <button
+                          onClick={() => handleAccount(v)}
+                          className="admin-btn admin-btn-secondary admin-btn-sm"
+                          title="업체 전용 화면 로그인 계정"
+                        >
+                          {v.auth_user_id ? "🔑 계정" : "➕ 계정 발급"}
                         </button>
                         <button
                           onClick={() => handleDelete(v)}

@@ -17,7 +17,7 @@ export async function GET(request: Request) {
     const limit = parseInt(url.searchParams.get("limit") ?? "20", 10);
     const search = url.searchParams.get("search") ?? "";
     const categoryId = url.searchParams.get("categoryId") ?? "";
-    const status = url.searchParams.get("status") ?? ""; // active | inactive | all
+    const status = url.searchParams.get("status") ?? ""; // active | inactive | pending(업체 등록 승인대기) | all
     const offset = (page - 1) * limit;
 
     const admin = createSupabaseAdmin();
@@ -36,7 +36,7 @@ export async function GET(request: Request) {
       .from("products")
       .select(
         `id, name, slug, base_price, sale_price, stock_quantity,
-         is_active, is_featured, sku, images, created_at, updated_at,
+         is_active, is_featured, sku, images, created_at, updated_at, approval_status, reject_reason,
          vendor_id, vendor_cost_type, vendor_cost_rate, vendor_supply_price,
          categories!products_category_id_fkey ( id, name, slug ),
          product_categories ( categories ( id, name, slug ) ),
@@ -50,6 +50,7 @@ export async function GET(request: Request) {
     if (categoryFilterProductIds) query = query.in("id", categoryFilterProductIds.length > 0 ? categoryFilterProductIds : ["00000000-0000-0000-0000-000000000000"]);
     if (status === "active") query = query.eq("is_active", true);
     if (status === "inactive") query = query.eq("is_active", false);
+    if (status === "pending") query = query.eq("approval_status", "pending");
 
     const { data, error, count } = await query;
     if (error) throw error;
@@ -68,6 +69,8 @@ export async function GET(request: Request) {
         salePrice: p.sale_price,
         stockQuantity: p.stock_quantity,
         isActive: p.is_active,
+        approvalStatus: p.approval_status,
+        rejectReason: p.reject_reason,
         isFeatured: p.is_featured,
         sku: p.sku,
         thumbnail: (p.images as { url: string }[])?.[0]?.url ?? null,

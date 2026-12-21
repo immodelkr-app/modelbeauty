@@ -95,6 +95,8 @@ export async function PATCH(
       recommendationNote,
       relatedProductIds,
       pointRatio,
+      approvalStatus,
+      rejectReason,
     } = body;
 
     if (slug && !/^[a-z0-9-]+$/.test(slug)) {
@@ -143,6 +145,15 @@ export async function PATCH(
     if (recommenderCrewId !== undefined) updatePayload.recommender_crew_id = recommenderCrewId || null;
     if (recommendationNote !== undefined) updatePayload.recommendation_note = recommendationNote || null;
     if (pointRatio !== undefined) updatePayload.point_ratio = pointRatio;
+    // 입점업체 등록 상품 승인/반려
+    if (approvalStatus !== undefined) {
+      if (!["approved", "rejected"].includes(approvalStatus)) {
+        return Response.json({ success: false, error: "approvalStatus는 approved 또는 rejected여야 합니다." }, { status: 400 });
+      }
+      updatePayload.approval_status = approvalStatus;
+      updatePayload.reject_reason = approvalStatus === "rejected" ? String(rejectReason ?? "").trim() || null : null;
+      if (approvalStatus === "rejected") updatePayload.is_active = false;
+    }
 
     if (Object.keys(updatePayload).length === 0) {
       return Response.json(

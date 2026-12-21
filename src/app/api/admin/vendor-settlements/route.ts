@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth-admin";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
+import { vendorSalesLines } from "@/lib/vendor-settlement";
 
 /**
  * GET /api/admin/vendor-settlements — 업체 정산 내역 조회
@@ -60,6 +61,8 @@ export async function GET(request: NextRequest) {
       accountNumber: s.vendor?.account_number ?? "—",
       totalSales: s.total_sales,
       totalPayout: s.total_payout,
+      liveSales: s.live_sales,
+      livePayout: s.live_payout,
       payoutStatus: s.payout_status,
       note: s.note,
       createdAt: s.created_at,
@@ -96,123 +99,21 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const [yearStr, monthStr] = yearMonth.split("-");
-    const year = parseInt(yearStr);
-    const month = parseInt(monthStr);
-    const startDateStr = `${yearMonth}-01T00:00:00+09:00`;
-    const nextYear = month === 12 ? year + 1 : year;
-    const nextMonth = month === 12 ? 1 : month + 1;
-    const nextMonthStr = String(nextMonth).padStart(2, "0");
-    const endDateStr = `${nextYear}-${nextMonthStr}-01T00:00:00+09:00`;
-
     const admin = createSupabaseAdmin();
 
-    // 1. 해당 월의 구매확정 라이브 연계 주문의 order_items 조회 (상품 벤더 정보 포함)
-    const { data: orders, error: ordersErr } = await admin
-      .from("orders")
-      .select(`
-        id,
-        total_amount,
-        subtotal,
-        live_stream_id,
-        order_items (
-          id,
-          product_id,
-          unit_price,
-          quantity,
-          subtotal
-        )
-      `)
-      .eq("status", "confirmed")
-      .not("live_stream_id", "is", null)
-      .gte("created_at", startDateStr)
-      .lt("created_at", endDateStr);
+    // 1. 해당 월 구매확정 주문(앱 라이브 + 쇼핑몰)의 업체 상품 줄 → 업체별 합계
+    const vendorMap: Record<string, { totalSales: number; totalPayout: number; liveSales: number; livePayout: number }> = {};
+    for (const line of await vendorSalesLines(admin, yearMonth)) {
+      const v = (vendorMap[line.vendorId] ??= { totalSales: 0, totalPayout: 0, liveSales: 0, livePayout: 0 });
+      v.totalSales += line.sales;
+      v.totalPayout += line.payout;
+      if (line.channel === "live") {
+        v.liveSales += line.sales;
+        v.livePayout += line.payout;
+      }
+    }
 
-    if (ordersErr) throw ordersErr;
-
-    // 2. 관련 product의 vendor 정보 조회
-    const productIds = new Set<string>();
-    (orders ?? []).forEach((o: any) => {
-      (o.order_items ?? []).forEach((item: any) => {
-        if (item.product_id) productIds.add(item.product_id);
-      });
-    });
-
-    const { data: products, error: prodErr } = await admin
-      .from("products")
-      .select("id, vendor_id, vendor_cost_type, vendor_cost_rate, vendor_supply_price")
-      .in("id", Array.from(productIds));
-
-    if (prodErr) throw prodErr;
-
-    // product map
-    const productMap: Record<string, { vendorId: string | null; costType: string; costRate: number; supplyPrice: number }> = {};
-    (products ?? []).forEach((p: any) => {
-      productMap[p.id] = {
-        vendorId: p.vendor_id,
-        costType: p.vendor_cost_type,
-        costRate: Number(p.vendor_cost_rate),
-        supplyPrice: p.vendor_supply_price,
-      };
-    });
-
-    // 3. 방송별 크루 수수료율 조회
-    const streamIds = new Set<string>();
-    (orders ?? []).forEach((o: any) => { if (o.live_stream_id) streamIds.add(o.live_stream_id); });
-
-    const { data: streamCrews } = await admin
-      .from("live_stream_crews")
-      .select("stream_id, commission_rate")
-      .in("stream_id", Array.from(streamIds));
-
-    const streamCommissionMap: Record<string, number> = {};
-    (streamCrews ?? []).forEach((sc: any) => {
-      streamCommissionMap[sc.stream_id] = Number(sc.commission_rate);
-    });
-
-    // 4. 업체별 정산 계산
-    // vendorId -> { totalSales, totalPayout }
-    const vendorMap: Record<string, { totalSales: number; totalPayout: number }> = {};
-
-    (orders ?? []).forEach((order: any) => {
-      const orderSubtotal = order.subtotal ?? order.total_amount;
-      const orderTotal = order.total_amount ?? 0;
-      // 할인 비례 계수 (쿠폰/포인트 할인 배분)
-      const discountRatio = orderSubtotal > 0 ? orderTotal / orderSubtotal : 1;
-      const commissionRate = streamCommissionMap[order.live_stream_id] ?? 0;
-
-      (order.order_items ?? []).forEach((item: any) => {
-        const product = productMap[item.product_id];
-        if (!product || !product.vendorId) return;
-
-        const itemSales = (item.unit_price ?? 0) * (item.quantity ?? 1);
-        const adjustedSales = Math.floor(itemSales * discountRatio);
-
-        // 크루 수수료 먼저 차감
-        const crewCommission = Math.floor(adjustedSales * (commissionRate / 100));
-
-        // 업체 지급액 계산
-        let vendorPayout: number;
-        if (product.costType === "rate") {
-          vendorPayout = Math.floor(adjustedSales * (product.costRate / 100));
-        } else {
-          // 고정 공급가: 수량 반영, 할인 배분 미적용
-          vendorPayout = product.supplyPrice * (item.quantity ?? 1);
-        }
-
-        const vendorId = product.vendorId;
-        if (!vendorMap[vendorId]) {
-          vendorMap[vendorId] = { totalSales: 0, totalPayout: 0 };
-        }
-        vendorMap[vendorId].totalSales += adjustedSales;
-        vendorMap[vendorId].totalPayout += vendorPayout;
-
-        // 크루 수수료 로그 (참고용)
-        void crewCommission;
-      });
-    });
-
-    // 5. vendor_settlement_history upsert
+    // 2. vendor_settlement_history upsert
     // 이미 지급완료된 정산은 재계산으로 덮어쓰지 않음 (상태가 대기로 돌아가 이중 지급되는 것 방지)
     const { data: existingRows, error: existingErr } = await admin
       .from("vendor_settlement_history")
@@ -224,8 +125,8 @@ export async function POST(request: NextRequest) {
     );
     const existingVendorIds = new Set((existingRows ?? []).map((r: any) => r.vendor_id as string));
     // 주문 취소로 이번 계산에서 빠진 업체의 기존 내역은 0으로 갱신
-    const calc: Record<string, { totalSales: number; totalPayout: number }> = { ...vendorMap };
-    existingVendorIds.forEach((id) => { if (!calc[id]) calc[id] = { totalSales: 0, totalPayout: 0 }; });
+    const calc = { ...vendorMap };
+    existingVendorIds.forEach((id) => { if (!calc[id]) calc[id] = { totalSales: 0, totalPayout: 0, liveSales: 0, livePayout: 0 }; });
 
     const upsertRows = Object.entries(calc)
       .filter(([vendorId, v]) => (v.totalSales > 0 || existingVendorIds.has(vendorId)) && !paidVendorIds.has(vendorId))
@@ -234,6 +135,8 @@ export async function POST(request: NextRequest) {
         vendor_id: vendorId,
         total_sales: v.totalSales,
         total_payout: v.totalPayout,
+        live_sales: v.liveSales,
+        live_payout: v.livePayout,
         payout_status: "pending",
       }));
 

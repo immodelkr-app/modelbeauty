@@ -14,6 +14,8 @@ interface VendorSettlement {
   accountNumber: string;
   totalSales: number;
   totalPayout: number;
+  liveSales: number;
+  livePayout: number;
   payoutStatus: "pending" | "paid" | "withheld";
   note: string | null;
   createdAt: string;
@@ -30,6 +32,13 @@ const STATUS_COLOR: Record<string, { bg: string; color: string }> = {
   withheld: { bg: "#fee2e2", color: "#dc2626" },
 };
 
+interface Detail {
+  lines: { orderedAt: string; channel: "live" | "shop"; productName: string; quantity: number; sales: number; payout: number }[];
+  external: { title: string; scheduled_at: string; vendor_payout: number }[];
+}
+const won = (n: number) => `${n.toLocaleString()}원`;
+const day = (iso: string) => new Date(iso).toLocaleDateString("ko-KR", { month: "numeric", day: "numeric" });
+
 function getYearMonth() {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
@@ -41,6 +50,21 @@ export default function VendorSettlementsPage() {
   const [loading, setLoading] = useState(false);
   const [calculating, setCalculating] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  // 업체별 상세 (업체 화면 /partner 정산 탭과 같은 내용). 외부 방송만 있는 업체도 고를 수 있게 전체 업체 목록 사용
+  const [vendors, setVendors] = useState<{ id: string; name: string }[]>([]);
+  const [detailVendor, setDetailVendor] = useState("");
+  const [detail, setDetail] = useState<Detail | null>(null);
+
+  useEffect(() => {
+    fetch("/api/admin/vendors").then((r) => r.json()).then((j) => j.success && setVendors(j.data));
+  }, []);
+  useEffect(() => {
+    setDetail(null);
+    if (!detailVendor) return;
+    fetch(`/api/admin/vendor-settlements/detail?yearMonth=${yearMonth}&vendorId=${detailVendor}`)
+      .then((r) => r.json())
+      .then((j) => (j.success ? setDetail(j.data) : alert(j.error ?? "상세를 불러오지 못했습니다.")));
+  }, [detailVendor, yearMonth]);
 
   const fetchSettlements = useCallback(async (ym: string) => {
     setLoading(true);
@@ -187,7 +211,7 @@ export default function VendorSettlementsPage() {
               <p className="admin-empty-title">{yearMonth} 업체 정산 데이터 없음</p>
               <p className="admin-empty-desc">
                 &quot;정산 계산 실행&quot; 버튼을 눌러 해당 월의 정산을 계산하세요.<br />
-                (구매확정 상태의 라이브 연계 주문이 있어야 데이터가 생성됩니다)
+                (구매확정된 앱 라이브·쇼핑몰 주문이 있어야 데이터가 생성됩니다. 외부 방송은 방송 직후 입금이라 제외)
               </p>
             </div>
           ) : (
@@ -200,8 +224,8 @@ export default function VendorSettlementsPage() {
                   <th>업체명</th>
                   <th>담당자</th>
                   <th>정산 계좌</th>
-                  <th style={{ textAlign: "right" }}>총 매출</th>
-                  <th style={{ textAlign: "right" }}>지급액</th>
+                  <th style={{ textAlign: "right" }}>총 매출 (라이브 / 쇼핑몰)</th>
+                  <th style={{ textAlign: "right" }}>지급액 (라이브 / 쇼핑몰)</th>
                   <th style={{ textAlign: "right" }}>MB 기여</th>
                   <th>지급 상태</th>
                 </tr>
@@ -211,8 +235,8 @@ export default function VendorSettlementsPage() {
                   const mbContrib = s.totalSales - s.totalPayout;
                   const col = STATUS_COLOR[s.payoutStatus] ?? STATUS_COLOR.pending;
                   return (
-                    <tr key={s.id}>
-                      <td>
+                    <tr key={s.id} onClick={() => setDetailVendor(s.vendorId)} style={{ cursor: "pointer", background: detailVendor === s.vendorId ? "#eff6ff" : undefined }} title="눌러서 상세 보기">
+                      <td onClick={(e) => e.stopPropagation()}>
                         <input
                           type="checkbox"
                           checked={selectedIds.includes(s.id)}
@@ -230,9 +254,15 @@ export default function VendorSettlementsPage() {
                       </td>
                       <td style={{ textAlign: "right", fontWeight: 600 }}>
                         {s.totalSales.toLocaleString()}원
+                        <div style={{ fontSize: "0.72rem", color: "#6b7280", fontWeight: 400 }}>
+                          {s.liveSales.toLocaleString()} / {(s.totalSales - s.liveSales).toLocaleString()}
+                        </div>
                       </td>
                       <td style={{ textAlign: "right", fontWeight: 700, color: "#dc2626" }}>
                         {s.totalPayout.toLocaleString()}원
+                        <div style={{ fontSize: "0.72rem", color: "#6b7280", fontWeight: 400 }}>
+                          {s.livePayout.toLocaleString()} / {(s.totalPayout - s.livePayout).toLocaleString()}
+                        </div>
                       </td>
                       <td style={{ textAlign: "right", fontWeight: 700, color: mbContrib >= 0 ? "#15803d" : "#dc2626" }}>
                         {mbContrib.toLocaleString()}원
@@ -253,6 +283,70 @@ export default function VendorSettlementsPage() {
             </table>
           )}
         </div>
+      </div>
+      {/* 업체별 상세 */}
+      <div className="admin-card" style={{ marginTop: "1.5rem", padding: "1rem" }}>
+        <div style={{ display: "flex", gap: "0.75rem", alignItems: "center", flexWrap: "wrap", marginBottom: "0.75rem" }}>
+          <h2 style={{ fontWeight: 700, fontSize: "1rem" }}>업체별 상세 ({yearMonth})</h2>
+          <select className="admin-filter-select" value={detailVendor} onChange={(e) => setDetailVendor(e.target.value)}>
+            <option value="">업체 선택 (표의 줄을 눌러도 됩니다)</option>
+            {vendors.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+          </select>
+        </div>
+        {!detailVendor ? null : !detail ? (
+          <p style={{ color: "#9ca3af" }}>불러오는 중...</p>
+        ) : (
+          <div style={{ display: "grid", gap: "1rem" }}>
+            <div>
+              <h3 style={{ fontWeight: 600, marginBottom: "0.5rem" }}>
+                이번 달 정산 내역 — 구매확정 주문 {detail.lines.length}건 · 정산액 {won(detail.lines.reduce((a, l) => a + l.payout, 0))}
+              </h3>
+              {detail.lines.length === 0 ? <p style={{ color: "#9ca3af", fontSize: "0.875rem" }}>구매확정된 주문이 없습니다.</p> : (
+                <div className="admin-table-wrap">
+                  <table className="admin-table">
+                    <thead><tr><th>주문일</th><th>구분</th><th>상품</th><th>수량</th><th style={{ textAlign: "right" }}>판매액</th><th style={{ textAlign: "right" }}>정산액</th></tr></thead>
+                    <tbody>
+                      {detail.lines.map((l, i) => (
+                        <tr key={i}>
+                          <td>{day(l.orderedAt)}</td>
+                          <td>{l.channel === "live" ? "앱 라이브" : "쇼핑몰"}</td>
+                          <td>{l.productName}</td>
+                          <td>{l.quantity}</td>
+                          <td style={{ textAlign: "right" }}>{won(l.sales)}</td>
+                          <td style={{ textAlign: "right", fontWeight: 700 }}>{won(l.payout)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              <p style={{ fontSize: "0.75rem", color: "#9ca3af", marginTop: "0.25rem" }}>
+                현재 주문·상품 공급가 기준 계산입니다. 입금완료 처리된 정산 금액은 위 표가 기준입니다.
+              </p>
+            </div>
+            <div>
+              <h3 style={{ fontWeight: 600, marginBottom: "0.5rem" }}>
+                이번 달 입금완료 (외부 방송) — {detail.external.length}건 · {won(detail.external.reduce((a, x) => a + x.vendor_payout, 0))}
+              </h3>
+              {detail.external.length === 0 ? <p style={{ color: "#9ca3af", fontSize: "0.875rem" }}>완료 처리되고 업체 지급액이 적힌 외부 방송이 없습니다.</p> : (
+                <div className="admin-table-wrap">
+                  <table className="admin-table">
+                    <thead><tr><th>방송일</th><th>방송</th><th style={{ textAlign: "right" }}>공급가 입금액</th></tr></thead>
+                    <tbody>
+                      {detail.external.map((x, i) => (
+                        <tr key={i}>
+                          <td>{day(x.scheduled_at)}</td>
+                          <td>{x.title}</td>
+                          <td style={{ textAlign: "right", fontWeight: 700 }}>{won(x.vendor_payout)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
       </div>
     </>
   );

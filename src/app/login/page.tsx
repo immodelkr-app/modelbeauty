@@ -574,7 +574,8 @@ function LoginForm() {
       // AuthProvider가 자동으로 채운다 (여기서 중복 호출하지 않음)
       const isAdminEmail = data.user.email?.startsWith("admin") || ["staff", "admin", "super_admin"].includes(data.user.app_metadata?.role);
       markLoginAt();
-      router.push(isAdminEmail && redirectTo === "/" ? "/admin" : redirectTo);
+      if (data.user.app_metadata?.role === "vendor") router.push("/partner");
+      else router.push(isAdminEmail && redirectTo === "/" ? "/admin" : redirectTo);
       router.refresh();
     } catch {
       setError("네트워크 오류가 발생했습니다. 다시 시도해주세요.");

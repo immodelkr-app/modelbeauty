@@ -150,6 +150,12 @@ export async function POST(request: Request) {
     }
 
     let finalStreamUrl = streamUrl;
+    // 크루가 지정되면 크루 고정 채널을 쓴다 — 새 채널을 만들면 크루 프리즘에 저장된 스트림키와 달라 송출이 안 보인다
+    if (!finalStreamUrl && crewId) {
+      const { data: crew } = await createSupabaseAdmin()
+        .from("live_crews").select("ivs_playback_url").eq("id", crewId).single();
+      finalStreamUrl = crew?.ivs_playback_url ?? null;
+    }
     let ingestEndpoint = null;
     let streamKey = null;
     let channelArn = null;

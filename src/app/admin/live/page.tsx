@@ -741,6 +741,24 @@ export default function AdminLivePage() {
                       placeholder="크루 선택 시 자동 입력 / 직접 입력도 가능"
                       style={selectedCrewId && streamUrl ? { background: "#f0fdf4", color: "#15803d" } : undefined}
                     />
+                    {(() => {
+                      // 크루 프리즘엔 크루 고정 채널 키가 저장돼 있어, 주소가 다르면 시청 화면이 빈다
+                      const crewId = editingId ? streams.find((s) => s.id === editingId)?.crew?.id : null;
+                      const crew = crewId ? allCrews.find((c) => c.id === crewId) : null;
+                      if (!crew?.ivs_playback_url || streamUrl === crew.ivs_playback_url) return null;
+                      return (
+                        <p style={{ marginTop: "0.4rem", fontSize: "0.8rem", color: "#b91c1c" }}>
+                          ⚠️ {crew.nickname} 크루 채널과 다름 — 크루가 프리즘으로 송출해도 화면에 안 나옵니다.{" "}
+                          <button
+                            type="button"
+                            onClick={() => setStreamUrl(crew.ivs_playback_url!)}
+                            style={{ padding: "0.15rem 0.5rem", border: "1px solid #b91c1c", borderRadius: 6, background: "#fff", color: "#b91c1c", cursor: "pointer" }}
+                          >
+                            크루 채널로 맞추기
+                          </button>
+                        </p>
+                      );
+                    })()}
                   </div>
                   <div className="admin-field">
                     <label className="admin-label">녹화본 다시보기 주소 (Vimeo/R2 등)</label>

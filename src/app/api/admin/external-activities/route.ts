@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth-admin";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
+import { loadFormOrders } from "@/lib/live-form-orders";
+import { toSheetRows } from "@/lib/live-order-sheet";
 import { hasAppResult, matchAppStreams, parseActivity, parseTerms, saveChannels } from "@/lib/external-activity";
 
 /**
@@ -14,7 +16,7 @@ export async function GET() {
 
   try {
     const admin = createSupabaseAdmin();
-    const [acts, channels, orders, crews, vendors, streams, streamCrews, streamProducts] = await Promise.all([
+    const [acts, channels, orders, crews, vendors, streams, streamCrews, streamProducts, formOrders] = await Promise.all([
       admin.from("crew_external_activities").select("*").order("scheduled_at", { ascending: false }),
       admin.from("crew_external_activity_channels").select("*"),
       admin
@@ -27,6 +29,7 @@ export async function GET() {
       admin.from("live_streams").select("id, title, status, scheduled_at, started_at, ended_at, created_at, viewer_count").order("created_at", { ascending: false }).limit(500),
       admin.from("live_stream_crews").select("stream_id, crew_id"),
       admin.from("live_stream_products").select("stream_id, product:products(vendor_id)"),
+      loadFormOrders(admin),
     ]);
     const error = acts.error ?? channels.error ?? orders.error ?? crews.error ?? vendors.error ?? streams.error ?? streamCrews.error ?? streamProducts.error;
     if (error) throw error;
@@ -102,7 +105,7 @@ export async function GET() {
       success: true,
       data: {
         activities: [...(acts.data ?? []).map((a) => ({ ...a, source: "registered", channels: channelRows.filter((c) => c.activity_id === a.id) })), ...internal],
-        orders: orders.data ?? [],
+        orders: [...(orders.data ?? []), ...toSheetRows(formOrders)],
         crews: crews.data ?? [],
         vendors: vendors.data ?? [],
         streams: (streams.data ?? []).map(({ id, title, scheduled_at }) => ({ id, title, scheduled_at })),

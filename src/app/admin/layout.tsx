@@ -18,6 +18,7 @@ const NAV = [
   { href: "/admin/categories", label: "카테고리", icon: "🗂️" },
   { href: "/admin/orders", label: "주문 관리", icon: "📦", staff: true },
   { href: "/admin/personal-payments", label: "개인결제", icon: "💳", staff: true },
+  { href: "/admin/live-orders", label: "라이브 주문서", icon: "📝", staff: true },
   { href: "/admin/live", label: "라이브 관리", icon: "🎥", staff: true },
   { href: "/admin/users", label: "회원 관리", icon: "👥" },
   { href: "/admin/membership", label: "멤버십 등급", icon: "🏆" },
@@ -66,7 +67,7 @@ function AdminSidebar({ pathname, open, isStaff }: { pathname: string; open: boo
           const isActive =
             "exact" in item && item.exact
               ? pathname === item.href
-              : pathname.startsWith(item.href);
+              : pathname === item.href || pathname.startsWith(`${item.href}/`);
           return (
             <Link
               key={item.href}
@@ -132,6 +133,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       "/admin/categories": "카테고리",
       "/admin/orders": "주문 관리",
       "/admin/personal-payments": "개인결제",
+      "/admin/live-orders": "라이브 주문서",
       "/admin/live": "라이브 관리",
       "/admin/users": "회원 관리",
       "/admin/crews": "크루 관리",

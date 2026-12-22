@@ -1,13 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 import { getCrew, crewLabels } from "@/lib/auth-crew";
-import { CONFIRMED_STATUSES, crewScheduleInput, findConflict, sameCrew, saveChannels, slotText } from "@/lib/external-activity";
+import { CONFIRMED_STATUSES, crewScheduleInput, findConflict, isOrderOf, saveChannels, slotText } from "@/lib/external-activity";
 import { notifyAdminsOfRequest } from "@/lib/crew-notify";
-import { settlementOf } from "@/lib/live-order-sheet";
+import { kstDate, settlementOf, toSheetRows } from "@/lib/live-order-sheet";
+import { loadFormOrders } from "@/lib/live-form-orders";
 
-
-// 시트 주문의 방송날짜는 한국 날짜 — 서버(UTC)에서도 KST로 맞춘다
-const kstDate = (iso: string) => new Date(Date.parse(iso) + 9 * 3600_000).toISOString().slice(0, 10);
 
 /**
  * GET /api/crew/broadcasts - 로그인한 크루 본인이 출연하는 방송(최근 63일 + 예정 — 크루 홈의 지난달 합계가 항상 온전하도록 두 달치)
@@ -28,14 +26,15 @@ export async function GET() {
       .order("scheduled_at", { ascending: true });
     if (error) throw error;
 
-    // 이름 표기("…라이브" 유무)가 달라도 맞추려고 기간으로만 가져와 sameCrew로 거른다
+    // 이름 표기("…라이브" 유무)가 달라도 맞추려고 기간으로만 가져와 isOrderOf로 거른다
     const { data: orders, error: oErr } = acts?.length
       ? await admin.from("external_live_orders").select("crew_label, broadcast_date, unit_price, total, paid, shipped").gte("broadcast_date", since.slice(0, 10))
       : { data: [], error: null };
     if (oErr) throw oErr;
+    const allOrders = [...(orders ?? []), ...toSheetRows(await loadFormOrders(admin, (acts ?? []).map((a) => a.id)))];
 
     const data = (acts ?? []).map(({ crew_ids, crew_rate, house_rate, ...a }) => {
-      const mine = (orders ?? []).filter((o) => sameCrew(o.crew_label, a.crew_label) &&o.broadcast_date === kstDate(a.scheduled_at));
+      const mine = allOrders.filter((o) => isOrderOf(o, a, kstDate(a.scheduled_at)));
       // 업체 지급액·아임모델 수익은 크루에게 내려주지 않는다
       // 크루매출 = 판매가 × 총 수수료율(크루+아임모델). 아임모델 비율이 미입력이면 총율을 몰라 null
       const feeRate = crew_rate != null && house_rate != null ? Number(crew_rate) + Number(house_rate) : 0;

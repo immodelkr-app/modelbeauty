@@ -10,6 +10,7 @@ import { useAuthStore } from "@/store/auth.store";
 import { useWishlistStore } from "@/store/wishlist.store";
 import OrderCard from "@/components/mypage/OrderCard";
 import type { OrderStatus } from "@/types";
+import { crewMonth } from "@/lib/crew-month";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
   isBiometricBridgeAvailable,
@@ -193,11 +194,17 @@ export default function MypagePage() {
 
   // 크루로 연결된 계정이면 "크루 홈" 버튼 노출
   const [crewNickname, setCrewNickname] = useState<string | null>(null);
+  const [crewSales, setCrewSales] = useState<ReturnType<typeof crewMonth>[]>([]);
   useEffect(() => {
     if (!masterUser) return;
     fetch("/api/crew/me")
       .then((r) => r.json())
-      .then((res) => setCrewNickname(res.success && res.data ? res.data.nickname : null))
+      .then(async (res) => {
+        if (!res.success || !res.data) return setCrewNickname(null);
+        setCrewNickname(res.data.nickname);
+        const sales = await (await fetch("/api/crew/broadcasts")).json();
+        if (sales.success) setCrewSales([0, 1].map((ago) => crewMonth(sales.data.broadcasts, ago)));
+      })
       .catch(() => {});
   }, [masterUser ? masterUser.masterUserId : null]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -518,14 +525,26 @@ export default function MypagePage() {
       {crewNickname && (
         <Link
           href="/crew"
-          style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.75rem", margin: "0 0 1rem", padding: "1rem 1.25rem", borderRadius: 14, background: "linear-gradient(135deg, #111827, #374151)", color: "#fff", textDecoration: "none" }}
+          style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.75rem", margin: "0 0 0.5rem", padding: "1rem 1.25rem", borderRadius: 14, background: "linear-gradient(135deg, #111827, #374151)", color: "#fff", textDecoration: "none" }}
         >
           <span style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: 4 }}>
             <span style={{ fontSize: "0.8rem", opacity: 0.7, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>IM MODEL 크루 · {crewNickname}</span>
             <span style={{ fontSize: "1.15rem", fontWeight: 800, lineHeight: 1.3 }}>🎬 크루 홈</span>
             <span style={{ fontSize: "0.85rem", opacity: 0.85 }}>방송 일정 등록 · 결과 입력</span>
+            {crewSales.map((m) => (
+              <span key={m.label} style={{ fontSize: "0.9rem" }}>
+                {m.label} 방송 {m.list.length}회 · 판매 {m.sale.toLocaleString("ko-KR")}원 · 내 수수료 <b>{m.fee.toLocaleString("ko-KR")}원</b>{m.pending > 0 && ` (확인 중 ${m.pending}건)`}
+              </span>
+            ))}
           </span>
           <span aria-hidden="true" style={{ fontSize: "1.5rem", lineHeight: 1, opacity: 0.8, flexShrink: 0 }}>›</span>
+        </Link>
+      )}
+
+      {crewNickname && (
+        <Link href="/crew/shipping" style={{ display: "flex", justifyContent: "space-between", margin: "0 0 1rem", padding: "0.9rem 1.25rem", borderRadius: 14, border: "1px solid #d1d5db", background: "#fff", color: "#111827", fontWeight: 700, textDecoration: "none" }}>
+          <span>📦 배송 관리</span>
+          <span aria-hidden="true">›</span>
         </Link>
       )}
 

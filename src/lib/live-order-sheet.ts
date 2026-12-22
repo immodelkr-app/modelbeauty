@@ -102,3 +102,83 @@ export function parseSheetRow(cells: unknown[]): SheetOrderRow | null {
     shipped: toBool(cells[9]),
   };
 }
+
+// ============================================================
+// 앱 주문서(live_form_orders) → 구글폼 주문과 같은 모양으로 변환해 매출·정산 계산을 함께 쓴다
+// ============================================================
+
+export type AppOrder = {
+  id: string;
+  activity_id: string;
+  product_name: string;
+  option_text: string | null;
+  quantity: number;
+  phone: string;
+  amount: number | null;
+  paid_at: string | null;
+  paid_method: "cash" | "card" | null;
+  shipped_at: string | null;
+  canceled_at: string | null;
+  created_at: string;
+  payment: { status: string } | null;
+};
+
+// 방송날짜는 한국 날짜 — 서버(UTC)에서도 KST로 맞춘다
+export const kstDate = (iso: string) => new Date(Date.parse(iso) + 9 * 3600_000).toISOString().slice(0, 10);
+
+const linkPaid = (o: AppOrder) => o.payment?.status === "paid";
+export const isPaid = (o: AppOrder) => !!o.paid_at || linkPaid(o);
+
+/** 택배비를 부담하는 주문: 같은 방송 + 같은 연락처에서 1건 (입금된 첫 주문, 없으면 첫 주문) */
+export function shipBearers(orders: AppOrder[]): Set<string> {
+  const first = new Map<string, AppOrder>();
+  for (const o of [...orders].sort((a, b) => a.created_at.localeCompare(b.created_at))) {
+    if (o.canceled_at) continue;
+    const key = `${o.activity_id}|${o.phone}`;
+    const cur = first.get(key);
+    if (!cur || (!isPaid(cur) && isPaid(o))) first.set(key, o);
+  }
+  return new Set([...first.values()].map((o) => o.id));
+}
+
+/** orders에는 한 방송의 주문이 모두 들어 있어야 택배비가 한 번만 빠진다. 고객 정보는 내보내지 않는다 */
+export function toSheetRows(orders: (AppOrder & { activity: { crew_label: string; scheduled_at: string } })[]): (SheetOrderRow & { activity_id: string })[] {
+  const bearers = shipBearers(orders);
+  return orders.filter((o) => !o.canceled_at).map((o) => {
+    const card = linkPaid(o) || o.paid_method === "card";
+    return {
+      activity_id: o.activity_id,
+      submitted_at: o.created_at,
+      crew_label: o.activity.crew_label,
+      broadcast_date: kstDate(o.activity.scheduled_at),
+      product_name: o.product_name,
+      quantity_text: String(o.quantity),
+      quantity: o.quantity,
+      option_text: o.option_text,
+      unit_price: o.amount,
+      total: o.amount == null ? null : Math.round(o.amount * (card ? CARD_NET_RATE : 1)) - (bearers.has(o.id) ? SHIP_FEE : 0),
+      paid: isPaid(o),
+      shipped: !!o.shipped_at,
+    };
+  });
+}
+
+const itemKey = (o: AppOrder) => `${o.product_name}|${o.option_text ?? ""}`.toLowerCase().replace(/\s+/g, "");
+
+/** 같은 방송에서 같은 상품·옵션에 이미 넣은 금액으로 이 주문 금액(택배비 포함)을 계산. 없으면 null */
+export function suggestAmount(order: AppOrder, orders: AppOrder[], bearers: Set<string>): number | null {
+  const ship = (o: AppOrder) => (bearers.has(o.id) ? SHIP_FEE : 0);
+  for (const o of orders) {
+    if (o.id === order.id || o.canceled_at || !o.amount || o.activity_id !== order.activity_id || itemKey(o) !== itemKey(order)) continue;
+    const unit = (o.amount - ship(o)) / o.quantity;
+    if (unit > 0 && Number.isInteger(unit)) return unit * order.quantity + ship(order);
+  }
+  return null;
+}
+
+const CREW_PII_DAYS = 30;
+/** 크루에게 보이는 고객 정보: 발송 30일 뒤에는 가린다 (교환·반품 연락 기간만 노출) */
+export function crewCustomer(o: { customer_name: string; phone: string; address: string; shipped_at: string | null }, now = Date.now()) {
+  if (!o.shipped_at || now - Date.parse(o.shipped_at) < CREW_PII_DAYS * 86400_000) return { name: o.customer_name, phone: o.phone, address: o.address };
+  return { name: `${o.customer_name.slice(0, 1)}**`, phone: `***-****-${o.phone.slice(-4)}`, address: "발송 30일이 지나 가려졌습니다" };
+}

@@ -3,6 +3,7 @@
 import { Fragment, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { LOCATIONS, LOCATION_LABEL, isConfirmed, locationText, overlaps, slotParts, slotText } from "@/lib/external-activity";
+import { crewMonth } from "@/lib/crew-month";
 
 const PLATFORM_LABEL: Record<string, string> = {
   youtube: "유튜브", naver: "네이버 쇼핑라이브", coupang: "쿠팡 라이브", grip: "그립", modelbeauty: "아임모델 라이브 앱",
@@ -107,22 +108,10 @@ export default function CrewHomePage() {
   // 오늘 0시 이후 시작 = 예정 탭 (오늘 방송은 끝나도 예정 탭에서 바로 결과 입력 가능)
   const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
   const upcoming = broadcasts.filter((b) => Date.parse(b.scheduled_at) >= todayStart.getTime());
-  // 이번 달·지난달 내 매출 (확정 방송만, 입금완료된 구글폼 주문 기준)
+  // 이번 달·지난달 내 매출 (확정 방송만, 입금완료된 주문 기준)
   const monthly = [0, 1].map((ago) => {
-    const m = new Date(todayStart.getFullYear(), todayStart.getMonth() - ago, 1);
-    const list = broadcasts.filter((b) => {
-      const d = new Date(b.scheduled_at);
-      return isConfirmed(b.status) && d.getTime() <= Date.now() && d.getFullYear() === m.getFullYear() && d.getMonth() === m.getMonth();
-    });
-    return {
-      label: `${m.getMonth() + 1}월`,
-      count: list.length,
-      sale: list.reduce((t, b) => t + b.orders.sale, 0),
-      crewSales: list.reduce((t, b) => t + (b.orders.crewSales ?? 0), 0),
-      fee: list.reduce((t, b) => t + (b.orders.myFee?.amount ?? 0), 0),
-      shares: [...new Set(list.filter((b) => b.orders.sale > 0).map(feeText).filter(Boolean))].join(" · "),
-      pending: list.filter((b) => b.orders.sale > 0 && !b.orders.myFee).length,
-    };
+    const m = crewMonth(broadcasts, ago);
+    return { ...m, shares: [...new Set(m.list.filter((b) => b.orders.sale > 0).map(feeText).filter(Boolean))].join(" · ") };
   });
   const past = broadcasts.filter((b) => Date.parse(b.scheduled_at) < todayStart.getTime()).reverse();
   const list = tab === "upcoming" ? upcoming : past;
@@ -240,7 +229,7 @@ export default function CrewHomePage() {
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
               {monthly.map((m) => (
                 <div key={m.label} style={{ background: "#f9fafb", borderRadius: 12, padding: "0.75rem", fontSize: "0.82rem", color: "#4b5563", lineHeight: 1.6 }}>
-                  <div style={{ fontWeight: 700, color: "#111827" }}>{m.label} · 방송 {m.count}회</div>
+                  <div style={{ fontWeight: 700, color: "#111827" }}>{m.label} · 방송 {m.list.length}회</div>
                   <div style={{ marginTop: 4 }}>총 판매가</div>
                   <div style={{ fontWeight: 600, color: "#111827" }}>{won(m.sale)}</div>
                   <div>크루매출</div>
@@ -251,8 +240,12 @@ export default function CrewHomePage() {
                 </div>
               ))}
             </div>
-            <p style={{ margin: "0.5rem 0 0", fontSize: "0.75rem", color: "#6b7280" }}>입금이 확인된 구글폼 주문 기준입니다. 크루매출은 판매금액에서 업체 물건값을 뺀 수수료 매출입니다.</p>
+            <p style={{ margin: "0.5rem 0 0", fontSize: "0.75rem", color: "#6b7280" }}>입금이 확인된 주문 기준입니다. 크루매출은 판매금액에서 업체 물건값을 뺀 수수료 매출입니다.</p>
           </section>
+          <Link href="/crew/shipping" style={{ ...card, display: "flex", justifyContent: "space-between", marginBottom: "0.75rem", fontWeight: 700, color: "#111827", textDecoration: "none" }}>
+            <span>📦 배송 관리 <span style={{ fontWeight: 400, fontSize: "0.85rem", color: "#6b7280" }}>주소 확인 · 송장 입력</span></span>
+            <span aria-hidden="true">›</span>
+          </Link>
           <button
             onClick={() => openSchedule("new")}
             style={{ width: "100%", padding: "0.9rem", marginBottom: "0.75rem", borderRadius: 12, border: "2px dashed #db2777", background: "#fff", color: "#db2777", fontWeight: 700, fontSize: "1rem", cursor: "pointer" }}

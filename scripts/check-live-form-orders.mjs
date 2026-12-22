@@ -1,0 +1,45 @@
+// 실행: node scripts/check-live-form-orders.mjs
+import assert from "node:assert/strict";
+import { crewMonth } from "../src/lib/crew-month.ts";
+import { crewCustomer, settlementOf, shipBearers, suggestAmount, toSheetRows } from "../src/lib/live-order-sheet.ts";
+
+const base = { activity_id: "A", product_name: "12번", option_text: "블랙 L", quantity: 1, phone: "01011112222", amount: null, paid_at: null, paid_method: null, shipped_at: null, canceled_at: null, payment: null, activity: { crew_label: "핸썸언니", scheduled_at: "2026-12-22T15:30:00Z" } };
+const at = (n) => `2026-12-22T10:0${n}:00Z`;
+const cash = { ...base, id: "1", created_at: at(1), amount: 54000, paid_at: at(9), paid_method: "cash" };
+const bundled = { ...base, id: "2", created_at: at(2), amount: 100000, paid_at: at(9), paid_method: "cash" };
+const link = { ...base, id: "3", created_at: at(3), phone: "01033334444", amount: 140000, payment: { status: "paid" } };
+const refunded = { ...base, id: "4", created_at: at(4), phone: "01055556666", amount: 200000, payment: { status: "canceled" } };
+const canceled = { ...base, id: "5", created_at: at(0), canceled_at: at(9) };
+const all = [cash, bundled, link, refunded, canceled];
+
+const rows = toSheetRows(all);
+assert.deepEqual(rows.map((r) => [r.unit_price, r.total, r.paid]), [[54000, 50000, true], [100000, 100000, true], [140000, 129840, true], [200000, 196000, false]]);
+assert.equal(rows[0].broadcast_date, "2026-12-23"); // KST
+assert.ok(!JSON.stringify(rows).includes("0101111"), "고객 연락처 미포함");
+// 기존 정산 계산과 맞물림: 택배 2건, 카드 수수료 4.4%
+const s = settlementOf(rows, { crewRate: 19.5, houseRate: 10.5, crewCount: 1, payout: null });
+assert.deepEqual([s.gross, s.ship, s.sale, s.cardFee], [294000, 8000, 286000, 6160]);
+
+// 첫 주문이 미입금이면 입금된 주문이 택배비를 부담
+assert.deepEqual([...shipBearers([{ ...cash, paid_at: null }, bundled])], ["2"]);
+
+// 금액 자동 채움: 표기 차이(공백·대소문자) 무시, 수량·택배비 반영
+const next = { ...base, id: "6", created_at: at(6), phone: "01077778888", option_text: "블랙l", quantity: 2 };
+assert.equal(suggestAmount(next, [cash, next], shipBearers([cash, next])), 104000);
+assert.equal(suggestAmount({ ...next, option_text: "화이트" }, [cash], new Set()), null);
+assert.equal(suggestAmount({ ...next, activity_id: "B" }, [cash], new Set()), null);
+console.log("ok");
+
+// 크루 화면 고객 정보: 발송 30일 뒤 가림
+const who = { customer_name: "홍길동", phone: "01012345678", address: "서울" };
+const now = Date.parse("2026-12-31T00:00:00Z");
+assert.equal(crewCustomer({ ...who, shipped_at: null }, now).phone, "01012345678");
+assert.equal(crewCustomer({ ...who, shipped_at: "2026-12-02T00:00:00Z" }, now).address, "서울");
+const hidden = JSON.stringify(crewCustomer({ ...who, shipped_at: "2026-12-01T00:00:00Z" }, now));
+assert.ok(!/길동|1234|서울/.test(hidden) && hidden.includes("5678"));
+
+// 크루 월 매출: 이번 달 확정 방송만
+const b = (scheduled_at, status, sale, fee) => ({ scheduled_at, status, orders: { sale, crewSales: sale * 0.3, myFee: fee == null ? null : { amount: fee } } });
+const m = crewMonth([b("2026-12-05T09:00:00Z", "done", 1000, 195), b("2026-12-06T09:00:00Z", "scheduled", 2000, null), b("2026-12-07T09:00:00Z", "canceled", 9000, 1), b("2026-11-05T09:00:00Z", "done", 500, 90)], 0, new Date("2026-12-20T09:00:00Z"));
+assert.deepEqual([m.label, m.list.length, m.sale, m.fee, m.pending], ["12월", 2, 3000, 195, 1]);
+console.log("ok 배송·월매출");

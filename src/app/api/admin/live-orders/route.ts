@@ -1,0 +1,192 @@
+// ============================================================
+// GET   /api/admin/live-orders?month=YYYY-MM — 그 달 방송의 주문서 목록 (1년 지난 방송은 보여주지 않음)
+// POST  /api/admin/live-orders — 문자로 받은 주문 대신 입력 { activityId, ...주문 }
+// PATCH /api/admin/live-orders — { action, items: [{ id, amount? }] }
+//   pay(method) 입금·결제완료 / send_card 카드 링크 문자 / send_cash 입금 안내 문자 / ship(carrierCode, trackingNo, 없으면 직접 전달) / unship / undo_pay / cancel
+// ============================================================
+
+import { requireStaff } from "@/lib/auth-admin";
+import { sendSms } from "@/lib/crew-notify";
+import { CONFIRMED_STATUSES } from "@/lib/external-activity";
+import { CARD_MIN, crewSlug, loadFormOrders, orderNotice, parseOrder, type FormOrder } from "@/lib/live-form-orders";
+import { isPaid } from "@/lib/live-order-sheet";
+import { shipOrders } from "@/lib/live-order-ship";
+import { createSupabaseAdmin } from "@/lib/supabase/server";
+import { monthRange } from "@/lib/vendor-settlement";
+
+type Admin = ReturnType<typeof createSupabaseAdmin>;
+const fail = (error: string, status = 400) => Response.json({ success: false, error }, { status });
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const yearAgo = () => new Date(Date.now() - 365 * 86400_000).toISOString();
+
+export async function GET(request: Request) {
+  const notAllowed = await requireStaff();
+  if (notAllowed) return notAllowed;
+
+  try {
+    const month = new URL(request.url).searchParams.get("month") ?? "";
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return fail("월 형식이 올바르지 않습니다.");
+    const { start, end } = monthRange(month);
+    const admin = createSupabaseAdmin();
+    const [acts, notice] = await Promise.all([
+      admin.from("crew_external_activities").select("id, crew_label, crew_ids, title, scheduled_at")
+        .in("status", CONFIRMED_STATUSES).gte("scheduled_at", yearAgo()).order("scheduled_at", { ascending: false }),
+      orderNotice(admin),
+    ]);
+    if (acts.error) throw acts.error;
+
+    const links = new Map<string, string>();
+    for (const a of acts.data) if (a.crew_ids?.length && !links.has(crewSlug(a.crew_ids))) links.set(crewSlug(a.crew_ids), a.crew_label);
+    const inMonth = acts.data.filter((a) => Date.parse(a.scheduled_at) >= Date.parse(start) && Date.parse(a.scheduled_at) < Date.parse(end));
+    return Response.json({
+      success: true,
+      data: {
+        orders: await loadFormOrders(admin, inMonth.map((a) => a.id)),
+        activities: inMonth.map(({ id, crew_label, title, scheduled_at }) => ({ id, crew_label, title, scheduled_at })),
+        links: [...links].map(([slug, label]) => ({ slug, label })),
+        notice,
+      },
+    });
+  } catch (err) {
+    console.error("[GET /api/admin/live-orders]", err);
+    return fail("주문을 불러오지 못했습니다.", 500);
+  }
+}
+
+export async function POST(request: Request) {
+  const notAllowed = await requireStaff();
+  if (notAllowed) return notAllowed;
+
+  try {
+    const body = await request.json().catch(() => null);
+    const { data, error: invalid } = parseOrder(body);
+    if (!data) return fail(invalid);
+    if (!UUID_RE.test(body.activityId ?? "")) return fail("방송을 선택해주세요.");
+    const admin = createSupabaseAdmin();
+    const { data: act, error: aErr } = await admin.from("crew_external_activities").select("id").eq("id", body.activityId).in("status", CONFIRMED_STATUSES).maybeSingle();
+    if (aErr) throw aErr;
+    if (!act) return fail("확정된 방송만 선택할 수 있습니다.");
+    const { error } = await admin.from("live_form_orders").insert({ ...data, activity_id: act.id });
+    if (error) throw error;
+    return Response.json({ success: true });
+  } catch (err) {
+    console.error("[POST /api/admin/live-orders]", err);
+    return fail("주문을 저장하지 못했습니다.", 500);
+  }
+}
+
+/** 아직 결제되지 않은 카드 링크를 닫는다. 그 사이 고객이 결제했으면 false → 이중 수금 방지 */
+async function closeLinks(admin: Admin, orders: FormOrder[]) {
+  const ids = [...new Set(orders.map((o) => o.payment_id).filter((v): v is string => !!v))];
+  if (!ids.length) return true;
+  const { error } = await admin.from("personal_payments").update({ status: "canceled" }).in("id", ids).eq("status", "pending");
+  if (error) throw error;
+  const { data, error: pErr } = await admin.from("personal_payments").select("id").in("id", ids).eq("status", "paid");
+  if (pErr) throw pErr;
+  return data.length === 0;
+}
+
+export async function PATCH(request: Request) {
+  const notAllowed = await requireStaff();
+  if (notAllowed) return notAllowed;
+
+  try {
+    const body = await request.json().catch(() => null);
+    const action = body?.action;
+    const items: { id: string; amount?: number }[] = Array.isArray(body?.items) ? body.items : [];
+    const ids = [...new Set(items.map((i) => i?.id))];
+    if (!ids.length || ids.length !== items.length || ids.length > 100 || ids.some((id) => !UUID_RE.test(id ?? ""))) return fail("주문을 선택해주세요.");
+
+    const admin = createSupabaseAdmin();
+    const { data, error } = await admin
+      .from("live_form_orders")
+      .select("*, payment:personal_payments(status), activity:crew_external_activities(crew_label, title, scheduled_at)")
+      .in("id", ids);
+    if (error) throw error;
+    const orders = data as unknown as FormOrder[];
+    if (orders.length !== ids.length) return fail("주문을 찾을 수 없습니다. 새로고침해주세요.", 404);
+    const now = new Date().toISOString();
+    const update = async (values: Record<string, unknown>) => {
+      const { error: uErr } = await admin.from("live_form_orders").update(values).in("id", ids);
+      if (uErr) throw uErr;
+      return Response.json({ success: true });
+    };
+
+    if (action === "ship" && body.trackingNo) return await shipOrders(admin, orders, body);
+    if (action === "ship" || action === "unship") {
+      if (orders.some((o) => !isPaid(o) || o.canceled_at)) return fail("입금완료된 주문만 발송 처리할 수 있습니다.");
+      if (action === "ship" && orders.some((o) => o.shipped_at)) return fail("이미 발송 처리된 주문입니다. 새로고침해주세요.", 409);
+      return await update({ shipped_at: action === "ship" ? now : null, carrier_code: null, tracking_no: null });
+    }
+    if (action === "undo_pay") {
+      if (orders.some((o) => o.payment?.status === "paid")) return fail("카드 링크로 결제된 주문은 개인결제 메뉴에서 환불해주세요.");
+      if (orders.some((o) => o.shipped_at)) return fail("발송완료를 먼저 취소해주세요.");
+      return await update({ paid_at: null, paid_method: null });
+    }
+
+    // 이하 미입금 주문만
+    if (orders.some((o) => o.canceled_at)) return fail("취소된 주문이 있습니다. 새로고침해주세요.", 409);
+    if (orders.some(isPaid)) return fail("이미 입금완료된 주문이 있습니다. 새로고침해주세요.", 409);
+
+    if (action === "cancel") {
+      if (!(await closeLinks(admin, orders))) return fail("방금 카드로 결제된 주문입니다. 새로고침해주세요.", 409);
+      return await update({ canceled_at: now });
+    }
+
+    if (!["pay", "send_card", "send_cash"].includes(action)) return fail("잘못된 요청입니다.");
+    const amountOf = new Map(items.map((i) => [i.id, i.amount]));
+    if ([...amountOf.values()].some((a) => !Number.isInteger(a) || a! < 1 || a! > 100_000_000)) return fail("금액을 모두 입력해주세요.");
+    const total = [...amountOf.values()].reduce<number>((t, a) => t + a!, 0);
+    if (action === "pay" && body.method !== "cash" && body.method !== "card") return fail("결제 방법이 올바르지 않습니다.");
+
+    const sms = action !== "pay";
+    if (sms && new Set(orders.map((o) => `${o.activity_id}|${o.phone}`)).size > 1) return fail("같은 고객의 주문끼리만 보낼 수 있습니다.");
+    if (action === "send_card" && total < CARD_MIN) return fail("카드결제는 10만원 이상부터 가능합니다.");
+    const notice = action === "send_cash" ? await orderNotice(admin) : "";
+    if (action === "send_cash" && !notice) return fail("입금 계좌 안내를 먼저 저장해주세요.");
+
+    if (!(await closeLinks(admin, orders))) return fail("방금 카드로 결제된 주문입니다. 새로고침해주세요.", 409);
+
+    const first = orders[0];
+    const summary = `${first.product_name.slice(0, 40)}${orders.length > 1 ? ` 외 ${orders.length - 1}건` : ""}`;
+    let paymentId: string | null = null;
+    if (action === "send_card") {
+      const { data: pp, error: ppErr } = await admin
+        .from("personal_payments")
+        .insert({ title: `${first.activity.crew_label.slice(0, 30)} · ${summary}`, amount: total, admin_memo: "라이브 주문서 카드결제", customer_name: first.customer_name, customer_phone: first.phone, address: first.address })
+        .select("id")
+        .single();
+      if (ppErr) throw ppErr;
+      paymentId = pp.id;
+    }
+
+    const results = await Promise.all(ids.map((id) =>
+      admin.from("live_form_orders")
+        .update({ amount: amountOf.get(id), payment_id: paymentId, ...(action === "pay" ? { paid_at: now, paid_method: body.method } : {}) })
+        .eq("id", id).is("paid_at", null).is("canceled_at", null).select("id")
+    ));
+    if (results.some((r) => r.error || !r.data?.length)) {
+      if (paymentId) await admin.from("personal_payments").update({ status: "canceled" }).eq("id", paymentId).eq("status", "pending");
+      console.error("[PATCH /api/admin/live-orders] 일부 저장 실패", ids, results.map((r) => r.error));
+      return fail("일부 주문이 저장되지 않았습니다. 새로고침 후 다시 확인해주세요.", 409);
+    }
+    if (!sms) return Response.json({ success: true });
+
+    const text = action === "send_card"
+      ? `[아임모델 라이브] ${summary}\n결제 금액: ${total.toLocaleString()}원\n아래 링크에서 카드로 결제해주세요.\nhttps://www.modelbeauty.kr/pay/${paymentId}`
+      : `[아임모델 라이브] ${summary}\n입금하실 금액: ${total.toLocaleString()}원\n${first.wants_card && total < CARD_MIN ? "카드결제는 10만원 이상부터 가능하여 계좌입금으로 부탁드립니다.\n" : ""}${notice}`;
+    const sent = await sendSms([first.phone], text).catch((e) => {
+      console.error("[PATCH /api/admin/live-orders] 문자 실패", e);
+      return 0;
+    });
+    if (!sent) {
+      // 고객이 받지 못한 링크는 닫아 둔다 (금액은 저장된 채로 다시 보내기 가능)
+      if (paymentId) await admin.from("personal_payments").update({ status: "canceled" }).eq("id", paymentId).eq("status", "pending");
+      return fail("문자를 보내지 못했습니다. 번호를 확인한 뒤 다시 시도해주세요.", 502);
+    }
+    return Response.json({ success: true });
+  } catch (err) {
+    console.error("[PATCH /api/admin/live-orders]", err);
+    return fail("서버 오류가 발생했습니다.", 500);
+  }
+}

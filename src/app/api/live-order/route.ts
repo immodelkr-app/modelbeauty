@@ -1,0 +1,38 @@
+// ============================================================
+// POST /api/live-order — 라이브 주문서 제출 (비회원)
+// 금액은 받지 않는다. 방송 후 관리자가 /admin/live-orders 에서 입력
+// ============================================================
+
+import { createSupabaseAdmin } from "@/lib/supabase/server";
+import { openActivities, parseOrder } from "@/lib/live-form-orders";
+
+const fail = (error: string, status = 400) => Response.json({ success: false, error }, { status });
+
+export async function POST(request: Request) {
+  try {
+    const body = await request.json().catch(() => null);
+    if (body?.website) return Response.json({ success: true }); // 사람 눈에 안 보이는 칸 → 자동 프로그램
+
+    const { data, error: invalid } = parseOrder(body);
+    if (!data) return fail(invalid);
+    if (body.consent !== true) return fail("개인정보 수집·이용에 동의해주세요.");
+
+    const admin = createSupabaseAdmin();
+    const activity = (await openActivities(admin)).find((a) => a.id === body.activityId);
+    if (!activity) return fail("지금은 이 방송의 주문을 받지 않습니다. 화면을 새로고침해주세요.");
+
+    // 자동 프로그램 대량 등록 방지 (10분 기준). 고객의 추가 주문은 막지 않는다
+    const since = new Date(Date.now() - 600_000).toISOString();
+    const recent = () => admin.from("live_form_orders").select("id", { count: "exact", head: true }).gte("created_at", since);
+    const [mine, total] = await Promise.all([recent().eq("phone", data.phone), recent().eq("activity_id", activity.id)]);
+    if (mine.error ?? total.error) throw mine.error ?? total.error;
+    if ((mine.count ?? 0) >= 20 || (total.count ?? 0) >= 500) return fail("주문이 한꺼번에 몰렸습니다. 잠시 후 다시 시도해주세요.", 429);
+
+    const { error } = await admin.from("live_form_orders").insert({ ...data, activity_id: activity.id, consented_at: new Date().toISOString() });
+    if (error) throw error;
+    return Response.json({ success: true });
+  } catch (err) {
+    console.error("[POST /api/live-order]", err);
+    return fail("주문을 저장하지 못했습니다. 다시 시도해주세요.", 500);
+  }
+}

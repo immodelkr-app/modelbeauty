@@ -11,6 +11,9 @@ export const isConfirmed = (status: string) => CONFIRMED_STATUSES.includes(statu
 // 구글폼 크루 이름 ↔ 방송 크루 이름: 띄어쓰기·끝의 "라이브"는 무시 ("핸썸언니 라이브" = "핸썸언니")
 const crewKey = (label: string | null | undefined) => (label ?? "").replace(/\s+/g, "").replace(/라이브$/, "");
 export const sameCrew = (a: string | null | undefined, b: string | null | undefined) => crewKey(a) === crewKey(b);
+/** 주문 ↔ 방송 연결: 앱 주문서는 방송이 정해져 있고, 구글폼은 크루 이름 + 방송날짜로 맞춘다 */
+export const isOrderOf = (o: { activity_id?: string; crew_label: string; broadcast_date: string | null }, a: { id: string; crew_label: string }, date: string) =>
+  o.activity_id ? o.activity_id === a.id : sameCrew(o.crew_label, a.crew_label) && o.broadcast_date === date;
 
 export type Slot = { scheduled_at: string; ended_at: string | null };
 const DAY_MS = 24 * 3600_000;

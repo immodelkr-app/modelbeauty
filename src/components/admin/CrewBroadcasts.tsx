@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useMemo } from "react";
-import { LOCATIONS, LOCATION_LABEL, isConfirmed, locationText, overlaps, sameCrew, slotText } from "@/lib/external-activity";
+import { LOCATIONS, LOCATION_LABEL, isConfirmed, isOrderOf, locationText, overlaps, sameCrew, slotText } from "@/lib/external-activity";
 import { shipFeeOf, settlementOf } from "@/lib/live-order-sheet";
 
 const PLATFORM_LABEL: Record<string, string> = {
@@ -67,6 +67,7 @@ interface Activity {
   report_checked_at?: string | null;
 }
 interface SheetOrder {
+  activity_id?: string; // 앱 주문서만
   submitted_at: string | null;
   crew_label: string;
   broadcast_date: string | null;
@@ -195,7 +196,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
         .filter((a) => inScope(a.crew_label, localDate(a.scheduled_at)))
         .filter((a) => !isSales || (a.status !== "requested" && a.status !== "rejected"))
         // 외부/내부 보기에서는 해당 채널(외부는 구글폼 주문 포함)이 있는 방송만
-        .filter((a) => scope === "all" || scopedChannels(a).length > 0 || (scope === "external" && monthOrders.some((o) => sameCrew(o.crew_label, a.crew_label) &&o.broadcast_date === localDate(a.scheduled_at))))
+        .filter((a) => scope === "all" || scopedChannels(a).length > 0 || (scope === "external" && monthOrders.some((o) => isOrderOf(o, a, localDate(a.scheduled_at)))))
         .sort((a, b) => b.scheduled_at.localeCompare(a.scheduled_at)),
     [activities, month, crewFilter, scope] // eslint-disable-line react-hooks/exhaustive-deps
   );
@@ -207,7 +208,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
   const crewNames = (a: Activity) => a.crew_ids.map((id) => { const c = crews.find((x) => x.id === id); return c ? c.nickname || c.name : "(삭제된 크루)"; }).join(" + ");
 
   // 활동 ↔ 주문 매칭: 같은 폼 크루 이름 + 같은 방송 날짜
-  const ordersOf = (a: Activity) => monthOrders.filter((o) => sameCrew(o.crew_label, a.crew_label) &&o.broadcast_date === localDate(a.scheduled_at));
+  const ordersOf = (a: Activity) => monthOrders.filter((o) => isOrderOf(o, a, localDate(a.scheduled_at)));
 
   // 방송 매출 = 채널별(수기/앱 자동) + 구글폼 주문 중 입금완료분
   const metricsOf = (a: Activity) => {
@@ -228,7 +229,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
       const m = metricsOf(a);
       if (groupBy === "channel") {
         for (const c of m.chs) add(PLATFORM_LABEL[c.platform] ?? c.platform, chSales(c), chViews(c), m.minutes);
-        if (m.form.paidTotal) add("구글폼 주문 (채널 미구분)", m.form.paidTotal, 0, 0, 0);
+        if (m.form.paidTotal) add("주문서 주문 (채널 미구분)", m.form.paidTotal, 0, 0, 0);
         continue;
       }
       const keys =

@@ -78,6 +78,8 @@ export default function CrewHomePage() {
   const [form, setForm] = useState({ scheduled_at: "", ended_at: "", note: "", views: {} as Record<string, string> });
   const [saving, setSaving] = useState(false);
   const [labels, setLabels] = useState<string[]>([]);
+  const [orderLinks, setOrderLinks] = useState<{ slug: string; label: string; joint: boolean }[]>([]);
+  const [copied, setCopied] = useState("");
   const [vendors, setVendors] = useState<{ id: string; name: string }[]>([]);
   const [busy, setBusy] = useState<Busy[]>([]);
   const [schedule, setSchedule] = useState<Broadcast | "new" | null>(null);
@@ -92,6 +94,7 @@ export default function CrewHomePage() {
         setCrew(result.data.crew);
         setBroadcasts(result.data.broadcasts);
         setLabels(result.data.labels);
+        setOrderLinks(result.data.orderLinks);
         setVendors(result.data.vendors);
         setBusy(result.data.busy);
         setError(null);
@@ -115,6 +118,17 @@ export default function CrewHomePage() {
   });
   const past = broadcasts.filter((b) => Date.parse(b.scheduled_at) < todayStart.getTime()).reverse();
   const list = tab === "upcoming" ? upcoming : past;
+
+  const copyLink = async (slug: string) => {
+    const url = `https://www.modelbeauty.kr/live-order/${slug}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(slug);
+      setTimeout(() => setCopied(""), 2000);
+    } catch {
+      prompt("아래 주소를 길게 눌러 복사하세요.", url); // 일부 인앱 브라우저는 자동 복사를 막는다
+    }
+  };
 
   const openResult = (b: Broadcast) => {
     setEditing(b.id);
@@ -246,6 +260,18 @@ export default function CrewHomePage() {
             <span>📦 배송 관리 <span style={{ fontWeight: 400, fontSize: "0.85rem", color: "#6b7280" }}>주소 확인 · 송장 입력</span></span>
             <span aria-hidden="true">›</span>
           </Link>
+          <section aria-label="내 주문서 링크" style={{ ...card, marginBottom: "0.75rem", color: "#111827" }}>
+            <h2 style={{ margin: 0, fontSize: "1.05rem" }}>🔗 내 주문서 링크</h2>
+            {orderLinks.map((l) => (
+              <div key={l.slug} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: "0.6rem" }}>
+                <a href={`/live-order/${l.slug}`} target="_blank" rel="noreferrer" style={{ color: "#111827", fontWeight: 700 }}>
+                  {l.label} <span style={{ fontWeight: 400, fontSize: "0.82rem", color: "#6b7280" }}>{l.joint ? "공동 방송용" : "단독 방송용"}</span>
+                </a>
+                <button onClick={() => copyLink(l.slug)} style={{ flexShrink: 0, padding: "0.5rem 0.9rem", border: 0, borderRadius: 10, background: "#7c3aed", color: "#fff", fontWeight: 700, cursor: "pointer" }}>{copied === l.slug ? "복사됨 ✓" : "복사"}</button>
+              </div>
+            ))}
+            <p style={{ margin: "0.6rem 0 0", fontSize: "0.78rem", color: "#6b7280" }}>방송 시작 3시간 전부터 주문을 받습니다. 링크는 바뀌지 않습니다.</p>
+          </section>
           <button
             onClick={() => openSchedule("new")}
             style={{ width: "100%", padding: "0.9rem", marginBottom: "0.75rem", borderRadius: 12, border: "2px dashed #db2777", background: "#fff", color: "#db2777", fontWeight: 700, fontSize: "1rem", cursor: "pointer" }}

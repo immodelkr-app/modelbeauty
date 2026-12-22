@@ -4,7 +4,7 @@ import { getCrew, crewLabels } from "@/lib/auth-crew";
 import { CONFIRMED_STATUSES, crewScheduleInput, findConflict, isOrderOf, saveChannels, slotText } from "@/lib/external-activity";
 import { notifyAdminsOfRequest } from "@/lib/crew-notify";
 import { kstDate, settlementOf, toSheetRows } from "@/lib/live-order-sheet";
-import { loadFormOrders } from "@/lib/live-form-orders";
+import { crewOrderLinks, loadFormOrders } from "@/lib/live-form-orders";
 
 
 /**
@@ -52,15 +52,16 @@ export async function GET() {
         },
       };
     });
-    const [labelList, vendors, busy] = await Promise.all([
+    const [labelList, orderLinks, vendors, busy] = await Promise.all([
       crewLabels(admin, crew),
+      crewOrderLinks(admin, crew),
       admin.from("vendors").select("id, name").eq("is_active", true).order("name"),
       // 신청 화면에 보여줄 이미 찬 시간대 (전체 크루, 어제 이후)
       admin.from("crew_external_activities").select("id, crew_label, scheduled_at, ended_at, status").in("status", [...CONFIRMED_STATUSES, "requested"]).gte("scheduled_at", new Date(Date.now() - 86400_000).toISOString()).order("scheduled_at"),
     ]);
     if (vendors.error) throw vendors.error;
     if (busy.error) throw busy.error;
-    return NextResponse.json({ success: true, data: { crew: { name: crew.name, nickname: crew.nickname }, broadcasts: data, labels: labelList, vendors: vendors.data ?? [], busy: busy.data ?? [] } });
+    return NextResponse.json({ success: true, data: { crew: { name: crew.name, nickname: crew.nickname }, broadcasts: data, labels: labelList, orderLinks, vendors: vendors.data ?? [], busy: busy.data ?? [] } });
   } catch (error) {
     console.error("[GET /api/crew/broadcasts]", error);
     return NextResponse.json({ success: false, error: "방송 정보를 불러올 수 없습니다." }, { status: 500 });

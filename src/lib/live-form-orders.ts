@@ -12,6 +12,28 @@ export const CARD_MIN = 100_000;
 /** 크루별 고정 주소: 출연 크루 id 앞 8자리. 공동 방송은 두 크루를 "-"로 잇는다 */
 export const crewSlug = (ids: string[]) => ids.map((id) => id.slice(0, 8)).sort().join("-");
 
+// shortcut: 공동 방송(핸썸한수다) 링크는 핸썸언니에게만 보여준다. 다른 공동 방송이 생기면 방송별 대표 크루 지정으로 바꿀 것
+const JOINT_LINK_CREW = "7eb66ef3-e111-4ef9-887f-896b78a1e4e6";
+
+/** 크루 홈에 보여줄 본인 주문서 링크 */
+export async function crewOrderLinks(admin: Admin, crew: { id: string; nickname: string }) {
+  const links = [{ slug: crewSlug([crew.id]), label: crew.nickname, joint: false }];
+  if (crew.id !== JOINT_LINK_CREW) return links;
+  const { data, error } = await admin
+    .from("crew_external_activities")
+    .select("crew_label, crew_ids")
+    .contains("crew_ids", [crew.id])
+    .in("status", CONFIRMED_STATUSES)
+    .order("scheduled_at", { ascending: false })
+    .limit(500);
+  if (error) throw error;
+  for (const a of data) {
+    const slug = crewSlug(a.crew_ids);
+    if (a.crew_ids.length > 1 && !links.some((l) => l.slug === slug)) links.push({ slug, label: a.crew_label, joint: true });
+  }
+  return links;
+}
+
 /** 주문을 받는 방송: 시작 3시간 전 ~ 시작 후 3일 (다음 방송이 열리면 고정 주소는 다음 방송으로 넘어간다) */
 export async function openActivities(admin: Admin) {
   const now = Date.now();

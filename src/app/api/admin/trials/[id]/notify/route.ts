@@ -24,7 +24,7 @@ export async function POST(
 
     const { data: campaign, error: campaignError } = await admin
       .from("trial_campaigns")
-      .select("title, description")
+      .select("title, description, kind")
       .eq("id", campaignId)
       .single();
     if (campaignError || !campaign) {
@@ -33,8 +33,10 @@ export async function POST(
 
     const origin = process.env.NEXT_PUBLIC_APP_URL ?? new URL(request.url).origin;
     const linkUrl = `${origin}/trials/${campaignId}`;
+    const kindLabel = campaign.kind === "audition" ? "오디션" : "체험단";
+    const icon = campaign.kind === "audition" ? "🎤" : "🎁";
     const friendTalkText = [
-      `🎁 [아임모델 라이브] 신규 체험단 모집`,
+      `${icon} [아임모델 라이브] 신규 ${kindLabel} 모집`,
       campaign.title,
       campaign.description?.trim() || null,
       "",
@@ -53,7 +55,7 @@ export async function POST(
     }
 
     const result = await sendBroadcastNotify({
-      pushTitle: "🎁 신규 체험단 모집",
+      pushTitle: `${icon} 신규 ${kindLabel} 모집`,
       pushBody: campaign.title,
       pushLinkUrl: `/trials/${campaignId}`,
       friendTalkText,

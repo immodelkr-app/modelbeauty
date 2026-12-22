@@ -2,6 +2,17 @@
 
 import { useState, useEffect, useCallback } from "react";
 import MultiImageUploader, { type UploadedImage } from "@/components/admin/MultiImageUploader";
+import RecruitFormEditor from "@/components/admin/RecruitFormEditor";
+import RecruitApplicants, { type RecruitCampaign } from "@/components/admin/RecruitApplicants";
+import {
+  AUDITION_STAGES,
+  AUDITION_STAGE_MESSAGES,
+  AUDITION_TEMPLATE,
+  KIND_LABEL,
+  cloneFields,
+  type RecruitField,
+  type RecruitSettings,
+} from "@/lib/recruit-form";
 
 interface Campaign {
   id: string;
@@ -20,6 +31,11 @@ interface Campaign {
   created_at: string;
   friendtalk_sent_at: string | null;
   products: { name: string; slug: string } | null;
+  kind: "trial" | "audition";
+  form_fields: RecruitField[] | null;
+  stages: string[] | null;
+  settings: RecruitSettings | null;
+  results_published_at: string | null;
 }
 
 interface ProductOption {
@@ -84,7 +100,30 @@ const EMPTY_FORM = {
   recruitStart: "",
   recruitEnd: "",
   status: "draft" as Campaign["status"],
+  kind: "trial" as Campaign["kind"],
+  formFields: null as RecruitField[] | null, // null = 기존 체험단 고정 양식
+  stagesText: "",
+  feeAmount: 0,
+  feeAccount: "",
+  videoEmail: "",
+  stageMessages: {} as Record<string, string>,
+  announcementTitle: "",
+  announcementBody: "",
 };
+
+/** 오디션 기본 구성 (유형을 오디션으로 바꿀 때 비어 있는 항목만 채운다) */
+function auditionDefaults(prev: typeof EMPTY_FORM): typeof EMPTY_FORM {
+  return {
+    ...prev,
+    kind: "audition",
+    formFields: prev.formFields ?? cloneFields(AUDITION_TEMPLATE),
+    stagesText: prev.stagesText || AUDITION_STAGES.join("\n"),
+    stageMessages: Object.keys(prev.stageMessages).length ? prev.stageMessages : { ...AUDITION_STAGE_MESSAGES },
+    feeAmount: prev.feeAmount || 30000,
+  };
+}
+
+const stagesFromText = (t: string) => t.split("\n").map((x) => x.trim()).filter(Boolean);
 
 function toLocalInput(iso: string | null): string {
   if (!iso) return "";
@@ -133,6 +172,7 @@ export default function AdminTrialsPage() {
   const [applicantsLoading, setApplicantsLoading] = useState(false);
   const [sendingFriendTalkId, setSendingFriendTalkId] = useState<string | null>(null);
   const [sendingReminderId, setSendingReminderId] = useState<string | null>(null);
+  const [recruitFor, setRecruitFor] = useState<RecruitCampaign | null>(null);
 
   const fetchCampaigns = useCallback(async () => {
     setLoading(true);
@@ -182,6 +222,15 @@ export default function AdminTrialsPage() {
       recruitStart: toLocalInput(campaign.recruit_start),
       recruitEnd: toLocalInput(campaign.recruit_end),
       status: campaign.status,
+      kind: campaign.kind ?? "trial",
+      formFields: campaign.form_fields ? cloneFields(campaign.form_fields) : null,
+      stagesText: (campaign.stages ?? []).join("\n"),
+      feeAmount: campaign.settings?.feeAmount ?? 0,
+      feeAccount: campaign.settings?.feeAccount ?? "",
+      videoEmail: campaign.settings?.videoEmail ?? "",
+      stageMessages: { ...(campaign.settings?.stageMessages ?? {}) },
+      announcementTitle: campaign.settings?.announcementTitle ?? "",
+      announcementBody: campaign.settings?.announcementBody ?? "",
     });
     setShowModal(true);
   };
@@ -193,6 +242,9 @@ export default function AdminTrialsPage() {
     e.preventDefault();
     if (!form.title.trim()) { alert("제목은 필수입니다."); return; }
     if (!form.recruitStart || !form.recruitEnd) { alert("모집 기간을 입력해주세요."); return; }
+    const stages = stagesFromText(form.stagesText);
+    if (form.formFields && stages.length < 2) { alert("진행 단계는 2개 이상 입력해주세요."); return; }
+    if (form.formFields && form.feeAmount > 0 && !form.feeAccount.trim()) { alert("참가비 입금 계좌를 입력해주세요."); return; }
 
     setSubmitting(true);
     try {
@@ -208,6 +260,17 @@ export default function AdminTrialsPage() {
         status: form.status,
         recruitStart: new Date(form.recruitStart).toISOString(),
         recruitEnd: new Date(form.recruitEnd).toISOString(),
+        kind: form.kind,
+        formFields: form.formFields,
+        stages: form.formFields ? stages : null,
+        settings: {
+          feeAmount: form.formFields ? form.feeAmount : 0,
+          feeAccount: form.feeAccount,
+          videoEmail: form.videoEmail,
+          stageMessages: Object.fromEntries(stages.map((st) => [st, form.stageMessages[st] ?? ""])),
+          announcementTitle: form.announcementTitle,
+          announcementBody: form.announcementBody,
+        },
       };
       const res = await fetch(
         editingCampaign ? `/api/admin/trials/${editingCampaign.id}` : "/api/admin/trials",
@@ -221,7 +284,7 @@ export default function AdminTrialsPage() {
       if (result.success) {
         setShowModal(false);
         fetchCampaigns();
-        alert(editingCampaign ? "✅ 체험단이 수정되었습니다." : "✅ 체험단이 개설되었습니다.");
+        alert(editingCampaign ? "✅ 수정되었습니다." : "✅ 개설되었습니다.");
       } else {
         alert(result.error ?? "저장에 실패했습니다.");
       }
@@ -375,13 +438,13 @@ export default function AdminTrialsPage() {
     <>
       <div className="admin-section-header">
         <h1 className="admin-section-title">
-          체험단 관리{" "}
+          체험단·오디션 관리{" "}
           <span style={{ fontSize: "0.9rem", fontWeight: 500, color: "#9ca3af" }}>
             ({campaigns.length}건)
           </span>
         </h1>
         <button onClick={openCreate} className="admin-btn admin-btn-primary">
-          ＋ 체험단 개설
+          ＋ 모집 개설
         </button>
       </div>
 
@@ -410,10 +473,19 @@ export default function AdminTrialsPage() {
               <tbody>
                 {campaigns.map((c) => (
                   <tr key={c.id}>
-                    <td style={{ fontWeight: 600, maxWidth: 180 }}>{c.title}</td>
+                    <td style={{ fontWeight: 600, maxWidth: 180 }}>
+                      <span style={{ display: "inline-block", marginRight: 4, fontSize: "0.68rem", fontWeight: 700, padding: "1px 6px", borderRadius: 9999, background: c.kind === "audition" ? "#ede9fe" : "#fce7f3", color: c.kind === "audition" ? "#6d28d9" : "#be185d" }}>
+                        {KIND_LABEL[c.kind ?? "trial"]}
+                      </span>
+                      {c.title}
+                    </td>
                     <td style={{ fontSize: "0.82rem" }}>{c.products?.name ?? "—"}</td>
                     <td>
-                      {c.campaign_type === "free" ? (
+                      {c.kind === "audition" ? (
+                        <span style={{ color: "#6d28d9", fontWeight: 700, fontSize: "0.8rem" }}>
+                          {(c.settings?.feeAmount ?? 0) > 0 ? `참가비 ${(c.settings?.feeAmount ?? 0).toLocaleString()}원` : "무료"}
+                        </span>
+                      ) : c.campaign_type === "free" ? (
                         <span style={{ color: "var(--mb-pink-600, #db2777)", fontWeight: 700, fontSize: "0.8rem" }}>무료</span>
                       ) : (
                         <span style={{ color: "#7c3aed", fontWeight: 700, fontSize: "0.8rem" }}>{c.price.toLocaleString()}원</span>
@@ -442,8 +514,15 @@ export default function AdminTrialsPage() {
                         <button onClick={() => openEdit(c)} className="admin-btn admin-btn-secondary admin-btn-sm">
                           ✏️ 수정
                         </button>
-                        <button onClick={() => openApplicants(c)} className="admin-btn admin-btn-secondary admin-btn-sm">
-                          신청자 보기
+                        <button
+                          onClick={() =>
+                            c.form_fields
+                              ? setRecruitFor({ id: c.id, title: c.title, form_fields: c.form_fields, stages: c.stages, settings: c.settings, results_published_at: c.results_published_at })
+                              : openApplicants(c)
+                          }
+                          className="admin-btn admin-btn-secondary admin-btn-sm"
+                        >
+                          {c.form_fields ? "지원자 관리" : "신청자 보기"}
                         </button>
                         <button
                           onClick={() => handleSendNotify(c)}
@@ -476,11 +555,30 @@ export default function AdminTrialsPage() {
         <div className="admin-modal-overlay">
           <div className="admin-modal-container" style={{ maxWidth: 860, width: "100%" }}>
             <div className="admin-modal-header">
-              <h2 className="admin-modal-title">{editingCampaign ? "✏️ 체험단 수정" : "＋ 체험단 개설"}</h2>
+              <h2 className="admin-modal-title">{editingCampaign ? `✏️ ${KIND_LABEL[form.kind]} 수정` : "＋ 모집 개설"}</h2>
               <button onClick={() => setShowModal(false)} className="admin-modal-close-btn">✕</button>
             </div>
             <form onSubmit={handleSubmit} className="admin-form">
               <div className="admin-modal-body" style={{ display: "flex", flexDirection: "column", gap: "0.9rem", flex: 1, overflowY: "auto" }}>
+                <div className="admin-field">
+                  <label className="admin-label admin-label-required">모집 유형</label>
+                  <div style={{ display: "flex", gap: "0.5rem" }}>
+                    {(["trial", "audition"] as const).map((k) => (
+                      <button
+                        key={k}
+                        type="button"
+                        className="admin-btn admin-btn-sm"
+                        style={form.kind === k ? { background: "#111827", color: "#fff", borderColor: "#111827" } : undefined}
+                        onClick={() => setForm((prev) => (k === "audition" ? auditionDefaults(prev) : { ...prev, kind: "trial" }))}
+                      >
+                        {k === "trial" ? "🎁 체험단" : "🎤 오디션"}
+                      </button>
+                    ))}
+                  </div>
+                  <p style={{ fontSize: "0.75rem", color: "#6b7280", margin: "0.4rem 0 0" }}>
+                    오디션을 고르면 호스트 오디션 신청서·진행 단계·참가비가 기본으로 채워집니다. 아래에서 자유롭게 고칠 수 있어요.
+                  </p>
+                </div>
                 <div className="admin-field">
                   <label className="admin-label">상품 연결 (선택)</label>
                   <p style={{ fontSize: "0.75rem", color: "#6b7280", margin: "0.15rem 0 0.6rem" }}>
@@ -536,7 +634,7 @@ export default function AdminTrialsPage() {
                   />
                 </div>
 
-                <div
+                {form.kind === "trial" && <div
                   style={{
                     display: "flex", alignItems: "center", gap: "0.5rem",
                     fontSize: "0.8rem", color: "#6b7280",
@@ -546,6 +644,65 @@ export default function AdminTrialsPage() {
                 >
                   <span style={{ fontWeight: 700, color: "var(--mb-pink-600, #db2777)" }}>무료 체험단</span>
                   참가비 결제 연동 전까지는 무료 체험단만 운영합니다.
+                </div>}
+
+                <div className="admin-field" style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 8, padding: "0.75rem 1rem" }}>
+                  <label className="admin-label" style={{ fontWeight: 700, color: "#374151" }}>📝 신청서 양식</label>
+                  {form.kind === "trial" && (
+                    <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: "0.8rem", margin: "0.3rem 0 0.6rem" }}>
+                      <input
+                        type="checkbox"
+                        checked={form.formFields === null}
+                        onChange={(e) =>
+                          setForm((prev) => ({
+                            ...prev,
+                            formFields: e.target.checked ? null : [],
+                            stagesText: prev.stagesText || "신청\n선정\n탈락",
+                          }))
+                        }
+                      />
+                      기본 체험단 양식 사용 (이름·연락처·배송지·SNS)
+                    </label>
+                  )}
+                  {form.formFields && (
+                    <>
+                      <RecruitFormEditor fields={form.formFields} onChange={(formFields) => setF("formFields", formFields)} />
+
+                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.75rem", marginTop: "1rem" }}>
+                        <div className="admin-field">
+                          <label className="admin-label">참가비 (원, 0이면 무료)</label>
+                          <input className="admin-input" type="number" min={0} step={1000} value={form.feeAmount} onChange={(e) => setF("feeAmount", Math.max(0, parseInt(e.target.value, 10) || 0))} />
+                        </div>
+                        <div className="admin-field">
+                          <label className="admin-label">참가비 입금 계좌</label>
+                          <input className="admin-input" value={form.feeAccount} onChange={(e) => setF("feeAccount", e.target.value)} placeholder="예) 국민 123-456-789 (예금주)" />
+                        </div>
+                      </div>
+                      <div className="admin-field" style={{ marginTop: "0.5rem" }}>
+                        <label className="admin-label">영상 받을 메일 주소 (선택)</label>
+                        <input className="admin-input" type="email" value={form.videoEmail} onChange={(e) => setF("videoEmail", e.target.value)} placeholder="입력하면 신청서에 '메일로 보내기' 방법이 생깁니다" />
+                      </div>
+
+                      <div className="admin-field" style={{ marginTop: "0.75rem" }}>
+                        <label className="admin-label">진행 단계 (한 줄에 하나, 첫 줄이 접수 상태)</label>
+                        <textarea className="admin-textarea" rows={4} value={form.stagesText} onChange={(e) => setF("stagesText", e.target.value)} />
+                      </div>
+                      <div className="admin-field" style={{ marginTop: "0.5rem" }}>
+                        <label className="admin-label">단계별 결과 문구 (결과 발표 후 지원자에게 보이는 말)</label>
+                        {stagesFromText(form.stagesText).slice(1).map((st) => (
+                          <div key={st} style={{ display: "grid", gridTemplateColumns: "110px 1fr", gap: "0.5rem", alignItems: "center", marginBottom: "0.35rem" }}>
+                            <span style={{ fontSize: "0.8rem", fontWeight: 700 }}>{st}</span>
+                            <input
+                              className="admin-input"
+                              value={form.stageMessages[st] ?? ""}
+                              onChange={(e) => setF("stageMessages", { ...form.stageMessages, [st]: e.target.value })}
+                              style={{ fontSize: "0.8rem" }}
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    </>
+                  )}
                 </div>
 
                 <div className="admin-field">
@@ -577,12 +734,16 @@ export default function AdminTrialsPage() {
               <div className="admin-modal-footer">
                 <button type="button" className="admin-btn admin-btn-secondary" onClick={() => setShowModal(false)}>취소</button>
                 <button type="submit" className="admin-btn admin-btn-primary" disabled={submitting}>
-                  {submitting ? "저장 중..." : editingCampaign ? "수정 완료" : "체험단 개설"}
+                  {submitting ? "저장 중..." : editingCampaign ? "수정 완료" : `${KIND_LABEL[form.kind]} 개설`}
                 </button>
               </div>
             </form>
           </div>
         </div>
+      )}
+
+      {recruitFor && (
+        <RecruitApplicants campaign={recruitFor} onClose={() => setRecruitFor(null)} onChanged={fetchCampaigns} />
       )}
 
       {/* 신청자 목록 모달 */}

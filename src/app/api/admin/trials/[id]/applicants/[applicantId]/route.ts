@@ -9,6 +9,67 @@ import { requireAdmin } from "@/lib/auth-admin";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 import { sendPushToTokens } from "@/lib/fcm";
 import { getMasterUser } from "@/lib/core-auth";
+import { decryptText, getApplicationKey } from "@/lib/encryption";
+
+/**
+ * GET — 환불 계좌번호 전체 보기 (어드민이 "보기"를 눌렀을 때만)
+ */
+export async function GET(
+  _request: NextRequest,
+  { params }: { params: Promise<{ id: string; applicantId: string }> }
+) {
+  const notAllowed = await requireAdmin();
+  if (notAllowed) return notAllowed;
+
+  const { id: campaignId, applicantId } = await params;
+  const { data, error } = await createSupabaseAdmin()
+    .from("trial_applications")
+    .select("refund_bank, refund_account_enc, refund_holder")
+    .eq("id", applicantId)
+    .eq("campaign_id", campaignId)
+    .single();
+  if (error || !data) {
+    return NextResponse.json({ success: false, error: "신청 내역을 찾을 수 없습니다." }, { status: 404 });
+  }
+  return NextResponse.json({
+    success: true,
+    data: { bank: data.refund_bank, account: decryptText(data.refund_account_enc ?? "", getApplicationKey()), holder: data.refund_holder },
+  });
+}
+
+/** 구성형 모집 신청자 처리: { status? , depositConfirmed?, refunded?, videoReceived? } */
+async function patchRecruitApplicant(
+  campaignId: string,
+  applicantId: string,
+  body: Record<string, unknown>,
+  stages: string[]
+) {
+  const update: Record<string, unknown> = {};
+  if (body.status !== undefined) {
+    if (typeof body.status !== "string" || !stages.includes(body.status)) {
+      return NextResponse.json({ success: false, error: "진행 단계에 없는 상태입니다." }, { status: 400 });
+    }
+    update.status = body.status;
+  }
+  const stamp = (v: unknown) => (v ? new Date().toISOString() : null);
+  if (body.depositConfirmed !== undefined) update.deposit_confirmed_at = stamp(body.depositConfirmed);
+  if (body.refunded !== undefined) update.refunded_at = stamp(body.refunded);
+  if (body.videoReceived !== undefined) update.video_received_at = stamp(body.videoReceived);
+  if (Object.keys(update).length === 0) {
+    return NextResponse.json({ success: false, error: "변경할 내용이 없습니다." }, { status: 400 });
+  }
+
+  const { data, error } = await createSupabaseAdmin()
+    .from("trial_applications")
+    .update(update)
+    .eq("id", applicantId)
+    .eq("campaign_id", campaignId)
+    .select("id")
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) return NextResponse.json({ success: false, error: "신청 내역을 찾을 수 없습니다." }, { status: 404 });
+  return NextResponse.json({ success: true });
+}
 
 export async function PATCH(
   request: NextRequest,
@@ -21,6 +82,16 @@ export async function PATCH(
     const { id: campaignId, applicantId } = await params;
     const body = await request.json();
     const status = body.status;
+
+    // 구성형 모집(오디션 등): 상태는 캠페인 단계 안에서만, 알림은 보내지 않는다 (결과 발표 버튼으로 공지).
+    const { data: recruit } = await createSupabaseAdmin()
+      .from("trial_campaigns")
+      .select("form_fields, stages")
+      .eq("id", campaignId)
+      .single();
+    if (recruit?.form_fields) {
+      return patchRecruitApplicant(campaignId, applicantId, body, (recruit.stages ?? []) as string[]);
+    }
 
     if (!["selected", "rejected"].includes(status)) {
       return NextResponse.json({ success: false, error: "status는 selected 또는 rejected여야 합니다." }, { status: 400 });

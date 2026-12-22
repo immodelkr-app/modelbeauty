@@ -7,10 +7,12 @@
 import Link from "next/link";
 import Image from "next/image";
 import type { TrialCampaign } from "@/types";
+import { campaignBadge } from "@/lib/recruit-form";
 
 interface TrialsGridProps {
   campaigns: TrialCampaign[];
   initialMyApplications: string[];
+  kind?: "trial" | "audition";
 }
 
 function formatDday(recruitEnd: string): string {
@@ -20,15 +22,15 @@ function formatDday(recruitEnd: string): string {
   return `D-${diffDays}`;
 }
 
-export default function TrialsGrid({ campaigns, initialMyApplications }: TrialsGridProps) {
+export default function TrialsGrid({ campaigns, initialMyApplications, kind = "trial" }: TrialsGridProps) {
   const myApplications = new Set(initialMyApplications);
 
   if (campaigns.length === 0) {
     return (
       <div style={{ textAlign: "center", padding: "5rem 0", color: "var(--mb-gray-400)" }}>
-        <div style={{ fontSize: "2.5rem", marginBottom: "0.75rem" }}>🎁</div>
-        <p style={{ fontWeight: 600, color: "var(--mb-gray-600)" }}>지금 모집 중인 체험단이 없어요</p>
-        <p style={{ fontSize: "0.875rem" }}>새로운 체험단이 열리면 이 페이지에서 바로 만나보실 수 있어요.</p>
+        <div style={{ fontSize: "2.5rem", marginBottom: "0.75rem" }}>{kind === "audition" ? "🎤" : "🎁"}</div>
+        <p style={{ fontWeight: 600, color: "var(--mb-gray-600)" }}>지금 모집 중인 {kind === "audition" ? "오디션" : "체험단"}이 없어요</p>
+        <p style={{ fontSize: "0.875rem" }}>새로운 모집이 열리면 이 페이지에서 바로 만나보실 수 있어요.</p>
       </div>
     );
   }
@@ -72,11 +74,11 @@ export default function TrialsGrid({ campaigns, initialMyApplications }: TrialsG
                 style={{
                   position: "absolute", top: "0.75rem", left: "0.75rem",
                   fontSize: "0.7rem", fontWeight: 800, padding: "0.25rem 0.6rem", borderRadius: "999px",
-                  background: c.campaignType === "free" ? "var(--mb-pink-600)" : "#191919",
+                  background: c.kind !== "audition" && c.campaignType === "free" ? "var(--mb-pink-600)" : "#191919",
                   color: "#fff",
                 }}
               >
-                {c.campaignType === "free" ? "무료 체험단" : `참가비 ${c.price.toLocaleString()}원`}
+                {campaignBadge(c)}
               </span>
               <span
                 style={{

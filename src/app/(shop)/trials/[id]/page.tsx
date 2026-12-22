@@ -8,6 +8,8 @@ import Image from "next/image";
 import type { Metadata } from "next";
 import { createSupabaseServerClient, createSupabaseAdmin } from "@/lib/supabase/server";
 import TrialApplyPanel from "@/components/trials/TrialApplyPanel";
+import RecruitApplyPanel from "@/components/trials/RecruitApplyPanel";
+import { campaignBadge, type RecruitField, type RecruitSettings } from "@/lib/recruit-form";
 import TrialReviews from "@/components/trials/TrialReviews";
 import ShareButtons from "@/components/products/ShareButtons";
 import type { TrialCampaign, TrialReview } from "@/types";
@@ -17,6 +19,7 @@ const APP_URL = "https://www.modelbeauty.kr";
 async function getCampaign(id: string): Promise<{
   campaign: TrialCampaign;
   alreadyApplied: boolean;
+  myPublishedStatus: string | null;
   canWriteReview: boolean;
   reviews: TrialReview[];
 } | null> {
@@ -26,7 +29,7 @@ async function getCampaign(id: string): Promise<{
     .from("trial_campaigns")
     .select(
       `id, product_id, vendor_id, title, description, content, thumbnail, campaign_type, price,
-       quota, recruit_start, recruit_end, status, created_at, updated_at,
+       kind, form_fields, settings, results_published_at, quota, recruit_start, recruit_end, status, created_at, updated_at,
        products ( id, name, slug, images, base_price, sale_price )`
     )
     .eq("id", id)
@@ -66,16 +69,18 @@ async function getCampaign(id: string): Promise<{
 
   const { data: { user } } = await supabase.auth.getUser();
   let alreadyApplied = false;
+  let myPublishedStatus: string | null = null;
   let canWriteReview = false;
   if (user) {
     const masterUserId = (user.user_metadata?.master_user_id as string | undefined) ?? user.id;
     const { data: mine } = await admin
       .from("trial_applications")
-      .select("id, status")
+      .select("id, status, published_status")
       .eq("campaign_id", id)
       .eq("master_user_id", masterUserId)
       .maybeSingle();
     alreadyApplied = !!mine;
+    myPublishedStatus = mine?.published_status ?? null;
     if (mine?.status === "selected") {
       // 공개 목록(reviews)은 RLS로 is_hidden 후기가 걸러지므로, 숨김 처리된 후기까지
       // 포함해 이미 작성했는지 판단하려면 관리자 클라이언트로 별도 확인해야 한다.
@@ -92,6 +97,7 @@ async function getCampaign(id: string): Promise<{
 
   return {
     canWriteReview,
+    myPublishedStatus,
     reviews,
     campaign: {
       id: campaign.id,
@@ -103,6 +109,10 @@ async function getCampaign(id: string): Promise<{
       thumbnail: campaign.thumbnail,
       campaignType: campaign.campaign_type as "free" | "paid",
       price: campaign.price,
+      kind: campaign.kind as "trial" | "audition",
+      formFields: campaign.form_fields as RecruitField[] | null,
+      settings: campaign.settings as RecruitSettings | null,
+      resultsPublishedAt: campaign.results_published_at,
       quota: campaign.quota,
       recruitStart: campaign.recruit_start,
       recruitEnd: campaign.recruit_end,
@@ -132,7 +142,10 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { id } = await params;
   const result = await getCampaign(id);
-  if (!result) return { title: "체험단을 찾을 수 없습니다" };
+  if (!result) return { title: "모집을 찾을 수 없습니다" };
+  if (result.campaign.kind === "audition") {
+    return { title: `${result.campaign.title} | 아임모델 라이브 오디션`, description: result.campaign.description ?? undefined };
+  }
   return {
     title: `${result.campaign.title} | 아임모델 라이브 체험단`,
     description: result.campaign.description ?? (result.campaign.product ? `${result.campaign.product.name} 체험단 모집` : `${result.campaign.title} 체험단 모집`),
@@ -155,7 +168,13 @@ export default async function TrialDetailPage({
   const result = await getCampaign(id);
   if (!result) notFound();
 
-  const { campaign, alreadyApplied, canWriteReview, reviews } = result;
+  const { campaign, alreadyApplied, myPublishedStatus, canWriteReview, reviews } = result;
+  const isAudition = campaign.kind === "audition";
+  const kindLabel = isAudition ? "오디션" : "체험단";
+  const settings = campaign.settings ?? {};
+  const fee = settings.feeAmount ?? 0;
+  const showResults = !!campaign.formFields && !!campaign.resultsPublishedAt;
+  const myResultMessage = myPublishedStatus ? settings.stageMessages?.[myPublishedStatus] : undefined;
   const thumbnail = campaign.thumbnail ?? campaign.product?.images?.[0]?.url ?? null;
   const dday = formatDday(campaign.recruitEnd);
   const isClosed = campaign.status !== "recruiting" || dday === "마감";
@@ -163,7 +182,7 @@ export default async function TrialDetailPage({
   return (
     <div className="shop-container" style={{ paddingTop: "2rem", paddingBottom: "4rem", maxWidth: 720 }}>
       <nav style={{ fontSize: "0.8125rem", color: "var(--mb-gray-500)", marginBottom: "1.25rem" }}>
-        <Link href="/trials" style={{ color: "inherit" }}>체험단</Link>
+        <Link href={isAudition ? "/trials?kind=audition" : "/trials"} style={{ color: "inherit" }}>{kindLabel}</Link>
         <span style={{ margin: "0 0.4rem" }}>/</span>
         <span style={{ color: "var(--mb-gray-900)" }}>{campaign.title}</span>
       </nav>
@@ -180,11 +199,11 @@ export default async function TrialDetailPage({
         <span
           style={{
             fontSize: "0.75rem", fontWeight: 800, padding: "0.3rem 0.7rem", borderRadius: "999px",
-            background: campaign.campaignType === "free" ? "var(--mb-pink-50)" : "#191919",
-            color: campaign.campaignType === "free" ? "var(--mb-pink-600)" : "#fff",
+            background: !isAudition && campaign.campaignType === "free" ? "var(--mb-pink-50)" : "#191919",
+            color: !isAudition && campaign.campaignType === "free" ? "var(--mb-pink-600)" : "#fff",
           }}
         >
-          {campaign.campaignType === "free" ? "무료 체험단" : `참가비 ${campaign.price.toLocaleString()}원`}
+          {campaignBadge(campaign)}
         </span>
         <span style={{ fontSize: "0.75rem", fontWeight: 700, padding: "0.3rem 0.7rem", borderRadius: "999px", background: "var(--mb-gray-100)", color: "var(--mb-gray-600)" }}>
           {dday}
@@ -235,7 +254,7 @@ export default async function TrialDetailPage({
         productUrl={`${APP_URL}/trials/${campaign.id}`}
         thumbnailUrl={thumbnail ?? undefined}
         description={campaign.description}
-        buttonLabel="체험단 신청하기"
+        buttonLabel={isAudition ? "오디션 지원하기" : "체험단 신청하기"}
       />
 
       <div
@@ -258,10 +277,57 @@ export default async function TrialDetailPage({
           <p style={{ margin: "0 0 0.25rem", fontSize: "0.75rem", color: "var(--mb-gray-500)" }}>정원 / 신청</p>
           <p style={{ margin: 0, fontSize: "0.875rem", fontWeight: 700 }}>{campaign.quota}명 / {campaign.applicantCount}명</p>
         </div>
+        {fee > 0 && (
+          <div>
+            <p style={{ margin: "0 0 0.25rem", fontSize: "0.75rem", color: "var(--mb-gray-500)" }}>참가비</p>
+            <p style={{ margin: 0, fontSize: "0.875rem", fontWeight: 700 }}>{fee.toLocaleString()}원</p>
+          </div>
+        )}
       </div>
 
+      {showResults && settings.announcementTitle && (
+        <section
+          aria-label="결과 발표"
+          style={{ border: "2px solid var(--mb-pink-600)", borderRadius: "16px", padding: "1.25rem", marginBottom: "1.5rem", background: "var(--mb-pink-50)" }}
+        >
+          <p style={{ margin: "0 0 0.35rem", fontSize: "0.75rem", fontWeight: 800, color: "var(--mb-pink-600)" }}>📢 결과 발표</p>
+          <h2 style={{ margin: "0 0 0.5rem", fontSize: "1.1rem", fontWeight: 800 }}>{settings.announcementTitle}</h2>
+          {settings.announcementBody && (
+            <p style={{ margin: 0, fontSize: "0.875rem", lineHeight: 1.7, whiteSpace: "pre-wrap", color: "var(--mb-gray-700, #374151)" }}>
+              {settings.announcementBody}
+            </p>
+          )}
+          {alreadyApplied && myPublishedStatus && (
+            <div style={{ marginTop: "1rem", padding: "1rem", borderRadius: "12px", background: "#fff" }}>
+              <p style={{ margin: "0 0 0.35rem", fontSize: "0.75rem", color: "var(--mb-gray-500)" }}>내 결과</p>
+              <p style={{ margin: "0 0 0.35rem", fontSize: "1.25rem", fontWeight: 800 }}>{myPublishedStatus}</p>
+              {myResultMessage && <p style={{ margin: 0, fontSize: "0.875rem", lineHeight: 1.6 }}>{myResultMessage}</p>}
+            </div>
+          )}
+          {!alreadyApplied && (
+            <p style={{ margin: "0.75rem 0 0", fontSize: "0.8125rem", color: "var(--mb-gray-500)" }}>
+              지원하셨다면 지원할 때 쓴 계정으로 로그인하면 내 결과가 보여요.
+            </p>
+          )}
+        </section>
+      )}
+
       <div style={{ marginBottom: "2rem" }}>
-        <TrialApplyPanel campaignId={campaign.id} isClosed={isClosed} initialApplied={alreadyApplied} />
+        {campaign.formFields ? (
+          <RecruitApplyPanel
+            campaignId={campaign.id}
+            kindLabel={kindLabel}
+            isClosed={isClosed}
+            initialApplied={alreadyApplied}
+            fields={campaign.formFields}
+            feeAmount={fee}
+            feeAccount={settings.feeAccount ?? ""}
+            videoEmail={settings.videoEmail ?? ""}
+            campaignTitle={campaign.title}
+          />
+        ) : (
+          <TrialApplyPanel campaignId={campaign.id} isClosed={isClosed} initialApplied={alreadyApplied} />
+        )}
       </div>
 
       {campaign.content && (
@@ -272,7 +338,7 @@ export default async function TrialDetailPage({
         />
       )}
 
-      <TrialReviews campaignId={campaign.id} initialReviews={reviews} canWrite={canWriteReview} />
+      {!isAudition && <TrialReviews campaignId={campaign.id} initialReviews={reviews} canWrite={canWriteReview} />}
     </div>
   );
 }

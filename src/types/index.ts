@@ -348,6 +348,12 @@ export interface TrialCampaign {
   thumbnail: string | null;
   campaignType: "free" | "paid";
   price: number;
+  /** 모집 유형 (없으면 체험단) */
+  kind?: "trial" | "audition";
+  /** 구성형 신청서 (없으면 기존 체험단 고정 양식) */
+  formFields?: import("@/lib/recruit-form").RecruitField[] | null;
+  settings?: import("@/lib/recruit-form").RecruitSettings | null;
+  resultsPublishedAt?: string | null;
   quota: number;
   recruitStart: string;
   recruitEnd: string;

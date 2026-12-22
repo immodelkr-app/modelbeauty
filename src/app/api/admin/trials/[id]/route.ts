@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth-admin";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
+import { parseRecruitConfig } from "@/lib/recruit-config";
 
 /**
  * PATCH /api/admin/trials/[id] — 체험단 캠페인 수정 (상태 전환 포함)
@@ -15,7 +16,11 @@ export async function PATCH(
   try {
     const { id } = await params;
     const body = await request.json();
-    const update: Record<string, unknown> = {};
+    const recruit = parseRecruitConfig(body);
+    if (recruit.error) {
+      return NextResponse.json({ success: false, error: recruit.error }, { status: 400 });
+    }
+    const update: Record<string, unknown> = { ...recruit.update };
 
     if (body.productId !== undefined) update.product_id = body.productId || null;
     if (body.title !== undefined) update.title = String(body.title).trim();

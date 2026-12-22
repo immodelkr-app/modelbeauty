@@ -5,8 +5,8 @@ const IV_LENGTH = 12; // GCM standard IV length is 12 bytes
 const SALT_OR_KEY = process.env.SETTLEMENT_ENCRYPTION_KEY || "modelbeauty_default_secret_key_32"; // must be 32 bytes
 
 // Ensure the key is exactly 32 bytes for aes-256
-function getEncryptionKey(): Buffer {
-  const key = SALT_OR_KEY;
+function getEncryptionKey(override?: string): Buffer {
+  const key = override ?? SALT_OR_KEY;
   if (key.length >= 32) {
     return Buffer.from(key.substring(0, 32), "utf-8");
   }
@@ -17,9 +17,9 @@ function getEncryptionKey(): Buffer {
 /**
  * Encrypt plain text using AES-256-GCM
  */
-export function encryptText(text: string): string {
+export function encryptText(text: string, keyOverride?: string): string {
   if (!text) return "";
-  const key = getEncryptionKey();
+  const key = getEncryptionKey(keyOverride);
   const iv = crypto.randomBytes(IV_LENGTH);
   const cipher = crypto.createCipheriv(ALGORITHM, key, iv);
   
@@ -35,7 +35,7 @@ export function encryptText(text: string): string {
 /**
  * Decrypt cipher text using AES-256-GCM
  */
-export function decryptText(cipherText: string): string {
+export function decryptText(cipherText: string, keyOverride?: string): string {
   if (!cipherText) return "";
   try {
     const parts = cipherText.split(":");
@@ -45,7 +45,7 @@ export function decryptText(cipherText: string): string {
     }
     
     const [ivHex, authTagHex, encryptedHex] = parts;
-    const key = getEncryptionKey();
+    const key = getEncryptionKey(keyOverride);
     const iv = Buffer.from(ivHex, "hex");
     const authTag = Buffer.from(authTagHex, "hex");
     const encryptedText = Buffer.from(encryptedHex, "hex");
@@ -96,4 +96,16 @@ export function maskAccountNumber(acc: string): string {
   const end = acc.substring(len - visibleEnd);
   const masked = "*".repeat(len - visibleStart - visibleEnd);
   return `${start}${masked}${end}`;
+}
+
+/**
+ * 모집 신청서(환불 계좌 등) 전용 키. 공개 저장소의 기본 키로 떨어지지 않도록
+ * APPLICATION_ENCRYPTION_KEY(32자 이상)가 없으면 예외를 던진다.
+ */
+export function getApplicationKey(): string {
+  const key = process.env.APPLICATION_ENCRYPTION_KEY;
+  if (!key || key.length < 32) {
+    throw new Error("APPLICATION_ENCRYPTION_KEY 환경변수(32자 이상)가 설정되지 않았습니다.");
+  }
+  return key;
 }

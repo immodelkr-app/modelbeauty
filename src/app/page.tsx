@@ -14,6 +14,7 @@ import HeroVideoCard from "@/components/home/HeroVideoCard";
 import HeroTitle from "@/components/home/HeroTitle";
 import HeroCountdown from "@/components/home/HeroCountdown";
 import { StarRatingDisplay } from "@/components/trials/StarRating";
+import { campaignBadge, type RecruitSettings } from "@/lib/recruit-form";
 import { getModelBeautyYoutubeVideos, type YoutubeVideo } from "@/lib/youtube";
 import { getModelBeautyInstagramPosts, type InstagramPost } from "@/lib/instagram";
 import type { Category, Product, TrialReview } from "@/types";
@@ -62,6 +63,8 @@ interface HomeTrialCampaign {
   thumbnail: string | null;
   campaignType: "free" | "paid";
   price: number;
+  kind: "trial" | "audition";
+  settings: RecruitSettings | null;
   quota: number;
   recruitEnd: string;
 }
@@ -163,7 +166,7 @@ async function getHomeData(): Promise<{
       .limit(8),
     supabase
       .from("trial_campaigns")
-      .select("id, title, thumbnail, campaign_type, price, quota, recruit_end, products ( images )")
+      .select("id, title, thumbnail, campaign_type, price, kind, settings, quota, recruit_end, products ( images )")
       .eq("status", "recruiting")
       .order("recruit_end", { ascending: true })
       .limit(8),
@@ -259,6 +262,8 @@ async function getHomeData(): Promise<{
       thumbnail: c.thumbnail ?? productThumb,
       campaignType: c.campaign_type as "free" | "paid",
       price: c.price,
+      kind: c.kind,
+      settings: c.settings,
       quota: c.quota,
       recruitEnd: c.recruit_end,
     };
@@ -550,7 +555,7 @@ export default async function HomePage() {
             <div className="section-header">
               <div>
                 <p className="section-eyebrow">Trial Recruiting</p>
-                <h2 className="section-title">🎁 체험단 모집중</h2>
+                <h2 className="section-title">🎁 체험단·오디션 모집중</h2>
               </div>
               <Link href="/trials" className="section-link">
                 전체 보기 →
@@ -575,10 +580,10 @@ export default async function HomePage() {
                         style={{
                           position: "absolute", top: "0.6rem", left: "0.6rem",
                           fontSize: "0.68rem", fontWeight: 800, padding: "0.22rem 0.55rem", borderRadius: "999px",
-                          background: c.campaignType === "free" ? "var(--mb-pink-600)" : "#191919", color: "#fff",
+                          background: c.kind !== "audition" && c.campaignType === "free" ? "var(--mb-pink-600)" : "#191919", color: "#fff",
                         }}
                       >
-                        {c.campaignType === "free" ? "무료 체험단" : `참가비 ${c.price.toLocaleString()}원`}
+                        {campaignBadge(c)}
                       </span>
                       <span
                         style={{

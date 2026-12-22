@@ -24,6 +24,7 @@ export default async function Header() {
     { href: "/products?featured=true", label: "베스트" },
     { href: "/live", label: "📺 라이브" },
     { href: "/trials", label: "🎁 체험단" },
+    { href: "/auditions", label: "🎤 오디션" },
   ];
 
   return (

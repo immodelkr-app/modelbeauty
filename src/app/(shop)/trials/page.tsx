@@ -1,27 +1,32 @@
 // ============================================================
-// GET /trials — 체험단 모집 전용 페이지 (Server Component)
+// GET /trials — 체험단·오디션 모집 페이지 (Server Component)
+// ?kind=audition 이면 오디션 탭 (/auditions 도 여기로 이동)
 // ============================================================
 
 import type { Metadata } from "next";
+import Link from "next/link";
 import { createSupabaseServerClient, createSupabaseAdmin } from "@/lib/supabase/server";
 import TrialsGrid from "@/components/trials/TrialsGrid";
 import type { TrialCampaign } from "@/types";
 
 export const metadata: Metadata = {
-  title: "체험단 모집 | 아임모델 라이브",
-  description: "아임모델 라이브 제품을 무료 또는 참가비로 체험하고 리뷰를 남겨보세요.",
+  title: "체험단·오디션 모집 | 아임모델 라이브",
+  description: "아임모델 라이브 체험단과 라이브 호스트 오디션 모집을 확인해보세요.",
 };
 
-async function getCampaigns(): Promise<{ campaigns: TrialCampaign[]; myApplications: string[] }> {
+type Kind = "trial" | "audition";
+
+async function getCampaigns(kind: Kind): Promise<{ campaigns: TrialCampaign[]; myApplications: string[] }> {
   const supabase = await createSupabaseServerClient();
 
   const { data: campaigns, error } = await supabase
     .from("trial_campaigns")
     .select(
-      `id, product_id, vendor_id, title, description, thumbnail, campaign_type, price,
+      `id, product_id, vendor_id, title, description, thumbnail, campaign_type, price, kind, settings,
        quota, recruit_start, recruit_end, status, created_at, updated_at,
        products ( id, name, slug, images, base_price, sale_price )`
     )
+    .eq("kind", kind)
     .in("status", ["recruiting", "selecting"])
     .order("recruit_end", { ascending: true });
 
@@ -67,6 +72,8 @@ async function getCampaigns(): Promise<{ campaigns: TrialCampaign[]; myApplicati
       thumbnail: c.thumbnail,
       campaignType: c.campaign_type as "free" | "paid",
       price: c.price,
+      kind: c.kind as Kind,
+      settings: c.settings,
       quota: c.quota,
       recruitStart: c.recruit_start,
       recruitEnd: c.recruit_end,
@@ -90,8 +97,27 @@ async function getCampaigns(): Promise<{ campaigns: TrialCampaign[]; myApplicati
   return { campaigns: mapped, myApplications };
 }
 
-export default async function TrialsPage() {
-  const { campaigns, myApplications } = await getCampaigns();
+const HERO: Record<Kind, { badge: string; title: string; desc: string }> = {
+  trial: {
+    badge: "🎁 IM MODEL LIVE 체험단",
+    title: "제품을 먼저 만나보고 후기를 남겨주세요",
+    desc: "무료 체험단부터 소정의 참가비로 진행하는 체험단까지, 지금 모집 중인 캠페인을 확인해보세요.",
+  },
+  audition: {
+    badge: "🎤 IM MODEL LIVE 오디션",
+    title: "아임모델 라이브 호스트에 도전하세요",
+    desc: "지금 모집 중인 라이브 오디션을 확인하고 앱에서 바로 지원하세요.",
+  },
+};
+
+export default async function TrialsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+}) {
+  const kind: Kind = (await searchParams).kind === "audition" ? "audition" : "trial";
+  const { campaigns, myApplications } = await getCampaigns(kind);
+  const hero = HERO[kind];
 
   return (
     <div style={{ minHeight: "70vh", paddingBottom: "4rem" }}>
@@ -114,18 +140,38 @@ export default async function TrialsPage() {
             marginBottom: "0.9rem",
           }}
         >
-          🎁 IM MODEL LIVE 체험단
+          {hero.badge}
         </span>
         <h1 style={{ fontSize: "1.75rem", fontWeight: 800, margin: "0 0 0.6rem", color: "var(--mb-gray-900)" }}>
-          제품을 먼저 만나보고 후기를 남겨주세요
+          {hero.title}
         </h1>
-        <p style={{ color: "var(--mb-gray-500)", margin: 0 }}>
-          무료 체험단부터 소정의 참가비로 진행하는 체험단까지, 지금 모집 중인 캠페인을 확인해보세요.
-        </p>
+        <p style={{ color: "var(--mb-gray-500)", margin: 0 }}>{hero.desc}</p>
       </section>
 
-      <div className="shop-container" style={{ marginTop: "2.5rem" }}>
-        <TrialsGrid campaigns={campaigns} initialMyApplications={myApplications} />
+      <div className="shop-container" style={{ marginTop: "1.5rem" }}>
+        <nav style={{ display: "flex", gap: "0.5rem", marginBottom: "1.5rem" }} aria-label="모집 종류">
+          {(["trial", "audition"] as Kind[]).map((k) => (
+            <Link
+              key={k}
+              href={k === "trial" ? "/trials" : "/trials?kind=audition"}
+              aria-current={k === kind ? "page" : undefined}
+              style={{
+                padding: "0.55rem 1.1rem",
+                borderRadius: "999px",
+                fontSize: "0.875rem",
+                fontWeight: 700,
+                textDecoration: "none",
+                border: "1px solid",
+                borderColor: k === kind ? "var(--mb-pink-600)" : "var(--mb-gray-200)",
+                background: k === kind ? "var(--mb-pink-600)" : "#fff",
+                color: k === kind ? "#fff" : "var(--mb-gray-600)",
+              }}
+            >
+              {k === "trial" ? "🎁 체험단" : "🎤 오디션"}
+            </Link>
+          ))}
+        </nav>
+        <TrialsGrid campaigns={campaigns} initialMyApplications={myApplications} kind={kind} />
       </div>
     </div>
   );

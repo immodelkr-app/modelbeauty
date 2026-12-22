@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth-admin";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
+import { parseRecruitConfig } from "@/lib/recruit-config";
 
 /**
  * GET /api/admin/trials — 전체 체험단 캠페인 목록
@@ -70,10 +71,16 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: "모집 종료일은 시작일보다 이후여야 합니다." }, { status: 400 });
     }
 
+    const recruit = parseRecruitConfig(body);
+    if (recruit.error) {
+      return NextResponse.json({ success: false, error: recruit.error }, { status: 400 });
+    }
+
     const admin = createSupabaseAdmin();
     const { data, error } = await admin
       .from("trial_campaigns")
       .insert({
+        ...recruit.update,
         product_id: productId || null,
         vendor_id: vendorId || null,
         title: title.trim(),

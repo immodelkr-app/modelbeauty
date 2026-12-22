@@ -19,7 +19,7 @@ const STATUS_STYLE: Record<string, { background: string; color: string }> = {
 };
 interface Busy { id: string; crew_label: string; scheduled_at: string; ended_at: string | null; status: string }
 
-interface Channel { platform: string; live_stream_id: string | null; sales: number | null; views: number | null }
+interface Channel { platform: string; live_stream_id: string | null; views: number | null }
 interface Broadcast {
   id: string;
   crew_label: string;
@@ -37,7 +37,7 @@ interface Broadcast {
   location_detail: string | null;
   vendor: { name: string } | null;
   channels: Channel[];
-  orders: { count: number; gross: number; sale: number; crewSales: number | null; myFee: { amount: number; joint: boolean; share: number | null } | null; unpaid: number; unshipped: number };
+  orders: { count: number; hasSales: boolean; crewSales: number | null; myFee: { amount: number; joint: boolean; share: number | null } | null; unpaid: number; unshipped: number };
 }
 
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
@@ -114,7 +114,7 @@ export default function CrewHomePage() {
   // 이번 달·지난달 내 매출 (확정 방송만, 입금완료된 주문 기준)
   const monthly = [0, 1].map((ago) => {
     const m = crewMonth(broadcasts, ago);
-    return { ...m, shares: [...new Set(m.list.filter((b) => b.orders.sale > 0).map(feeText).filter(Boolean))].join(" · ") };
+    return { ...m, shares: [...new Set(m.list.filter((b) => b.orders.hasSales).map(feeText).filter(Boolean))].join(" · ") };
   });
   const past = broadcasts.filter((b) => Date.parse(b.scheduled_at) < todayStart.getTime()).reverse();
   const list = tab === "upcoming" ? upcoming : past;
@@ -244,17 +244,15 @@ export default function CrewHomePage() {
               {monthly.map((m) => (
                 <div key={m.label} style={{ background: "#f9fafb", borderRadius: 12, padding: "0.75rem", fontSize: "0.82rem", color: "#4b5563", lineHeight: 1.6 }}>
                   <div style={{ fontWeight: 700, color: "#111827" }}>{m.label} · 방송 {m.list.length}회</div>
-                  <div style={{ marginTop: 4 }}>총 판매가</div>
-                  <div style={{ fontWeight: 600, color: "#111827" }}>{won(m.sale)}</div>
-                  <div>크루매출</div>
+                  <div style={{ marginTop: 4 }}>크루판매 매출</div>
                   <div style={{ fontWeight: 600, color: "#111827" }}>{won(m.crewSales)}</div>
-                  <div>내 수수료{m.shares && ` (${m.shares})`}</div>
+                  <div>내 정산금{m.shares && ` (${m.shares})`}</div>
                   <div style={{ fontSize: "1.2rem", fontWeight: 800, color: "#db2777" }}>{won(m.fee)}</div>
-                  {m.pending > 0 && <div style={{ color: "#b45309" }}>수수료 확인 중 {m.pending}건</div>}
+                  {m.pending > 0 && <div style={{ color: "#b45309" }}>정산금 확인 중 {m.pending}건</div>}
                 </div>
               ))}
             </div>
-            <p style={{ margin: "0.5rem 0 0", fontSize: "0.75rem", color: "#6b7280" }}>입금이 확인된 주문 기준입니다. 크루매출은 판매금액에서 업체 물건값을 뺀 수수료 매출입니다.</p>
+            <p style={{ margin: "0.5rem 0 0", fontSize: "0.75rem", color: "#6b7280" }}>입금이 확인된 주문 기준입니다. 크루판매 매출은 업체 물건값을 뺀 금액이고, 그중 내 몫이 내 정산금입니다.</p>
           </section>
           <Link href="/crew/shipping" style={{ ...card, display: "flex", justifyContent: "space-between", marginBottom: "0.75rem", fontWeight: 700, color: "#111827", textDecoration: "none" }}>
             <span>📦 배송 관리 <span style={{ fontWeight: 400, fontSize: "0.85rem", color: "#6b7280" }}>주소 확인 · 송장 입력</span></span>
@@ -340,21 +338,17 @@ export default function CrewHomePage() {
                     )}
                     {b.orders.count > 0 && (
                       <>
-                        <dt style={{ color: "#6b7280" }}>폼 주문</dt>
+                        <dt style={{ color: "#6b7280" }}>주문</dt>
                         <dd style={{ margin: 0 }}>{b.orders.count}건{b.orders.unpaid ? ` · 미입금 ${b.orders.unpaid}건` : ""}</dd>
-                        <dt style={{ color: "#6b7280" }}>입금 총액</dt>
-                        <dd style={{ margin: 0 }}>{won(b.orders.gross)}</dd>
-                        <dt style={{ color: "#6b7280" }}>총 판매가</dt>
-                        <dd style={{ margin: 0 }}>{won(b.orders.sale)} <span style={{ fontSize: "0.78rem", color: "#6b7280" }}>택배비 제외</span></dd>
                         {b.orders.crewSales != null && (
                           <>
-                            <dt style={{ color: "#6b7280" }}>크루매출</dt>
+                            <dt style={{ color: "#6b7280" }}>크루판매 매출</dt>
                             <dd style={{ margin: 0 }}>{won(b.orders.crewSales)}</dd>
                           </>
                         )}
                         {b.orders.myFee && (
                           <>
-                            <dt style={{ color: "#6b7280" }}>내 수수료</dt>
+                            <dt style={{ color: "#6b7280" }}>내 정산금</dt>
                             <dd style={{ margin: 0, fontWeight: 700, color: "#db2777" }}>{won(b.orders.myFee.amount)} {feeText(b) && <span style={{ fontSize: "0.85rem", color: "#374151" }}>({feeText(b)})</span>}</dd>
                           </>
                         )}
@@ -398,7 +392,7 @@ export default function CrewHomePage() {
                           특이사항
                           <textarea style={{ ...input, minHeight: 90, fontWeight: 400 }} maxLength={2000} value={form.note} onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))} placeholder="현장 이슈, 고객 반응, 재고·업체 요청 등" />
                         </label>
-                        <p style={{ margin: 0, fontSize: "0.78rem", color: "#6b7280" }}>매출은 입력하지 않아도 됩니다. 구글폼 주문은 자동으로 집계됩니다.</p>
+                        <p style={{ margin: 0, fontSize: "0.78rem", color: "#6b7280" }}>매출은 입력하지 않아도 됩니다. 주문은 자동으로 집계됩니다.</p>
                         <div style={{ display: "grid", gridTemplateColumns: "1fr 2fr", gap: 8 }}>
                           <button onClick={() => setEditing(null)} style={{ padding: "0.8rem", borderRadius: 10, border: "1px solid #d1d5db", background: "#fff", fontSize: "1rem" }}>취소</button>
                           <button onClick={() => saveResult(b.id)} disabled={saving} style={{ padding: "0.8rem", borderRadius: 10, border: 0, background: "#db2777", color: "#fff", fontWeight: 700, fontSize: "1rem" }}>{saving ? "저장 중..." : "기재 완료"}</button>

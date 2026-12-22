@@ -39,7 +39,7 @@ const hidden = JSON.stringify(crewCustomer({ ...who, shipped_at: "2026-12-01T00:
 assert.ok(!/길동|1234|서울/.test(hidden) && hidden.includes("5678"));
 
 // 크루 월 매출: 이번 달 확정 방송만
-const b = (scheduled_at, status, sale, fee) => ({ scheduled_at, status, orders: { sale, crewSales: sale * 0.3, myFee: fee == null ? null : { amount: fee } } });
+const b = (scheduled_at, status, sale, fee) => ({ scheduled_at, status, orders: { hasSales: sale > 0, crewSales: sale * 0.3, myFee: fee == null ? null : { amount: fee } } });
 const m = crewMonth([b("2026-12-05T09:00:00Z", "done", 1000, 195), b("2026-12-06T09:00:00Z", "scheduled", 2000, null), b("2026-12-07T09:00:00Z", "canceled", 9000, 1), b("2026-11-05T09:00:00Z", "done", 500, 90)], 0, new Date("2026-12-20T09:00:00Z"));
-assert.deepEqual([m.label, m.list.length, m.sale, m.fee, m.pending], ["12월", 2, 3000, 195, 1]);
+assert.deepEqual([m.label, m.list.length, m.crewSales, m.fee, m.pending], ["12월", 2, 900, 195, 1]);
 console.log("ok 배송·월매출");

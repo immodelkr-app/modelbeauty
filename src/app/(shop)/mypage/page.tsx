@@ -533,7 +533,7 @@ export default function MypagePage() {
             <span style={{ fontSize: "0.85rem", opacity: 0.85 }}>방송 일정 등록 · 결과 입력</span>
             {crewSales.map((m) => (
               <span key={m.label} style={{ fontSize: "0.9rem" }}>
-                {m.label} 방송 {m.list.length}회 · 판매 {m.sale.toLocaleString("ko-KR")}원 · 내 수수료 <b>{m.fee.toLocaleString("ko-KR")}원</b>{m.pending > 0 && ` (확인 중 ${m.pending}건)`}
+                {m.label} 방송 {m.list.length}회 · 크루판매 매출 {m.crewSales.toLocaleString("ko-KR")}원 · 내 정산금 <b>{m.fee.toLocaleString("ko-KR")}원</b>{m.pending > 0 && ` (확인 중 ${m.pending}건)`}
               </span>
             ))}
           </span>

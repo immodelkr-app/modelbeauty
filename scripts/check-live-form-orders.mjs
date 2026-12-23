@@ -1,5 +1,6 @@
 // 실행: node scripts/check-live-form-orders.mjs
 import assert from "node:assert/strict";
+import { orderSlot } from "../src/lib/external-activity.ts";
 import { crewMonth } from "../src/lib/crew-month.ts";
 import { crewCustomer, settlementOf, shipBearers, suggestAmount, toSheetRows } from "../src/lib/live-order-sheet.ts";
 
@@ -43,3 +44,11 @@ const b = (scheduled_at, status, sale, fee) => ({ scheduled_at, status, orders: 
 const m = crewMonth([b("2026-12-05T09:00:00Z", "done", 1000, 195), b("2026-12-06T09:00:00Z", "scheduled", 2000, null), b("2026-12-07T09:00:00Z", "canceled", 9000, 1), b("2026-11-05T09:00:00Z", "done", 500, 90)], 0, new Date("2026-12-20T09:00:00Z"));
 assert.deepEqual([m.label, m.list.length, m.crewSales, m.fee, m.pending], ["12월", 2, 900, 195, 1]);
 console.log("ok 배송·월매출");
+
+// 주문서에 띄울 방송: 종료 2시간 뒤까지, 이후 다음 방송
+const A = { id: "안경", scheduled_at: "2026-12-22T13:00:00+09:00", ended_at: "2026-12-22T17:00:00+09:00" };
+const B = { id: "플리츠", scheduled_at: "2026-12-23T18:00:00+09:00", ended_at: null }; // 종료 시각 없음 = 2시간
+const C = { id: "연속", scheduled_at: "2026-12-23T21:00:00+09:00", ended_at: "2026-12-23T23:00:00+09:00" };
+const shown = (t) => orderSlot([C, B, A], Date.parse(`2026-12-${t}:00+09:00`))?.id;
+assert.deepEqual(["22T10:00", "22T19:00", "22T19:01", "23T20:59", "23T21:00", "24T01:00", "24T01:01"].map(shown), ["안경", "안경", "플리츠", "플리츠", "연속", "연속", undefined]);
+console.log("ok 주문서 방송 전환");

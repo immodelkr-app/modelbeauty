@@ -6,7 +6,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import LiveOrderForm from "@/components/live/LiveOrderForm";
 import { crewSlug, openActivities, orderNotice } from "@/lib/live-form-orders";
-import { slotParts } from "@/lib/external-activity";
+import { orderSlot, slotParts } from "@/lib/external-activity";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -27,7 +27,7 @@ export default async function LiveOrderPage({ params }: { params: Promise<{ crew
 
   const admin = createSupabaseAdmin();
   const [open, notice] = await Promise.all([openActivities(admin), orderNotice(admin)]);
-  const activity = open.find((a) => crewSlug(a.crew_ids ?? []) === crews);
+  const activity = orderSlot(open.filter((a) => crewSlug(a.crew_ids ?? []) === crews));
 
   return (
     <div style={{ maxWidth: 480, margin: "1.5rem auto", padding: "1.5rem", background: "#fff", color: "#111", borderRadius: 16, boxShadow: "0 6px 24px rgba(0,0,0,0.06)" }}>
@@ -39,7 +39,7 @@ export default async function LiveOrderPage({ params }: { params: Promise<{ crew
           <LiveOrderForm activityId={activity.id} notice={notice} />
         </>
       ) : (
-        <p style={{ marginTop: "1rem" }}>지금은 주문을 받는 방송이 없습니다. 방송 시작 3시간 전부터 주문할 수 있어요.</p>
+        <p style={{ marginTop: "1rem" }}>지금은 주문을 받는 방송이 없습니다. 다음 방송이 정해지면 주문할 수 있어요.</p>
       )}
     </div>
   );

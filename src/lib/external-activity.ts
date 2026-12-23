@@ -20,6 +20,13 @@ const DAY_MS = 24 * 3600_000;
 // 종료 시각이 없는 기존 방송은 2시간으로 본다
 const slotEnd = (s: Slot) => (s.ended_at ? Date.parse(s.ended_at) : Date.parse(s.scheduled_at) + 2 * 3600_000);
 export const overlaps = (a: Slot, b: Slot) => Date.parse(a.scheduled_at) < slotEnd(b) && Date.parse(b.scheduled_at) < slotEnd(a);
+/** 라이브 주문서: 방송 종료 2시간 뒤까지 주문을 받는다 */
+export const takesOrders = (s: Slot, now = Date.now()) => now <= slotEnd(s) + 2 * 3600_000;
+/** 고정 주소에 띄울 방송: 가장 최근에 시작한 방송, 마감됐으면 다음 방송 */
+export function orderSlot<T extends Slot>(slots: T[], now = Date.now()): T | undefined {
+  const open = slots.filter((s) => takesOrders(s, now)).sort((a, b) => Date.parse(a.scheduled_at) - Date.parse(b.scheduled_at));
+  return open.findLast((s) => Date.parse(s.scheduled_at) <= now) ?? open[0];
+}
 export const slotParts = (s: Slot) => {
   const tz = { timeZone: "Asia/Seoul" } as const;
   const time = (ms: number) => new Date(ms).toLocaleTimeString("ko-KR", { ...tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });

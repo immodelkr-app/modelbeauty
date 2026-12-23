@@ -32,6 +32,10 @@ export function referralAmount(item: RefItem, order: RefOrder) {
   return { sales, commission: Math.max(0, Math.floor((sales * Number(item.ref_commission_rate ?? 0)) / 100) - ship) };
 }
 
+/** 공유 문구. 대가를 받는 추천은 게시물에 표시해야 해서 [광고] 문구를 링크와 함께 복사한다 */
+export const referralText = (p: { name: string; slug: string }, crewId: string) =>
+  `[광고] 구매 시 제가 판매 수수료를 받습니다.\n${p.name}\nhttps://www.modelbeauty.kr/products/${encodeURIComponent(p.slug)}?ref=${crewId}`;
+
 /** 상품 페이지에 넣는 스크립트: 마지막에 누른 링크가 이긴다. 두 ID 모두 UUID일 때만 호출할 것 */
 export const saveReferralScript = (productId: string, crewId: string) =>
   `try{var r=JSON.parse(localStorage.getItem("${STORAGE_KEY}"))||{};r["${productId}"]={crew:"${crewId}",at:Date.now()};localStorage.setItem("${STORAGE_KEY}",JSON.stringify(r))}catch(e){}`;

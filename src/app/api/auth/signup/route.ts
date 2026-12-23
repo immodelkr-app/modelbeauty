@@ -19,6 +19,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { checkNicknameAvailable, getMasterUserByNickname, syncMasterUser } from "@/lib/core-auth";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
+import { issueWelcomeCoupon } from "@/lib/welcome-coupon";
 
 export async function POST(request: NextRequest) {
   try {
@@ -163,6 +164,7 @@ export async function POST(request: NextRequest) {
     // ── im-core-auth SSO 동기화 ───────────────────────────────
     let masterUser = null;
     let linkedApps: string[] = [];
+    let welcomeCoupon = false;
     try {
       masterUser = await syncMasterUser({
         phoneNumber: phoneDigits,
@@ -196,6 +198,11 @@ export async function POST(request: NextRequest) {
             ...(marketingEmail || marketingSms ? { marketing_agreed_at: now } : {}),
           },
         });
+        // 쿠폰 지급에 실패해도 가입은 완료한다 (관리자가 회원 관리에서 직접 지급 가능)
+        welcomeCoupon = await issueWelcomeCoupon(adminClient, (masterUser as any).masterUserId).catch((e) => {
+          console.error("[POST /api/auth/signup] 가입쿠폰 지급 실패:", e);
+          return false;
+        });
       }
     } catch (syncErr) {
       // im-core-auth 동기화 실패해도 로컬 가입은 완료 처리
@@ -206,6 +213,7 @@ export async function POST(request: NextRequest) {
       {
         success: true,
         linkedApps, // 기존 타 앱 계정 통합 안내용
+        welcomeCoupon,
       },
       { status: 200 }
     );

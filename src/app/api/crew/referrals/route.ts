@@ -1,24 +1,27 @@
 // ============================================================
-// GET /api/crew/referrals — 크루 추천 링크용 상품 목록(판매 시 받을 금액)과 본인 추천 판매 내역
+// GET /api/crew/referrals[?productId=] — 크루 추천 링크용 상품 목록(판매 시 받을 금액)과 본인 추천 판매 내역
 // ============================================================
 
 import { getCrew } from "@/lib/auth-crew";
-import { referralAmount, referralRate } from "@/lib/crew-referral";
+import { referralAmount, referralRate, UUID_RE } from "@/lib/crew-referral";
 import { calcShippingFee, loadShipping } from "@/lib/shipping";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 
 type SaleOrder = { created_at: string; status: string; subtotal: number; total_amount: number; shipping_fee: number | null };
 
-export async function GET() {
+export async function GET(request: Request) {
   const crew = await getCrew();
   if (crew instanceof Response) return crew;
   try {
     const admin = createSupabaseAdmin();
+    const productId = new URL(request.url).searchParams.get("productId"); // 상품 상세 버튼용: 그 상품만
+    if (productId && !UUID_RE.test(productId)) return Response.json({ success: false, error: "상품 정보가 올바르지 않습니다." }, { status: 400 });
+    let productQuery = admin.from("products")
+      .select("id, name, slug, images, base_price, sale_price, vendor_id, vendor_cost_type, vendor_cost_rate, vendor_supply_price, point_ratio")
+      .eq("is_active", true);
+    if (productId) productQuery = productQuery.eq("id", productId);
     const [products, sales, shipping] = await Promise.all([
-      admin.from("products")
-        .select("id, name, slug, images, base_price, sale_price, vendor_id, vendor_cost_type, vendor_cost_rate, vendor_supply_price, point_ratio")
-        .eq("is_active", true)
-        .order("created_at", { ascending: false }),
+      productQuery.order("created_at", { ascending: false }),
       admin.from("order_items")
         .select("id, product_name, quantity, subtotal, ref_commission_rate, orders!inner ( created_at, status, subtotal, total_amount, shipping_fee )")
         .eq("ref_crew_id", crew.id)

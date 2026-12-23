@@ -14,6 +14,7 @@ import ProductCard from "@/components/products/ProductCard";
 import ProductDetailTabs from "@/components/products/ProductDetailTabs";
 import CrewRecommendBanner from "@/components/products/CrewRecommendBanner";
 import ShareButtons from "@/components/products/ShareButtons";
+import CrewReferralButton from "@/components/products/CrewReferralButton";
 import type { Product, ProductOption, ProductVariant, ProductVideo, ProductReview, ProductReviewSummary } from "@/types";
 
 const REVIEW_PAGE_SIZE = 10;
@@ -501,6 +502,8 @@ export default async function ProductDetailPage({
                 note={product.recommendationNote}
               />
             )}
+
+            <CrewReferralButton productId={product.id} name={product.name} slug={product.slug} />
 
             {/* 공유 버튼 */}
             <ShareButtons

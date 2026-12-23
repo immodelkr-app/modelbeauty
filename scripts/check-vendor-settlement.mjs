@@ -12,8 +12,8 @@ const item = (product_id, unit_price, quantity) => ({ product_id, product_name: 
 const orders = [
   // 앱 라이브 주문, 10% 할인 → 요율 상품은 할인 반영, 고정 공급가는 수량만
   { created_at: "2026-12-03T10:00:00Z", subtotal: 40000, total_amount: 36000, live_stream_id: "s1", order_items: [item("rate", 10000, 2), item("fixed", 10000, 2)] },
-  // 쇼핑몰 주문: 다른 업체·자사 상품 섞임, 고객이 낸 배송비 4,000원은 업체 매출에서 제외
-  { created_at: "2026-12-05T10:00:00Z", subtotal: 30000, total_amount: 34000, shipping_fee: 4000, live_stream_id: null, order_items: [item("rate", 10000, 1), item("other", 10000, 1), item("house", 10000, 1)] },
+  // 쇼핑몰 주문: 다른 업체·자사 상품 섞임, 고객이 낸 배송비 4,000원은 업체 매출에서 제외, 쿠폰 3,000원은 우리 부담이라 업체 매출이 줄지 않음
+  { created_at: "2026-12-05T10:00:00Z", subtotal: 30000, total_amount: 31000, shipping_fee: 4000, coupon_discount: 3000, live_stream_id: null, order_items: [item("rate", 10000, 1), item("other", 10000, 1), item("house", 10000, 1)] },
 ];
 
 const a = toSalesLines(orders, products, "A");

@@ -2,11 +2,15 @@ export interface CouponRule {
   discountType: "fixed" | "percent";
   discountValue: number;
   maxDiscountAmount?: number | null;
+  minOrderAmount?: number | null;
 }
+
+/** 신규가입 쿠폰: 첫 구매 전용. 금액·유효기간은 관리자 쿠폰 관리에도 같은 코드로 등록되어 있다 */
+export const WELCOME_COUPON = { code: "WELCOME3000", amount: 3000, minOrderAmount: 30000 };
 
 /** 쿠폰 할인액 — 결제 화면 표시와 서버 주문 금액이 같은 계산을 쓴다 */
 export function couponDiscountOf(c: CouponRule | null | undefined, subtotal: number): number {
-  if (!c) return 0;
+  if (!c || subtotal < (c.minOrderAmount ?? 0)) return 0;
   if (c.discountType === "fixed") return c.discountValue;
   const off = Math.floor(subtotal * (c.discountValue / 100));
   return c.maxDiscountAmount ? Math.min(off, c.maxDiscountAmount) : off;

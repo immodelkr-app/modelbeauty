@@ -5,9 +5,10 @@
 // 로그인한 유저의 masterUserId로 im-core-auth 서버에서 사용 가능한 쿠폰 조회
 
 import { NextResponse } from "next/server";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { createSupabaseAdmin, createSupabaseServerClient } from "@/lib/supabase/server";
 import { trustedMasterUserId } from "@/lib/session-user";
-import { getAvailableCoupons } from "@/lib/core-auth";
+import { sessionPhone } from "@/lib/session-phone";
+import { memberCoupons } from "@/lib/welcome-coupon";
 
 export async function GET() {
   try {
@@ -22,14 +23,14 @@ export async function GET() {
     }
 
     // 전화번호 없는 이메일 전용 계정(어드민 등)은 쿠폰 미지원
-    if (!user.phone) {
+    if (!sessionPhone(user)) {
       return NextResponse.json({ success: true, coupons: [] });
     }
 
     try {
       // master_user_id가 있으면 사용, 없으면 user.id로 폴백
       const masterUserId = await trustedMasterUserId(user);
-      const coupons = await getAvailableCoupons(masterUserId);
+      const coupons = await memberCoupons(createSupabaseAdmin(), masterUserId);
       return NextResponse.json({ success: true, coupons });
     } catch (coreAuthError) {
       console.warn("[/api/coupons] im-core-auth 연결 불가, 빈 쿠폰 반환:", coreAuthError);

@@ -6,6 +6,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { referralText } from "@/lib/crew-referral";
 
 interface Item { id: string; name: string; slug: string; image: string | null; price: number; earn: number }
 interface Sale { id: string; name: string; quantity: number; orderedAt: string; confirmed: boolean; earn: number }
@@ -27,8 +28,7 @@ export default function CrewReferralsPage() {
   }, []);
 
   async function copy(p: Item) {
-    // 대가를 받는 추천은 게시물에 표시해야 해서 문구를 링크와 함께 복사한다
-    const text = `[광고] 구매 시 제가 판매 수수료를 받습니다.\n${p.name}\nhttps://www.modelbeauty.kr/products/${encodeURIComponent(p.slug)}?ref=${data!.crewId}`;
+    const text = referralText(p, data!.crewId);
     try {
       await navigator.clipboard.writeText(text);
       setCopied(p.id);

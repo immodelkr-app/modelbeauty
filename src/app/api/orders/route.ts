@@ -10,7 +10,7 @@ import { createSupabaseServerClient, createSupabaseAdmin } from "@/lib/supabase/
 import { generateOrderNumber } from "@/lib/tosspayments";
 import { getMembershipStatus } from "@/lib/membership";
 import { trustedMasterUserId } from "@/lib/session-user";
-import { getAvailableCoupons } from "@/lib/core-auth";
+import { memberCoupons } from "@/lib/welcome-coupon";
 import { couponDiscountOf } from "@/lib/coupon";
 import { calcShippingFee, loadShipping } from "@/lib/shipping";
 import { referralRate, UUID_RE } from "@/lib/crew-referral";
@@ -135,9 +135,12 @@ export async function POST(request: NextRequest) {
     // 쿠폰 할인도 클라이언트 금액을 믿지 않고, 본인이 가진 사용 가능 쿠폰인지 확인 후 서버가 계산
     let coupon = null;
     if (usedCouponId) {
-      coupon = (await getAvailableCoupons(masterUserId)).find((c) => c.userCouponId === usedCouponId);
+      coupon = (await memberCoupons(admin, masterUserId)).find((c) => c.userCouponId === usedCouponId);
       if (!coupon) {
         return NextResponse.json({ error: "사용할 수 없는 쿠폰입니다. 쿠폰을 다시 선택해 주세요." }, { status: 400 });
+      }
+      if (subtotal < (coupon.minOrderAmount ?? 0)) {
+        return NextResponse.json({ error: `이 쿠폰은 상품 금액 ${coupon.minOrderAmount!.toLocaleString("ko-KR")}원 이상부터 쓸 수 있습니다.` }, { status: 400 });
       }
     }
     const couponDiscount = couponDiscountOf(coupon, subtotal);

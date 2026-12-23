@@ -6,6 +6,8 @@ assert.equal(couponDiscountOf(null, 50000), 0);
 assert.equal(couponDiscountOf({ discountType: "fixed", discountValue: 5000 }, 50000), 5000);
 assert.equal(couponDiscountOf({ discountType: "percent", discountValue: 15 }, 33333), 4999);
 assert.equal(couponDiscountOf({ discountType: "percent", discountValue: 50, maxDiscountAmount: 3000 }, 50000), 3000);
+const welcome = { discountType: "fixed", discountValue: 3000, minOrderAmount: 30000 };
+assert.deepEqual([29999, 30000].map((s) => couponDiscountOf(welcome, s)), [0, 3000]);
 
 const ok = { code: "WELCOME5000", name: "가입 축하", discountType: "fixed", discountValue: 5000, validityDays: 30 };
 assert.equal(couponInputError(ok), null);

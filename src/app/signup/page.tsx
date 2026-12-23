@@ -5,6 +5,7 @@
 // 추가 필드: 생년월일, 성별, 주소(다음 우편번호), 약관/마케팅 동의
 // ============================================================
 
+import { WELCOME_COUPON } from "@/lib/coupon";
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -47,6 +48,7 @@ export default function SignupPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [linkedAppsAlert, setLinkedAppsAlert] = useState("");
+  const [gotCoupon, setGotCoupon] = useState(false);
   const [signupDone, setSignupDone] = useState(false);
   const [bioStatus, setBioStatus] = useState<"idle" | "loading" | "done" | "error">("idle");
   const [bioMessage, setBioMessage] = useState("");
@@ -272,6 +274,8 @@ export default function SignupPage() {
         return;
       }
 
+      setGotCoupon(!!data.welcomeCoupon);
+
       // 다른 앱 계정 통합 안내
       if (data.linkedApps && data.linkedApps.length > 0) {
         const appNames = data.linkedApps.join(", ");
@@ -363,6 +367,11 @@ export default function SignupPage() {
             <h2 style={{ marginBottom: "1rem", fontSize: "1.25rem", fontWeight: 700 }}>
               가입이 완료되었습니다!
             </h2>
+            {gotCoupon && (
+              <p style={{ margin: "0 0 1.25rem", fontSize: "0.95rem", fontWeight: 700, color: "var(--mb-pink-600)", wordBreak: "keep-all" }}>
+                🎁 첫 구매 {WELCOME_COUPON.amount.toLocaleString("ko-KR")}원 할인 쿠폰을 드렸어요. 결제할 때 선택해 주세요.
+              </p>
+            )}
             {linkedAppsAlert && (
               <div
                 style={{
@@ -469,6 +478,11 @@ export default function SignupPage() {
           <h1 className="login-brand">아임모델 라이브</h1>
           <p className="login-tagline">회원가입</p>
         </div>
+
+        <p style={{ margin: "0 0 1.5rem", padding: "0.875rem 1rem", borderRadius: 12, background: "var(--mb-pink-50)", textAlign: "center", fontSize: "0.9rem", lineHeight: 1.5, wordBreak: "keep-all", color: "var(--mb-gray-900)" }}>
+          🎁 지금 가입하면 <b style={{ display: "block", color: "var(--mb-pink-600)" }}>첫 구매 {WELCOME_COUPON.amount.toLocaleString("ko-KR")}원 할인 쿠폰</b>
+          <span style={{ display: "block", fontSize: "0.78rem", color: "var(--mb-gray-600)" }}>상품 {WELCOME_COUPON.minOrderAmount.toLocaleString("ko-KR")}원 이상 · 가입 후 30일 안에 사용</span>
+        </p>
 
         <form onSubmit={handleSubmit} className="login-form">
 

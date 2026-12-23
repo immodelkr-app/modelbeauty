@@ -73,7 +73,7 @@ export default function CheckoutPage() {
 
   // 포인트 및 쿠폰 관련 상태
   const [coupons, setCoupons] = useState<any[]>([]);
-  const [selectedCoupon, setSelectedCoupon] = useState<any | null>(null);
+  const [pickedCoupon, setSelectedCoupon] = useState<any | null>(null);
   const [pointInput, setPointInput] = useState("");
   const [appliedPoints, setAppliedPoints] = useState(0);
 
@@ -99,7 +99,8 @@ export default function CheckoutPage() {
   const membershipDiscountRate = membershipInfo?.currentTier?.discount_rate ?? 0;
   const membershipDiscount = membershipDiscountRate > 0 ? Math.floor(subtotal * (membershipDiscountRate / 100)) : 0;
 
-  // 쿠폰 할인 계산
+  // 쿠폰 할인 계산 (수량을 줄여 최소 주문금액보다 적어지면 선택을 풀어준다)
+  const selectedCoupon = pickedCoupon && subtotal >= (pickedCoupon.minOrderAmount ?? 0) ? pickedCoupon : null;
   const couponDiscount = couponDiscountOf(selectedCoupon, subtotal);
 
   // 포인트몰 상품(point_ratio 설정됨)만 담긴 주문인지 여부 — 장바구니 단계에서 일반 상품과 혼합이 막혀있어
@@ -511,8 +512,8 @@ export default function CheckoutPage() {
                 >
                   <option value="">쿠폰 선택 안 함</option>
                   {coupons.map((c) => (
-                    <option key={c.userCouponId} value={c.userCouponId}>
-                      {c.name} ({c.discountType === "fixed" ? `${c.discountValue.toLocaleString()}원` : `${c.discountValue}%`} 할인)
+                    <option key={c.userCouponId} value={c.userCouponId} disabled={subtotal < (c.minOrderAmount ?? 0)}>
+                      {c.name} ({c.discountType === "fixed" ? `${c.discountValue.toLocaleString()}원` : `${c.discountValue}%`} 할인{c.minOrderAmount ? `, ${c.minOrderAmount.toLocaleString()}원 이상` : ""})
                     </option>
                   ))}
                 </select>

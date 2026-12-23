@@ -24,7 +24,7 @@ export function monthRange(yearMonth: string) {
 }
 
 type Item = { product_id: string | null; product_name: string | null; unit_price: number | null; quantity: number | null };
-type Order = { created_at: string; total_amount: number | null; shipping_fee: number | null; subtotal: number | null; live_stream_id: string | null; order_items: Item[] };
+type Order = { created_at: string; total_amount: number | null; shipping_fee: number | null; coupon_discount?: number | null; subtotal: number | null; live_stream_id: string | null; order_items: Item[] };
 type Product = { vendor_id: string | null; vendor_cost_type: string; vendor_cost_rate: number; vendor_supply_price: number };
 
 /** 순수 계산: 주문 + 상품 공급 조건 → 업체 상품 줄 단위 매출·지급액 */
@@ -32,8 +32,8 @@ export function toSalesLines(orders: Order[], products: Record<string, Product>,
   const lines: SalesLine[] = [];
   for (const order of orders) {
     const orderSubtotal = order.subtotal ?? order.total_amount ?? 0;
-    // 할인 비례 계수 (쿠폰/포인트 할인 배분). 배송은 우리가 보내므로 고객이 낸 배송비는 업체 매출이 아니다
-    const discountRatio = orderSubtotal > 0 ? Math.max(0, (order.total_amount ?? 0) - (order.shipping_fee ?? 0)) / orderSubtotal : 1;
+    // 할인 비례 계수 (등급·포인트 할인만 배분). 쿠폰 할인은 우리가 전액 부담하므로 되돌려 더하고, 배송은 우리가 보내므로 고객이 낸 배송비는 업체 매출이 아니다
+    const discountRatio = orderSubtotal > 0 ? Math.min(1, Math.max(0, (order.total_amount ?? 0) - (order.shipping_fee ?? 0) + (order.coupon_discount ?? 0)) / orderSubtotal) : 1;
     for (const item of order.order_items ?? []) {
       const p = item.product_id ? products[item.product_id] : undefined;
       if (!p?.vendor_id || (vendorId && p.vendor_id !== vendorId)) continue;
@@ -60,7 +60,7 @@ export async function vendorSalesLines(admin: ReturnType<typeof createSupabaseAd
   const { start, end } = monthRange(yearMonth);
   const { data: orders, error } = await admin
     .from("orders")
-    .select("created_at, total_amount, shipping_fee, subtotal, live_stream_id, order_items ( product_id, product_name, unit_price, quantity )")
+    .select("created_at, total_amount, shipping_fee, coupon_discount, subtotal, live_stream_id, order_items ( product_id, product_name, unit_price, quantity )")
     .eq("status", "confirmed")
     .gte("created_at", start)
     .lt("created_at", end)

@@ -1,6 +1,6 @@
 // 실행: node scripts/check-live-form-orders.mjs
 import assert from "node:assert/strict";
-import { canStartLive, orderSlot, parseCover, parseReport, youtubeId } from "../src/lib/external-activity.ts";
+import { canStartLive, fixBroadcastDate, orderSlot, parseCover, parseReport, youtubeId } from "../src/lib/external-activity.ts";
 import { crewMonth } from "../src/lib/crew-month.ts";
 import { crewCustomer, needsShipAlert, settlementOf, shipBearers, suggestAmount, toSheetRows } from "../src/lib/live-order-sheet.ts";
 
@@ -74,4 +74,13 @@ const rep = { scheduled_at: "2026-12-24T10:00:00Z", ended_at: "2026-12-24T11:00:
 assert.ok(!("url" in parseReport(rep).report));
 assert.equal(parseReport({ ...rep, url: "" }).report.url, null);
 assert.ok(parseReport({ ...rep, url: "https://youtube.com/@a" }).error);
+
+// 방송날짜를 잘못 고른 주문 (2026-12-22 찐언니 방송 중 주문인데 12-23 선택)
+const jjin = { crew_label: "찐언니 라이브", scheduled_at: "2026-12-22T08:00:00Z", ended_at: "2026-12-22T12:00:00Z" };
+const wrong = { crew_label: "찐언니", broadcast_date: "2026-12-23", submitted_at: "2026-12-22T10:11:43Z" };
+const fixed = (o, acts) => fixBroadcastDate({ ...wrong, ...o }, acts).broadcast_date;
+assert.equal(fixed({}, [jjin]), "2026-12-22");
+assert.equal(fixed({}, [jjin, { ...jjin, scheduled_at: "2026-12-23T08:00:00Z", ended_at: null }]), "2026-12-23"); // 고른 날짜에 방송이 있으면 그대로
+assert.equal(fixed({ crew_label: "핸썸언니" }, [jjin]), "2026-12-23"); // 다른 크루
+assert.equal(fixed({ submitted_at: "2026-12-22T15:00:00Z" }, [jjin]), "2026-12-23"); // 주문 마감 뒤
 console.log("ok 유튜브 링크");

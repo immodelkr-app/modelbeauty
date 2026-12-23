@@ -22,6 +22,16 @@ const slotEnd = (s: Slot) => (s.ended_at ? Date.parse(s.ended_at) : Date.parse(s
 export const overlaps = (a: Slot, b: Slot) => Date.parse(a.scheduled_at) < slotEnd(b) && Date.parse(b.scheduled_at) < slotEnd(a);
 /** 라이브 주문서: 방송 종료 2시간 뒤까지 주문을 받는다 */
 export const takesOrders = (s: Slot, now = Date.now()) => now <= slotEnd(s) + 2 * 3600_000;
+const seoulDate = (iso: string) => new Date(iso).toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" }); // YYYY-MM-DD
+/** 고객이 폼에서 방송날짜를 잘못 고른 주문: 그 날짜에 크루 방송이 없으면, 주문한 시각에 주문을 받던 같은 크루 방송의 날짜로 바로잡는다 (activities = 확정 방송) */
+export function fixBroadcastDate<T extends { crew_label: string; broadcast_date: string | null; submitted_at: string | null }>(o: T, activities: (Slot & { crew_label: string })[]): T {
+  if (!o.submitted_at) return o;
+  const at = Date.parse(o.submitted_at);
+  const mine = activities.filter((a) => sameCrew(a.crew_label, o.crew_label));
+  if (mine.some((a) => seoulDate(a.scheduled_at) === o.broadcast_date)) return o;
+  const live = mine.find((a) => at >= Date.parse(a.scheduled_at) && takesOrders(a, at));
+  return live ? { ...o, broadcast_date: seoulDate(live.scheduled_at) } : o;
+}
 /** 크루가 앱 라이브를 시작할 수 있는 시간: 1시간 전 ~ 종료 2시간 뒤 */
 export const canStartLive = (s: Slot, now = Date.now()) => now >= Date.parse(s.scheduled_at) - 3600_000 && takesOrders(s, now);
 /** 크루가 올린 커버 사진: 우리 저장소 주소만 허용 (빈값 = 없음, undefined = 잘못된 값) */

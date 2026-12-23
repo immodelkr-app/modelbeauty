@@ -6,6 +6,7 @@
 
 import { randomUUID } from "node:crypto";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
+import { CONFIRMED_STATUSES, fixBroadcastDate } from "@/lib/external-activity";
 import { parseSheetRow } from "@/lib/live-order-sheet";
 
 const MAX_ROWS = 10000;
@@ -27,13 +28,17 @@ export async function POST(request: Request) {
   }
 
   const syncId = randomUUID();
-  const records = rows
-    .map((r) => (Array.isArray(r) ? parseSheetRow(r) : null))
-    .filter((r) => r !== null)
-    .map((r) => ({ ...r, sync_id: syncId }));
+  const parsed = rows.map((r) => (Array.isArray(r) ? parseSheetRow(r) : null)).filter((r) => r !== null);
 
   try {
     const admin = createSupabaseAdmin();
+    const { data: activities, error: actErr } = await admin
+      .from("crew_external_activities")
+      .select("crew_label, scheduled_at, ended_at")
+      .in("status", CONFIRMED_STATUSES)
+      .order("scheduled_at", { ascending: false });
+    if (actErr) throw actErr;
+    const records = parsed.map((r) => ({ ...fixBroadcastDate(r, activities), sync_id: syncId }));
     for (let i = 0; i < records.length; i += 1000) {
       const { error } = await admin.from("external_live_orders").insert(records.slice(i, i + 1000));
       if (error) {

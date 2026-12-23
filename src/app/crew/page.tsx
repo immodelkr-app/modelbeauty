@@ -67,6 +67,8 @@ const feeText = (b: Broadcast) => {
   return f.joint ? `${b.crew_label.replace(/\s*라이브$/, "")} 각 ${rate}` : rate;
 };
 
+const YOUTUBE_HINT = "개인 유튜브로 방송하면 그 방송에서 [공유] > [링크 복사]한 링크를 넣어주세요. 조회수가 자동으로 나옵니다. 아임모델 채널 방송은 비워두면 됩니다.";
+
 const card: React.CSSProperties = { background: "#fff", borderRadius: 16, padding: "1rem", boxShadow: "0 1px 3px rgba(0,0,0,0.06)" };
 const input: React.CSSProperties = { width: "100%", padding: "0.7rem", fontSize: "1rem", border: "1px solid #d1d5db", borderRadius: 10, boxSizing: "border-box" };
 
@@ -77,7 +79,7 @@ export default function CrewHomePage() {
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<"upcoming" | "past">("upcoming");
   const [editing, setEditing] = useState<string | null>(null);
-  const [form, setForm] = useState({ scheduled_at: "", ended_at: "", note: "", views: {} as Record<string, string> });
+  const [form, setForm] = useState({ scheduled_at: "", ended_at: "", note: "", url: "", views: {} as Record<string, string> });
   const [saving, setSaving] = useState(false);
   const [labels, setLabels] = useState<string[]>([]);
   const [orderLinks, setOrderLinks] = useState<{ slug: string; label: string; joint: boolean }[]>([]);
@@ -138,6 +140,7 @@ export default function CrewHomePage() {
       scheduled_at: toLocalInput(b.scheduled_at),
       ended_at: b.ended_at ? toLocalInput(b.ended_at) : "",
       note: b.report_note ?? "",
+      url: b.url ?? "",
       views: Object.fromEntries(b.channels.filter((c) => !isAutoChannel(c)).map((c) => [c.platform, c.views?.toString() ?? ""])),
     });
   };
@@ -152,6 +155,7 @@ export default function CrewHomePage() {
           scheduled_at: form.scheduled_at ? new Date(form.scheduled_at).toISOString() : "",
           ended_at: form.ended_at ? new Date(form.ended_at).toISOString() : "",
           note: form.note,
+          url: form.url,
           views: Object.entries(form.views).map(([platform, views]) => ({ platform, views })),
         }),
       });
@@ -440,6 +444,11 @@ export default function CrewHomePage() {
                           </>
                         )}
                         <label style={{ fontWeight: 700, fontSize: "0.95rem", display: "flex", flexDirection: "column", gap: 4 }}>
+                          방송 링크 (선택)
+                          <input style={{ ...input, fontWeight: 400 }} inputMode="url" value={form.url} onChange={(e) => setForm((f) => ({ ...f, url: e.target.value }))} placeholder="https://youtu.be/..." />
+                          {b.channels.some((c) => c.platform === "youtube") && <span style={{ fontWeight: 400, fontSize: "0.78rem", color: "#6b7280" }}>{YOUTUBE_HINT}</span>}
+                        </label>
+                        <label style={{ fontWeight: 700, fontSize: "0.95rem", display: "flex", flexDirection: "column", gap: 4 }}>
                           특이사항
                           <textarea style={{ ...input, minHeight: 90, fontWeight: 400 }} maxLength={2000} value={form.note} onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))} placeholder="현장 이슈, 고객 반응, 재고·업체 요청 등" />
                         </label>
@@ -588,8 +597,9 @@ export default function CrewHomePage() {
               </div>
             )}
             <label style={field}>
-              방송 링크
+              방송 링크 (선택)
               <input style={input} value={sForm.url} onChange={setS("url")} placeholder="https:// (나중에 넣어도 됩니다)" inputMode="url" />
+              {sForm.platforms.includes("youtube") && <span style={{ fontWeight: 400, fontSize: "0.75rem", color: "#6b7280" }}>{YOUTUBE_HINT}</span>}
             </label>
             <label style={field}>
               메모

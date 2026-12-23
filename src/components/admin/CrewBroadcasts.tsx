@@ -1157,6 +1157,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
               <div className="admin-field">
                 <label className="admin-label" htmlFor="ea-url">방송 링크</label>
                 <input id="ea-url" className="admin-input" value={form.url} onChange={set("url")} placeholder="https://" />
+                <p className="admin-input-hint">유튜브 영상 링크를 넣으면 개인 계정 방송도 조회수가 자동으로 들어옵니다. (유튜브 채널 체크 필요)</p>
               </div>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.75rem" }}>
                 <div className="admin-field">

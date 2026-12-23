@@ -49,6 +49,7 @@ export async function PUT(request: NextRequest, { params }: Ctx) {
         scheduled_at: report.scheduled_at,
         ended_at: report.ended_at,
         report_note: report.note,
+        ...(report.url === undefined ? {} : { url: report.url }),
         reported_at: new Date().toISOString(),
         report_checked_at: null,
         ...(act.status === "scheduled" ? { status: "done" } : {}),

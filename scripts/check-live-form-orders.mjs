@@ -1,6 +1,6 @@
 // 실행: node scripts/check-live-form-orders.mjs
 import assert from "node:assert/strict";
-import { canStartLive, orderSlot, parseCover } from "../src/lib/external-activity.ts";
+import { canStartLive, orderSlot, parseCover, parseReport, youtubeId } from "../src/lib/external-activity.ts";
 import { crewMonth } from "../src/lib/crew-month.ts";
 import { crewCustomer, needsShipAlert, settlementOf, shipBearers, suggestAmount, toSheetRows } from "../src/lib/live-order-sheet.ts";
 
@@ -64,3 +64,14 @@ assert.deepEqual(["22T11:59", "22T12:00", "22T19:00", "22T19:01"].map((t) => can
 process.env.NEXT_PUBLIC_SUPABASE_URL = "https://x.supabase.co";
 assert.deepEqual(["", "https://x.supabase.co/storage/v1/object/public/product-images/a.jpg", "https://evil.com/a.jpg", "javascript:1"].map(parseCover), [null, "https://x.supabase.co/storage/v1/object/public/product-images/a.jpg", undefined, undefined]);
 console.log("ok 크루 라이브");
+
+// 유튜브 링크: 영상 링크만 ID로, 채널 주소는 null(안내), 유튜브가 아니면 undefined
+const V = "Z4GfKKC83io";
+for (const l of [`https://youtu.be/${V}?si=abc`, `https://www.youtube.com/watch?v=${V}&t=3`, `https://youtube.com/live/${V}?feature=share`, `https://m.youtube.com/watch?v=${V}`, `https://studio.youtube.com/video/${V}/livestreaming`, `https://youtube.com/shorts/${V}`]) assert.equal(youtubeId(l), V, l);
+for (const l of ["https://www.youtube.com/@IM_MODEL_BEAUTY", "https://youtube.com/@a/live", "https://youtu.be/"]) assert.equal(youtubeId(l), null, l);
+for (const l of [null, "", "https://instagram.com/x", `https://notyoutube.com/watch?v=${V}`]) assert.equal(youtubeId(l), undefined, String(l));
+const rep = { scheduled_at: "2026-12-24T10:00:00Z", ended_at: "2026-12-24T11:00:00Z" };
+assert.ok(!("url" in parseReport(rep).report));
+assert.equal(parseReport({ ...rep, url: "" }).report.url, null);
+assert.ok(parseReport({ ...rep, url: "https://youtube.com/@a" }).error);
+console.log("ok 유튜브 링크");

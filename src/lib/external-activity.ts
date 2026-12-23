@@ -95,6 +95,25 @@ export type ActivityInput = {
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** 유튜브 영상 링크 → 영상 ID. 영상 주소가 아닌 유튜브 링크(채널 홈 등)는 null, 유튜브가 아니면 undefined */
+export function youtubeId(link: string | null): string | null | undefined {
+  let u: URL;
+  try {
+    u = new URL(link ?? "");
+  } catch {
+    return undefined;
+  }
+  const short = u.hostname === "youtu.be";
+  if (!short && !/^([\w-]+\.)*youtube\.com$/.test(u.hostname)) return undefined;
+  const id = short ? u.pathname.slice(1).split("/")[0] : u.pathname === "/watch" ? u.searchParams.get("v") : u.pathname.match(/^\/(?:live|shorts|embed|video)\/([^/]+)/)?.[1];
+  return id && /^[\w-]{11}$/.test(id) ? id : null;
+}
+function urlError(url: string) {
+  if (!url) return;
+  if (!/^https?:\/\//i.test(url)) return "링크는 http:// 또는 https:// 로 시작해야 합니다.";
+  if (youtubeId(url) === null) return "유튜브 채널 주소가 아니라 방송 영상 링크를 넣어주세요. 유튜브 방송에서 [공유] > [링크 복사]를 누르면 됩니다.";
+}
+
 // 빈칸 = 미입력(null), 그 외엔 0 이상 정수만
 function optInt(v: unknown): number | null | undefined {
   if (v == null || String(v).trim() === "") return null;
@@ -134,7 +153,8 @@ export function parseActivity(body: any): { data?: ActivityInput; channels?: Cha
   if (endTs !== null && (Number.isNaN(endTs) || endTs <= ts)) return { error: "종료 시각은 시작 시각보다 뒤여야 합니다." };
   if (crew_ids.length > 10 || crew_ids.some((c) => !UUID_RE.test(c))) return { error: "크루 선택이 올바르지 않습니다." };
   if (vendor_id && !UUID_RE.test(vendor_id)) return { error: "브랜드 선택이 올바르지 않습니다." };
-  if (url && !/^https?:\/\//i.test(url)) return { error: "링크는 http:// 또는 https:// 로 시작해야 합니다." };
+  const badUrl = urlError(url);
+  if (badUrl) return { error: badUrl };
   if (memo.length > 2000) return { error: "메모는 2000자 이내로 입력해주세요." };
   if (location_detail.length > 200) return { error: "장소는 200자 이내로 입력해주세요." };
   if ((body?.location_type ?? "studio") === "onsite" && !location_detail) return { error: "기타 장소를 입력해주세요." };
@@ -226,7 +246,7 @@ export async function saveChannels(admin: ReturnType<typeof createSupabaseAdmin>
 
 // 크루 방송 후 기재: 실제 시작·종료, 채널별 조회수, 특이사항. 매출은 받지 않는다(구글폼·앱 자동, 플랫폼 매출은 관리자).
 export function parseReport(body: any): {
-  report?: { scheduled_at: string; ended_at: string; note: string | null; views: { platform: string; views: number | null }[] };
+  report?: { scheduled_at: string; ended_at: string; note: string | null; url?: string | null; views: { platform: string; views: number | null }[] };
   error?: string;
 } {
   const start = Date.parse(String(body?.scheduled_at ?? ""));
@@ -236,6 +256,11 @@ export function parseReport(body: any): {
   if (end - start > 24 * 3600_000) return { error: "방송 시간이 24시간을 넘습니다. 날짜를 확인해주세요." };
   const note = String(body?.note ?? "").trim();
   if (note.length > 2000) return { error: "특이사항은 2000자 이내로 입력해주세요." };
+
+  // url을 보내지 않으면(이전 화면) 기존 링크 유지
+  const url = body?.url === undefined ? undefined : String(body.url ?? "").trim();
+  const badUrl = url && urlError(url);
+  if (badUrl) return { error: badUrl };
 
   const raw: any[] = Array.isArray(body?.views) ? body.views : [];
   if (raw.length > PLATFORMS.length) return { error: "채널 값이 올바르지 않습니다." };
@@ -247,7 +272,7 @@ export function parseReport(body: any): {
     if (v === undefined) return { error: "조회수는 0 이상의 숫자로 입력해주세요." };
     views.push({ platform: r.platform as string, views: v });
   }
-  return { report: { scheduled_at: new Date(start).toISOString(), ended_at: new Date(end).toISOString(), note: note || null, views } };
+  return { report: { scheduled_at: new Date(start).toISOString(), ended_at: new Date(end).toISOString(), note: note || null, ...(url === undefined ? {} : { url: url || null }), views } };
 }
 
 // 크루가 등록·수정하는 일정 → parseActivity 입력으로 변환.

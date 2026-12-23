@@ -1,11 +1,12 @@
 // ============================================================
 // GET /api/cron/youtube-live-views — Supabase pg_cron이 매시간 호출 (CREW_REMINDER_SECRET 인증)
 // 유튜브 채널로 송출한 최근 방송 ↔ @IM_MODEL_BEAUTY 라이브 영상을 시작 시각으로 자동 매칭하고,
-// 매칭된 영상의 누적 조회수를 방송 후 7일간 계속 갱신한다. (매출은 API로 알 수 없어 수동 입력 유지)
+// 방송 링크에 유튜브 영상을 넣었으면 어느 계정이든 그 영상을 쓴다.
+// 연결된 영상의 누적 조회수를 방송 후 7일간 계속 갱신한다. (매출은 API로 알 수 없어 수동 입력 유지)
 // ============================================================
 
 import { createSupabaseAdmin } from "@/lib/supabase/server";
-import { CONFIRMED_STATUSES } from "@/lib/external-activity";
+import { CONFIRMED_STATUSES, youtubeId } from "@/lib/external-activity";
 import { UPLOADS_PLAYLIST_ID } from "@/lib/youtube";
 
 const MATCH_WINDOW_MS = 2 * 3600_000; // 방송 시작 시각 ±2시간 안에 시작한 라이브만 같은 방송으로 본다
@@ -50,27 +51,39 @@ export async function GET(request: Request) {
       .filter((v: any) => v.liveStreamingDetails?.actualStartTime)
       .map((v: any) => ({ id: v.id, start: Date.parse(v.liveStreamingDetails.actualStartTime), views: Number(v.statistics?.viewCount ?? 0) }));
 
-    const claimed = new Set(rows.map((r) => r.youtube_video_id).filter(Boolean));
+    // 방송 링크의 영상이 우선. 링크를 지웠으면 처음부터 다시 찾는다
+    const idOf = (r: (typeof rows)[number]): string | null => {
+      const { url } = r.activity as unknown as { url: string | null };
+      return youtubeId(url) ?? (url ? r.youtube_video_id : null);
+    };
+    const claimed = new Set(rows.map(idOf).filter((v): v is string => !!v));
+    const viewsOf = new Map(lives.map((v) => [v.id, v.views]));
+    const others = [...claimed].filter((id) => !viewsOf.has(id));
+    for (let i = 0; i < others.length; i += 50) {
+      const found = await yt("videos", { part: "statistics", id: others.slice(i, i + 50).join(",") }, key);
+      for (const v of found.items ?? []) if (v.statistics?.viewCount != null) viewsOf.set(v.id, Number(v.statistics.viewCount)); // 비공개·조회수 숨김이면 직접 입력한 값 유지
+    }
     let updated = 0;
     for (const r of rows) {
       const act = r.activity as unknown as { id: string; scheduled_at: string; url: string | null };
-      let video = r.youtube_video_id ? lives.find((v) => v.id === r.youtube_video_id) : undefined;
-      if (!r.youtube_video_id) {
+      let id = idOf(r);
+      if (!id) {
         const start = Date.parse(act.scheduled_at);
-        video = lives
+        id = lives
           .filter((v) => !claimed.has(v.id) && Math.abs(v.start - start) <= MATCH_WINDOW_MS)
-          .sort((a, b) => Math.abs(a.start - start) - Math.abs(b.start - start))[0];
-        if (video) claimed.add(video.id);
+          .sort((a, b) => Math.abs(a.start - start) - Math.abs(b.start - start))[0]?.id ?? null;
+        if (id) claimed.add(id);
       }
-      if (!video) continue;
+      const views = id ? viewsOf.get(id) : undefined;
+      if (!id || views === undefined) continue;
 
       const { error: uErr } = await admin
         .from("crew_external_activity_channels")
-        .update({ views: video.views, youtube_video_id: video.id })
+        .update({ views, youtube_video_id: id })
         .eq("id", r.id);
       if (uErr) throw uErr;
       if (!act.url) {
-        await admin.from("crew_external_activities").update({ url: `https://www.youtube.com/watch?v=${video.id}` }).eq("id", act.id);
+        await admin.from("crew_external_activities").update({ url: `https://www.youtube.com/watch?v=${id}` }).eq("id", act.id).is("url", null);
       }
       updated++;
     }

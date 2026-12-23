@@ -6,7 +6,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import LiveOrderForm from "@/components/live/LiveOrderForm";
 import { crewSlug, openActivities, orderNotice } from "@/lib/live-form-orders";
-import { orderSlot, slotParts } from "@/lib/external-activity";
+import { orderSlot } from "@/lib/external-activity";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -34,8 +34,7 @@ export default async function LiveOrderPage({ params }: { params: Promise<{ crew
       <h1 style={{ fontSize: "1.35rem", margin: 0 }}>{TITLE}</h1>
       {activity ? (
         <>
-          <p style={{ color: "#6d28d9", fontWeight: 700, margin: "0.5rem 0 0" }}>{activity.crew_label} · {slotParts({ scheduled_at: activity.scheduled_at, ended_at: null }).date} 방송</p>
-          <p style={{ color: "#555", margin: "0.25rem 0 0" }}>{activity.title}</p>
+          <p style={{ color: "#6d28d9", fontWeight: 700, margin: "0.5rem 0 0" }}>{activity.crew_label}</p>
           <LiveOrderForm activityId={activity.id} notice={notice} />
         </>
       ) : (

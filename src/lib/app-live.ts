@@ -1,7 +1,7 @@
 // 크루 방송 신청 ↔ 앱 라이브(live_streams) 자동 연결: 승인하면 만들고, 일정이 바뀌면 맞춘다
 
 import type { createSupabaseAdmin } from "@/lib/supabase/server";
-import { JOINT_LINK_CREW, crewSlug } from "@/lib/live-form-orders";
+import { crewSlug, liveHost } from "@/lib/live-form-orders";
 
 type Admin = ReturnType<typeof createSupabaseAdmin>;
 
@@ -49,7 +49,7 @@ export async function ensureAppLive(admin: Admin, activityId: string): Promise<"
   }
 
   // 송출 채널은 크루 고정 채널 (공동 방송은 대표 크루 채널)
-  const hostId = crewIds.includes(JOINT_LINK_CREW) ? JOINT_LINK_CREW : crewIds[0];
+  const hostId = liveHost(crewIds);
   const { data: host, error: hErr } = await admin.from("live_crews").select("id, nickname, ivs_playback_url, default_commission_rate").eq("id", hostId).single();
   if (hErr) throw hErr;
   if (!host.ivs_playback_url) throw new Error("크루 송출 채널이 없습니다.");

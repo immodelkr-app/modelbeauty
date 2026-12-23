@@ -38,6 +38,7 @@ interface Broadcast {
   location_type: string;
   location_detail: string | null;
   vendor: { name: string } | null;
+  isLiveHost: boolean;
   channels: Channel[];
   orders: { count: number; hasSales: boolean; crewSales: number | null; myFee: { amount: number; tax: number; joint: boolean; share: number | null } | null; unpaid: number; unshipped: number };
 }
@@ -431,13 +432,14 @@ export default function CrewHomePage() {
                   </dl>
                   {b.orders.count > 0 && <FeeReceipt b={b} />}
 
-                  {live === "upcoming" && (canStartLive(b)
+                  {!b.isLiveHost && (live === "upcoming" || live === "live") && <p style={{ margin: "0 0 0.6rem", fontSize: "0.85rem", color: "#4b5563" }}>공동 방송의 앱 라이브 시작·종료는 대표 크루 화면에서 합니다.</p>}
+                  {b.isLiveHost && live === "upcoming" && (canStartLive(b)
                     ? <button onClick={() => setLive(b, "start")} disabled={saving} style={{ width: "100%", padding: "0.9rem", marginBottom: "0.6rem", borderRadius: 12, border: 0, background: "#dc2626", color: "#fff", fontWeight: 700, fontSize: "1.05rem", cursor: "pointer" }}>🔴 앱 라이브 시작</button>
                     : Date.parse(b.scheduled_at) > Date.now() && <p style={{ margin: "0 0 0.6rem", fontSize: "0.85rem", color: "#4b5563" }}>앱 라이브가 준비되었습니다. 방송 1시간 전부터 시작 버튼이 나옵니다.</p>)}
                   {live === "live" && (
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: "0.6rem" }}>
+                    <div style={{ display: "grid", gridTemplateColumns: b.isLiveHost ? "1fr 1fr" : "1fr", gap: 8, marginBottom: "0.6rem" }}>
                       <a href={`/live/${app!.live_stream_id}`} style={{ padding: "0.8rem", borderRadius: 12, background: "#fef2f2", color: "#dc2626", fontWeight: 700, textAlign: "center", textDecoration: "none" }}>🔴 방송 중 보기</a>
-                      <button onClick={() => setLive(b, "end")} disabled={saving} style={{ padding: "0.8rem", borderRadius: 12, border: 0, background: "#111827", color: "#fff", fontWeight: 700, fontSize: "1rem", cursor: "pointer" }}>방송 종료</button>
+                      {b.isLiveHost && <button onClick={() => setLive(b, "end")} disabled={saving} style={{ padding: "0.8rem", borderRadius: 12, border: 0, background: "#111827", color: "#fff", fontWeight: 700, fontSize: "1rem", cursor: "pointer" }}>방송 종료</button>}
                     </div>
                   )}
                   {["requested", "rejected", "scheduled"].includes(b.status) && !b.reported_at && live !== "live" && live !== "ended" && (

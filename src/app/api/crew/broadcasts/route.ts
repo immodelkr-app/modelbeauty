@@ -4,7 +4,7 @@ import { getCrew, crewLabels } from "@/lib/auth-crew";
 import { CONFIRMED_STATUSES, crewScheduleInput, findConflict, isOrderOf, parseCover, saveChannels, slotText } from "@/lib/external-activity";
 import { notifyAdminsOfRequest } from "@/lib/crew-notify";
 import { kstDate, settlementOf, toSheetRows, withholdingOf } from "@/lib/live-order-sheet";
-import { crewOrderLinks, loadFormOrders } from "@/lib/live-form-orders";
+import { crewOrderLinks, liveHost, loadFormOrders } from "@/lib/live-form-orders";
 
 
 /**
@@ -41,6 +41,7 @@ export async function GET() {
       const { sale, each } = settlementOf(mine, { crewRate: crew_rate, houseRate: null, crewCount: crew_ids.length, payout: null });
       return {
         ...a,
+        isLiveHost: liveHost(crew_ids) === crew.id,
         orders: {
           count: mine.length,
           hasSales: sale > 0,

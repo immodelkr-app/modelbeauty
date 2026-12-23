@@ -6,6 +6,7 @@ import { after } from "next/server";
 import { getCrew } from "@/lib/auth-crew";
 import { notifySubscribersQuietly, sendBroadcastAlertsQuietly } from "@/lib/broadcast-alerts";
 import { canStartLive, isConfirmed } from "@/lib/external-activity";
+import { liveHost } from "@/lib/live-form-orders";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 
 const fail = (error: string, status = 400) => Response.json({ success: false, error }, { status });
@@ -25,6 +26,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       .maybeSingle();
     if (error) throw error;
     if (!act || !(act.crew_ids ?? []).includes(crew.id)) return fail("본인 방송만 진행할 수 있습니다.", 404);
+    if (liveHost(act.crew_ids) !== crew.id) return fail("공동 방송은 대표 크루만 시작·종료할 수 있습니다.", 403);
     const streamId = act.channels.find((c) => c.live_stream_id)?.live_stream_id;
     if (!isConfirmed(act.status) || !streamId) return fail("승인된 앱 라이브가 없습니다. 관리자에게 문의해주세요.");
     if (action === "start" && !canStartLive(act)) return fail("방송 시작 1시간 전부터 시작할 수 있습니다.");

@@ -147,6 +147,7 @@ export default function PayClient({
 
       <label style={label}>배송 메모 (선택)</label>
       <input style={input} value={form.deliveryMemo} onChange={set("deliveryMemo")} maxLength={200} />
+      <p style={{ margin: "0.6rem 0 0", fontSize: "0.8rem", color: "#666" }}>입력하신 정보는 주문 확인과 배송에 사용하며, 판매를 담당한 크루에게 전달될 수 있습니다.</p>
 
       {pointRatio > 0 && (
         <div style={{ marginTop: "1.25rem", padding: "1rem", background: "#f5f3ff", borderRadius: 12 }}>

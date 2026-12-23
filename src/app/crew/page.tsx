@@ -2,7 +2,8 @@
 
 import { Fragment, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { LOCATIONS, LOCATION_LABEL, isConfirmed, locationText, overlaps, slotParts, slotText } from "@/lib/external-activity";
+import { LOCATIONS, LOCATION_LABEL, canStartLive, isConfirmed, locationText, overlaps, slotParts, slotText } from "@/lib/external-activity";
+import { compressImage } from "@/lib/compress-image";
 import { crewMonth } from "@/lib/crew-month";
 
 const PLATFORM_LABEL: Record<string, string> = {
@@ -19,7 +20,7 @@ const STATUS_STYLE: Record<string, { background: string; color: string }> = {
 };
 interface Busy { id: string; crew_label: string; scheduled_at: string; ended_at: string | null; status: string }
 
-interface Channel { platform: string; live_stream_id: string | null; views: number | null }
+interface Channel { platform: string; live_stream_id: string | null; views: number | null; live_stream: { status: "upcoming" | "live" | "ended" } | null }
 interface Broadcast {
   id: string;
   crew_label: string;
@@ -28,6 +29,7 @@ interface Broadcast {
   report_note: string | null;
   reported_at: string | null;
   vendor_id: string | null;
+  cover_image_url: string | null;
   url: string | null;
   status: string;
   reject_reason: string | null;
@@ -49,7 +51,7 @@ const toLocalInput = (iso: string) => {
 // 앱 시청자·매출은 자동 집계라 크루가 조회수를 넣지 않는다
 const isAutoChannel = (c: Channel) => !!c.live_stream_id || c.platform === "modelbeauty";
 const CREW_PLATFORMS = ["modelbeauty", "youtube", "tiktok", "instagram", "band", "etc"]; // 네이버·쿠팡·그립은 당분간 미사용 (기존 방송에 있으면 아래에서 그대로 표시)
-const EMPTY_SCHEDULE = { crew_label: "", title: "", scheduled_at: "", ended_at: "", vendor_id: "", location_type: "studio", location_detail: "", platforms: [] as string[], url: "", memo: "" };
+const EMPTY_SCHEDULE = { crew_label: "", title: "", scheduled_at: "", ended_at: "", vendor_id: "", location_type: "studio", location_detail: "", platforms: [] as string[], url: "", memo: "", cover_image_url: "" };
 const when = (b: Broadcast) => {
   const d = new Date(b.scheduled_at);
   const day = d.toLocaleDateString("ko-KR", { month: "long", day: "numeric", weekday: "short" });
@@ -173,7 +175,7 @@ export default function CrewHomePage() {
         : {
             crew_label: b.crew_label, title: b.title, scheduled_at: toLocalInput(b.scheduled_at), ended_at: b.ended_at ? toLocalInput(b.ended_at) : "",
             vendor_id: b.vendor_id ?? "", location_type: b.location_type, location_detail: b.location_detail ?? "",
-            platforms: b.channels.map((c) => c.platform), url: b.url ?? "", memo: b.memo ?? "",
+            platforms: b.channels.map((c) => c.platform), url: b.url ?? "", memo: b.memo ?? "", cover_image_url: b.cover_image_url ?? "",
           }
     );
   };
@@ -182,7 +184,41 @@ export default function CrewHomePage() {
   const busySlots = busy.filter((s) => (schedule === "new" || s.id !== schedule?.id) && (sForm.scheduled_at ? toLocalInput(s.scheduled_at).slice(0, 10) === sForm.scheduled_at.slice(0, 10) : Date.parse(s.scheduled_at) >= todayStart.getTime()));
   const mySlot = sForm.scheduled_at && sForm.ended_at > sForm.scheduled_at ? { scheduled_at: new Date(sForm.scheduled_at).toISOString(), ended_at: new Date(sForm.ended_at).toISOString() } : null;
   const taken = mySlot ? busy.find((s) => (schedule === "new" || s.id !== schedule?.id) && isConfirmed(s.status) && overlaps(s, mySlot)) : undefined;
-  const needsApproval = schedule === "new" || (!!schedule && (schedule.status !== "scheduled" || sForm.scheduled_at !== toLocalInput(schedule.scheduled_at) || sForm.ended_at !== (schedule.ended_at ? toLocalInput(schedule.ended_at) : "")));
+  const needsApproval = schedule === "new" || (!!schedule && (schedule.status !== "scheduled" || sForm.scheduled_at !== toLocalInput(schedule.scheduled_at) || sForm.ended_at !== (schedule.ended_at ? toLocalInput(schedule.ended_at) : "") || (sForm.platforms.includes("modelbeauty") && !schedule.channels.some((c) => c.platform === "modelbeauty"))));
+
+  const setLive = async (b: Broadcast, action: "start" | "end") => {
+    if (!confirm(action === "start"
+      ? `"${b.title}" 방송을 시작할까요?\n프리즘에서 송출을 먼저 켰는지 확인해주세요. 알림을 신청한 고객에게 방송 시작 알림이 갑니다.`
+      : `"${b.title}" 방송을 정말 종료할까요?\n종료하면 고객 화면에서 방송이 끝나고, 다시 켜려면 관리자에게 요청해야 합니다.`)) return;
+    setSaving(true);
+    try {
+      const res = await fetch(`/api/crew/broadcasts/${b.id}/live`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }) });
+      const result = await res.json();
+      if (!result.success) alert(result.error);
+      await load();
+    } catch {
+      alert("인터넷 연결을 확인하고, 새로고침해서 방송 상태를 확인해주세요.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const uploadCover = async (file: File | undefined) => {
+    if (!file) return;
+    setSaving(true);
+    try {
+      const fd = new FormData();
+      const blob = await compressImage(file);
+      fd.append("file", new File([blob], "cover", { type: blob.type }));
+      const result = await (await fetch("/api/admin/upload", { method: "POST", body: fd })).json();
+      if (result.success) setSForm((f) => ({ ...f, cover_image_url: result.url }));
+      else alert(result.error);
+    } catch {
+      alert("사진을 올리지 못했습니다. 다른 사진으로 다시 시도해주세요.");
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const submitSchedule = async (cancel = false) => {
     if (!schedule) return;
@@ -258,6 +294,10 @@ export default function CrewHomePage() {
             <span>📦 배송 관리 <span style={{ fontWeight: 400, fontSize: "0.85rem", color: "#6b7280" }}>주소 확인 · 송장 입력</span></span>
             <span aria-hidden="true">›</span>
           </Link>
+          <Link href="/crew/payments" style={{ ...card, display: "flex", justifyContent: "space-between", marginBottom: "0.75rem", fontWeight: 700, color: "#111827", textDecoration: "none" }}>
+            <span>💳 개인결제 <span style={{ fontWeight: 400, fontSize: "0.85rem", color: "#6b7280" }}>결제 링크 만들기</span></span>
+            <span aria-hidden="true">›</span>
+          </Link>
           <section aria-label="내 주문서 링크" style={{ ...card, marginBottom: "0.75rem", color: "#111827" }}>
             <h2 style={{ margin: 0, fontSize: "1.05rem" }}>🔗 내 주문서 링크</h2>
             {orderLinks.map((l) => (
@@ -297,6 +337,8 @@ export default function CrewHomePage() {
               const started = Date.parse(b.scheduled_at) <= Date.now();
               const editableChannels = b.channels.filter((c) => !isAutoChannel(c));
               const missing = !b.reported_at;
+              const app = isConfirmed(b.status) ? b.channels.find((c) => c.live_stream) : undefined;
+              const live = app?.live_stream?.status;
               return (
                 <article key={b.id} style={{ ...card, opacity: b.status === "canceled" || b.status === "rejected" ? 0.7 : 1 }}>
                   <div style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "flex-start" }}>
@@ -356,7 +398,16 @@ export default function CrewHomePage() {
                     )}
                   </dl>
 
-                  {["requested", "rejected", "scheduled"].includes(b.status) && !b.reported_at && (
+                  {live === "upcoming" && (canStartLive(b)
+                    ? <button onClick={() => setLive(b, "start")} disabled={saving} style={{ width: "100%", padding: "0.9rem", marginBottom: "0.6rem", borderRadius: 12, border: 0, background: "#dc2626", color: "#fff", fontWeight: 700, fontSize: "1.05rem", cursor: "pointer" }}>🔴 앱 라이브 시작</button>
+                    : Date.parse(b.scheduled_at) > Date.now() && <p style={{ margin: "0 0 0.6rem", fontSize: "0.85rem", color: "#4b5563" }}>앱 라이브가 준비되었습니다. 방송 1시간 전부터 시작 버튼이 나옵니다.</p>)}
+                  {live === "live" && (
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: "0.6rem" }}>
+                      <a href={`/live/${app!.live_stream_id}`} style={{ padding: "0.8rem", borderRadius: 12, background: "#fef2f2", color: "#dc2626", fontWeight: 700, textAlign: "center", textDecoration: "none" }}>🔴 방송 중 보기</a>
+                      <button onClick={() => setLive(b, "end")} disabled={saving} style={{ padding: "0.8rem", borderRadius: 12, border: 0, background: "#111827", color: "#fff", fontWeight: 700, fontSize: "1rem", cursor: "pointer" }}>방송 종료</button>
+                    </div>
+                  )}
+                  {["requested", "rejected", "scheduled"].includes(b.status) && !b.reported_at && live !== "live" && live !== "ended" && (
                     <button onClick={() => openSchedule(b)} style={{ float: "right", padding: "0.35rem 0.75rem", borderRadius: 8, border: "1px solid #d1d5db", background: "#fff", fontSize: "0.85rem" }}>
                       {b.status === "rejected" ? "고쳐서 다시 신청" : "일정 수정"}
                     </button>
@@ -519,6 +570,23 @@ export default function CrewHomePage() {
                 })}
               </div>
             </fieldset>
+            {sForm.platforms.includes("modelbeauty") && (
+              <div style={field}>
+                <span>앱 라이브 커버 사진 (선택)</span>
+                {sForm.cover_image_url && (
+                  <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={sForm.cover_image_url} alt="선택한 커버 사진" style={{ width: 90, height: 120, objectFit: "cover", borderRadius: 10 }} />
+                    <button type="button" onClick={() => setSForm((f) => ({ ...f, cover_image_url: "" }))} style={{ border: "1px solid #d1d5db", borderRadius: 8, background: "#fff", color: "#374151", padding: "0.4rem 0.7rem" }}>사진 빼기</button>
+                  </div>
+                )}
+                <label style={{ position: "relative", padding: "0.75rem", borderRadius: 12, border: "1px dashed #9ca3af", textAlign: "center", fontSize: "0.92rem", color: "#374151", cursor: "pointer" }}>
+                  {saving ? "올리는 중..." : sForm.cover_image_url ? "📷 다른 사진으로 바꾸기" : "📷 사진 고르기"}
+                  <input id="cover" type="file" accept="image/jpeg,image/png,image/webp" disabled={saving} onChange={(e) => { uploadCover(e.target.files?.[0]); e.target.value = ""; }} style={{ position: "absolute", inset: 0, opacity: 0, cursor: "pointer" }} />
+                </label>
+                <span style={{ fontWeight: 400, fontSize: "0.75rem", color: "#6b7280" }}>승인되면 앱 라이브가 자동으로 만들어지고 주문서 링크도 연결됩니다.</span>
+              </div>
+            )}
             <label style={field}>
               방송 링크
               <input style={input} value={sForm.url} onChange={setS("url")} placeholder="https:// (나중에 넣어도 됩니다)" inputMode="url" />
@@ -528,7 +596,7 @@ export default function CrewHomePage() {
               <textarea style={{ ...input, minHeight: 70 }} value={sForm.memo} onChange={setS("memo")} maxLength={2000} />
             </label>
 
-            {schedule !== "new" && schedule.status === "scheduled" && needsApproval && <p style={{ margin: 0, fontSize: "0.82rem", color: "#c2410c" }}>확정된 방송의 시간을 바꾸면 관리자 승인을 다시 받아야 합니다.</p>}
+            {schedule !== "new" && schedule.status === "scheduled" && needsApproval && <p style={{ margin: 0, fontSize: "0.82rem", color: "#c2410c" }}>확정된 방송의 시간을 바꾸거나 앱 라이브를 추가하면 관리자 승인을 다시 받아야 합니다.</p>}
             <button onClick={() => submitSchedule()} disabled={saving || (!!taken && needsApproval)} style={{ padding: "0.9rem", borderRadius: 12, border: 0, opacity: taken && needsApproval ? 0.5 : 1, background: "#db2777", color: "#fff", fontWeight: 700, fontSize: "1.05rem" }}>
               {saving ? "저장 중..." : needsApproval ? "승인 신청" : "수정 저장"}
             </button>

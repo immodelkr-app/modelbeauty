@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth-admin";
+import { syncAppLive } from "@/lib/app-live";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 import { parseActivity, parseTerms, saveChannels } from "@/lib/external-activity";
 
@@ -23,6 +24,7 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
     if (error) throw error;
     if (!rows?.length) return NextResponse.json({ success: false, error: "방송을 찾을 수 없습니다." }, { status: 404 });
     await saveChannels(admin, id, channels);
+    await syncAppLive(admin, id, { scheduled_at: data.scheduled_at }); // 고객에게 보이는 시작 시각도 맞춘다
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("[PATCH /api/admin/external-activities/[id]]", error);

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 import { getCrew, crewLabels } from "@/lib/auth-crew";
-import { CONFIRMED_STATUSES, crewScheduleInput, findConflict, isOrderOf, saveChannels, slotText } from "@/lib/external-activity";
+import { CONFIRMED_STATUSES, crewScheduleInput, findConflict, isOrderOf, parseCover, saveChannels, slotText } from "@/lib/external-activity";
 import { notifyAdminsOfRequest } from "@/lib/crew-notify";
 import { kstDate, settlementOf, toSheetRows } from "@/lib/live-order-sheet";
 import { crewOrderLinks, loadFormOrders } from "@/lib/live-form-orders";
@@ -20,7 +20,7 @@ export async function GET() {
     const since = new Date(Date.now() - 63 * 86400_000).toISOString();
     const { data: acts, error } = await admin
       .from("crew_external_activities")
-      .select("id, crew_label, crew_ids, crew_rate, house_rate, title, url, status, reject_reason, memo, report_note, reported_at, scheduled_at, ended_at, location_type, location_detail, vendor_id, vendor:vendors(name), channels:crew_external_activity_channels(platform, live_stream_id, views)")
+      .select("id, crew_label, crew_ids, crew_rate, house_rate, title, url, status, reject_reason, memo, report_note, reported_at, scheduled_at, ended_at, location_type, location_detail, vendor_id, cover_image_url, vendor:vendors(name), channels:crew_external_activity_channels(platform, live_stream_id, views, live_stream:live_streams(status))")
       .contains("crew_ids", [crew.id])
       .gte("scheduled_at", since)
       .order("scheduled_at", { ascending: true });
@@ -95,10 +95,12 @@ export async function POST(request: NextRequest) {
 
     const { data, channels, error: invalid } = crewScheduleInput(body, { crew_label, crew_ids: active.map((c) => c.id), status: "requested" });
     if (!data || !channels) return NextResponse.json({ success: false, error: invalid }, { status: 400 });
+    const cover_image_url = parseCover(body?.cover_image_url);
+    if (cover_image_url === undefined) return NextResponse.json({ success: false, error: "커버 사진을 다시 올려주세요." }, { status: 400 });
     const conflict = await findConflict(admin, data);
     if (conflict) return NextResponse.json({ success: false, error: `${slotText(conflict)}은 이미 예약된 시간입니다. 다른 시간을 선택해주세요.` }, { status: 409 });
 
-    const { data: row, error } = await admin.from("crew_external_activities").insert({ ...data, requested_at: new Date().toISOString() }).select("id").single();
+    const { data: row, error } = await admin.from("crew_external_activities").insert({ ...data, cover_image_url, requested_at: new Date().toISOString() }).select("id").single();
     if (error) throw error;
     try {
       await saveChannels(admin, row.id, channels);

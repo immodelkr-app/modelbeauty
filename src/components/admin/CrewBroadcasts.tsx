@@ -62,6 +62,7 @@ interface Activity {
   reject_reason?: string | null;
   updated_at?: string;
   requested_at?: string | null;
+  cover_image_url?: string | null;
   memo: string | null;
   report_note?: string | null;
   reported_at?: string | null;
@@ -380,7 +381,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
   const handleReview = async (a: Activity, approve: boolean) => {
     let reason = "";
     if (approve) {
-      if (!confirm(`${a.crew_label} · ${slotText(a)}\n"${a.title}" 방송을 승인할까요?`)) return;
+      if (!confirm(`${a.crew_label} · ${slotText(a)}\n"${a.title}" 방송을 승인할까요?${a.channels.some((c) => c.platform === "modelbeauty") ? "\n승인하면 앱 라이브도 자동으로 만들어집니다." : ""}`)) return;
     } else {
       reason = prompt(`"${a.title}" 신청을 반려합니다. 크루에게 보낼 사유를 적어주세요.`)?.trim() ?? "";
       if (!reason) return;
@@ -394,7 +395,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
       });
       const result = await res.json();
       if (!result.success) alert(result.error ?? "처리에 실패했습니다.");
-      else alert(`${approve ? "승인" : "반려"}했습니다. 앱 알림 ${result.data.sent}/${result.data.total}명${result.data.sent < result.data.total ? "\n알림을 받지 못한 크루에게는 직접 알려주세요." : ""}`);
+      else alert(`${approve ? "승인" : "반려"}했습니다. 앱 알림 ${result.data.sent}/${result.data.total}명${result.data.sent < result.data.total ? "\n알림을 받지 못한 크루에게는 직접 알려주세요." : ""}${result.data.live === "ready" ? "\n앱 라이브가 준비되었습니다." : result.data.live === "failed" ? "\n⚠️ 앱 라이브를 만들지 못했습니다. 라이브 관리에서 직접 만들어주세요." : ""}`);
       fetchAll();
     } catch {
       alert("네트워크 오류가 발생했습니다.");
@@ -623,7 +624,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
                       <td style={{ whiteSpace: "nowrap" }}>{a.crew_label}<div style={{ fontSize: "0.72rem", color: "#6b7280" }}>{crewNames(a)}</div></td>
                       <td style={{ whiteSpace: "nowrap" }}>{vendorName(a.vendor_id)}<div style={{ fontSize: "0.72rem", color: "#6b7280" }}>{locationText(a.location_type, a.location_detail)}</div></td>
                       <td style={{ fontSize: "0.78rem" }}>{a.channels.map((c) => <div key={c.platform} style={{ whiteSpace: "nowrap" }}>{PLATFORM_LABEL[c.platform] ?? c.platform}</div>)}</td>
-                      <td>{a.title}{a.memo && <div style={{ fontSize: "0.72rem", color: "#6b7280", whiteSpace: "pre-wrap" }}>{a.memo}</div>}</td>
+                      <td>{a.title}{a.memo && <div style={{ fontSize: "0.72rem", color: "#6b7280", whiteSpace: "pre-wrap" }}>{a.memo}</div>}{a.cover_image_url && <a href={a.cover_image_url} target="_blank" rel="noreferrer" style={{ display: "block", fontSize: "0.72rem", color: "#2563eb" }}>커버 사진 보기</a>}</td>
                       <td style={{ fontSize: "0.78rem" }}>
                         {hit && <div style={{ color: "#dc2626", fontWeight: 700 }}>확정 방송과 겹침: {hit.crew_label} {slotText(hit)}</div>}
                         {rivals.map((x) => <div key={x.id} style={{ color: "#c2410c" }}>다른 신청과 겹침: {x.crew_label} {slotText(x)}</div>)}

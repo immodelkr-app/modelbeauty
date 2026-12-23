@@ -13,7 +13,7 @@ export const CARD_MIN = 100_000;
 export const crewSlug = (ids: string[]) => ids.map((id) => id.slice(0, 8)).sort().join("-");
 
 // shortcut: 공동 방송(핸썸한수다) 링크는 핸썸언니에게만 보여준다. 다른 공동 방송이 생기면 방송별 대표 크루 지정으로 바꿀 것
-const JOINT_LINK_CREW = "7eb66ef3-e111-4ef9-887f-896b78a1e4e6";
+export const JOINT_LINK_CREW = "7eb66ef3-e111-4ef9-887f-896b78a1e4e6";
 
 /** 크루 홈에 보여줄 본인 주문서 링크 */
 export async function crewOrderLinks(admin: Admin, crew: { id: string; nickname: string }) {

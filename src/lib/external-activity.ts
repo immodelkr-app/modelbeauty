@@ -22,6 +22,14 @@ const slotEnd = (s: Slot) => (s.ended_at ? Date.parse(s.ended_at) : Date.parse(s
 export const overlaps = (a: Slot, b: Slot) => Date.parse(a.scheduled_at) < slotEnd(b) && Date.parse(b.scheduled_at) < slotEnd(a);
 /** 라이브 주문서: 방송 종료 2시간 뒤까지 주문을 받는다 */
 export const takesOrders = (s: Slot, now = Date.now()) => now <= slotEnd(s) + 2 * 3600_000;
+/** 크루가 앱 라이브를 시작할 수 있는 시간: 1시간 전 ~ 종료 2시간 뒤 */
+export const canStartLive = (s: Slot, now = Date.now()) => now >= Date.parse(s.scheduled_at) - 3600_000 && takesOrders(s, now);
+/** 크루가 올린 커버 사진: 우리 저장소 주소만 허용 (빈값 = 없음, undefined = 잘못된 값) */
+export function parseCover(v: unknown): string | null | undefined {
+  const url = String(v ?? "").trim();
+  if (!url) return null;
+  return url.startsWith(`${(process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").trim().replace(/^["']|["']$/g, "")}/storage/v1/object/public/product-images/`) && url.length < 500 ? url : undefined;
+}
 /** 고정 주소에 띄울 방송: 가장 최근에 시작한 방송, 마감됐으면 다음 방송 */
 export function orderSlot<T extends Slot>(slots: T[], now = Date.now()): T | undefined {
   const open = slots.filter((s) => takesOrders(s, now)).sort((a, b) => Date.parse(a.scheduled_at) - Date.parse(b.scheduled_at));

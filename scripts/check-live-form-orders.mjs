@@ -1,6 +1,6 @@
 // 실행: node scripts/check-live-form-orders.mjs
 import assert from "node:assert/strict";
-import { orderSlot } from "../src/lib/external-activity.ts";
+import { canStartLive, orderSlot, parseCover } from "../src/lib/external-activity.ts";
 import { crewMonth } from "../src/lib/crew-month.ts";
 import { crewCustomer, needsShipAlert, settlementOf, shipBearers, suggestAmount, toSheetRows } from "../src/lib/live-order-sheet.ts";
 
@@ -58,3 +58,9 @@ const T = Date.parse("2026-12-24T12:00:00Z"), paidAgo = (min, x = {}) => ({ ...b
 const fresh = { ...base, id: "new", paid_at: new Date(T).toISOString() };
 assert.deepEqual([[fresh], [fresh, paidAgo(9)], [fresh, paidAgo(11)], [fresh, paidAgo(9, { canceled_at: "x" })], [fresh, { ...paidAgo(9), paid_at: null, payment: { status: "paid", paid_at: new Date(T - 60_000).toISOString() } }]].map((l) => needsShipAlert(l, ["new"], T)), [true, false, true, true, false]);
 console.log("ok 배송 알림");
+
+// 크루 앱 라이브 시작 가능 시간(1시간 전 ~ 종료 2시간 뒤), 커버 사진은 우리 저장소만
+assert.deepEqual(["22T11:59", "22T12:00", "22T19:00", "22T19:01"].map((t) => canStartLive(A, Date.parse(`2026-12-${t}:00+09:00`))), [false, true, true, false]);
+process.env.NEXT_PUBLIC_SUPABASE_URL = "https://x.supabase.co";
+assert.deepEqual(["", "https://x.supabase.co/storage/v1/object/public/product-images/a.jpg", "https://evil.com/a.jpg", "javascript:1"].map(parseCover), [null, "https://x.supabase.co/storage/v1/object/public/product-images/a.jpg", undefined, undefined]);
+console.log("ok 크루 라이브");

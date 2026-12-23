@@ -4,6 +4,7 @@
 // ============================================================
 
 import { requireStaff } from "@/lib/auth-admin";
+import { parsePersonalPayment } from "@/lib/personal-payments";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 
 export async function GET() {
@@ -13,7 +14,7 @@ export async function GET() {
   try {
     const { data, error } = await createSupabaseAdmin()
       .from("personal_payments")
-      .select("*")
+      .select("*, crew:live_crews(nickname)")
       .order("created_at", { ascending: false })
       .limit(300);
     if (error) throw error;
@@ -29,21 +30,10 @@ export async function POST(request: Request) {
   if (notAllowed) return notAllowed;
 
   try {
-    const { title, amount, pointRatio = 0, adminMemo } = (await request.json()) as {
-      title?: string;
-      amount?: number;
-      pointRatio?: number;
-      adminMemo?: string;
-    };
-    const t = title?.trim() ?? "";
-    const a = Number(amount);
-    if (!t || t.length > 100) {
-      return Response.json({ success: false, error: "결제명을 1~100자로 입력해주세요." }, { status: 400 });
-    }
-    // 토스 최소 결제금액 100원
-    if (!Number.isInteger(a) || a < 100 || a > 100_000_000) {
-      return Response.json({ success: false, error: "금액은 100원 이상 정수로 입력해주세요." }, { status: 400 });
-    }
+    const body = await request.json();
+    const { pointRatio = 0, adminMemo } = body as { pointRatio?: number; adminMemo?: string };
+    const { data: valid, error: invalid } = parsePersonalPayment(body);
+    if (!valid) return Response.json({ success: false, error: invalid }, { status: 400 });
 
     if (!Number.isInteger(pointRatio) || pointRatio < 0 || pointRatio > 100) {
       return Response.json({ success: false, error: "포인트 사용 한도가 올바르지 않습니다." }, { status: 400 });
@@ -51,7 +41,7 @@ export async function POST(request: Request) {
 
     const { data, error } = await createSupabaseAdmin()
       .from("personal_payments")
-      .insert({ title: t, amount: a, point_ratio: pointRatio, admin_memo: adminMemo?.trim().slice(0, 500) || null })
+      .insert({ ...valid, point_ratio: pointRatio, admin_memo: adminMemo?.trim().slice(0, 500) || null })
       .select("*")
       .single();
     if (error) throw error;

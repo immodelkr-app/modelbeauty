@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
+import { syncAppLive } from "@/lib/app-live";
 import { getCrew } from "@/lib/auth-crew";
-import { parseReport, crewScheduleInput, findConflict, isConfirmed, saveChannels, slotText } from "@/lib/external-activity";
+import { parseReport, crewScheduleInput, findConflict, isConfirmed, parseCover, saveChannels, slotText } from "@/lib/external-activity";
 import { notifyAdminsOfRequest } from "@/lib/crew-notify";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -86,13 +87,18 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
     if (body?.cancel === true) {
       const { error: cErr } = await admin.from("crew_external_activities").update({ status: "canceled" }).eq("id", id).eq("status", act.status);
       if (cErr) throw cErr;
+      await syncAppLive(admin, id, { status: "ended" }); // 취소한 방송이 앱에 예정으로 남지 않게
       return NextResponse.json({ success: true });
     }
 
     // 입력칸은 분 단위라 초는 무시하고 비교
     const minute = (v: unknown) => (v ? Math.floor(Date.parse(String(v)) / 60_000) : null);
     const sameTime = minute(body?.scheduled_at) === minute(act.scheduled_at) && minute(body?.ended_at) === minute(act.ended_at);
-    const status = act.status === "scheduled" && sameTime ? "scheduled" : "requested";
+    // 확정된 방송에 앱 라이브를 새로 추가하면 라이브 생성을 위해 다시 승인받는다
+    const addsApp = Array.isArray(body?.platforms) && body.platforms.includes("modelbeauty") && !act.channels.some((c) => c.platform === "modelbeauty");
+    const cover_image_url = parseCover(body?.cover_image_url);
+    if (cover_image_url === undefined) return NextResponse.json({ success: false, error: "커버 사진을 다시 올려주세요." }, { status: 400 });
+    const status = act.status === "scheduled" && sameTime && !addsApp ? "scheduled" : "requested";
     const { data, channels, error: invalid } = crewScheduleInput(body, { crew_label: act.crew_label, crew_ids: act.crew_ids, status }, act.channels ?? []);
     if (!data || !channels) return NextResponse.json({ success: false, error: invalid }, { status: 400 });
 
@@ -104,10 +110,11 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
     // 새로 승인받아야 하는 신청이면 신청 시각도 지금으로 (제목·메모만 고치면 순서 유지)
     const renewed = status === "requested" && (act.status !== "requested" || !sameTime);
     // 그 사이 관리자가 승인·반려했으면 덮어쓰지 않는다
-    const { data: rows, error: uErr } = await admin.from("crew_external_activities").update({ ...data, reject_reason: null, ...(renewed ? { requested_at: new Date().toISOString() } : {}) }).eq("id", id).eq("status", act.status).select("id");
+    const { data: rows, error: uErr } = await admin.from("crew_external_activities").update({ ...data, cover_image_url, reject_reason: null, ...(renewed ? { requested_at: new Date().toISOString() } : {}) }).eq("id", id).eq("status", act.status).select("id");
     if (uErr) throw uErr;
     if (!rows?.length) return NextResponse.json({ success: false, error: "그 사이 방송 상태가 바뀌었습니다. 새로고침 후 다시 시도해주세요." }, { status: 409 });
     await saveChannels(admin, id, channels);
+    if (status === "scheduled") await syncAppLive(admin, id, { title: data.title, cover_image_url });
     if (renewed) await notifyAdminsOfRequest(admin, act.crew_label, data.title, slotText(data));
     return NextResponse.json({ success: true });
   } catch (error) {

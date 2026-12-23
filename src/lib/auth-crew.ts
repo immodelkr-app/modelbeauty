@@ -14,6 +14,7 @@ export async function getCrew(): Promise<CrewSession | Response> {
     .from("live_crews")
     .select("id, name, nickname")
     .eq("auth_user_id", user.id)
+    .is("deleted_at", null)
     .maybeSingle();
   if (error) {
     console.error("[getCrew]", error);

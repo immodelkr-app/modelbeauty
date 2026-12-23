@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth-admin";
+import { ensureAppLive } from "@/lib/app-live";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 import { notifyCrews, CREW_HOME_URL } from "@/lib/crew-notify";
 import { findConflict, slotText } from "@/lib/external-activity";
@@ -42,6 +43,15 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if (uErr) throw uErr;
     if (!rows?.length) return NextResponse.json({ success: false, error: "그 사이 신청 내용이 바뀌었습니다. 새로고침 후 다시 확인해주세요." }, { status: 409 });
 
+    // 승인과 동시에 앱 라이브 생성. 실패해도 승인은 유지하고 관리자에게 직접 만들라고 알린다
+    let live: "none" | "ready" | "failed" = "none";
+    if (approve) {
+      live = await ensureAppLive(admin, id).catch((e) => {
+        console.error("[review] 앱 라이브 생성 실패:", id, e);
+        return "failed" as const;
+      });
+    }
+
     // 알림 실패가 승인 자체를 되돌리지 않도록 분리
     let notified = { sent: 0, total: act.crew_ids?.length ?? 0 };
     try {
@@ -53,7 +63,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     } catch (e) {
       console.error("[review] 크루 알림 실패:", e);
     }
-    return NextResponse.json({ success: true, data: notified });
+    return NextResponse.json({ success: true, data: { ...notified, live } });
   } catch (error) {
     console.error("[POST /api/admin/external-activities/[id]/review]", error);
     return NextResponse.json({ success: false, error: "처리에 실패했습니다." }, { status: 500 });

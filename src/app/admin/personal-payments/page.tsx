@@ -17,6 +17,7 @@ interface PersonalPayment {
   link_sent_at: string | null;
   refunded_at: string | null;
   admin_memo: string | null;
+  crew: { nickname: string } | null;
   status: "pending" | "paid" | "canceled";
   customer_name: string | null;
   customer_phone: string | null;
@@ -198,6 +199,7 @@ export default function AdminPersonalPaymentsPage() {
                     <td style={{ whiteSpace: "nowrap" }}>{fmt(p.created_at)}</td>
                     <td>
                       <div style={{ fontWeight: 600 }}>{p.title}</div>
+                      {p.crew && <div style={{ fontSize: "0.8rem", color: "#7c3aed" }}>{p.crew.nickname} 크루가 생성</div>}
                       {p.admin_memo && <div style={{ fontSize: "0.8rem", color: "#888" }}>{p.admin_memo}</div>}
                     </td>
                     <td style={{ whiteSpace: "nowrap" }}>

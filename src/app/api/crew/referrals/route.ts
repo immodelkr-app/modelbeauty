@@ -3,7 +3,7 @@
 // ============================================================
 
 import { getCrew } from "@/lib/auth-crew";
-import { referralAmount, referralRate, UUID_RE } from "@/lib/crew-referral";
+import { crewUnitDiscount, referralAmount, referralRate, UUID_RE } from "@/lib/crew-referral";
 import { calcShippingFee, loadShipping } from "@/lib/shipping";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 
@@ -43,7 +43,7 @@ export async function GET(request: Request) {
           if (!rate) return [];
           const fee = calcShippingFee(price, shipping);
           const earn = referralAmount({ subtotal: price, ref_commission_rate: rate }, { subtotal: price, total_amount: price + fee, shipping_fee: fee }).commission;
-          return [{ id: p.id, name: p.name, slug: p.slug, image: (p.images as { url: string }[] | null)?.[0]?.url ?? null, price, earn }];
+          return [{ id: p.id, name: p.name, slug: p.slug, image: (p.images as { url: string }[] | null)?.[0]?.url ?? null, price, crewPrice: price - crewUnitDiscount(p, price), earn }];
         }),
         sales: sales.data.map((s) => {
           const order = s.orders as unknown as SaleOrder;

@@ -1,4 +1,4 @@
-// 크루 추천 링크(/products/[slug]?ref=크루ID): 수수료율·정산 계산과 고객 브라우저에 남은 추천 기록 읽기
+// 크루 직접 구매 할인, 크루 추천 링크(/products/[slug]?ref=크루ID): 수수료율·정산 계산과 고객 브라우저에 남은 추천 기록 읽기
 
 /** 기본은 판매가의 20%. 라이브처럼 마진 30%를 크루 20 : 우리 10으로 나누므로, 마진이 낮으면 마진의 2/3까지만 */
 export const REFERRAL_RATE = 20;
@@ -10,15 +10,35 @@ export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
 
 type Terms = { vendor_id: string | null; vendor_cost_type: string | null; vendor_cost_rate: number | string | null; vendor_supply_price: number | null; point_ratio: number | null };
 
-/** 추천 수수료율(%). 0 = 추천 불가(업체 미지정, 포인트몰 상품, 업체 공급 조건 미입력, 마진 없음) */
-export function referralRate(p: Terms, unitPrice: number): number {
+/** 우리 마진(%). 0 = 업체 미지정, 포인트몰 상품, 업체 공급 조건 미입력, 마진 없음 */
+function marginRate(p: Terms, unitPrice: number): number {
   if (!p.vendor_id || p.point_ratio != null || unitPrice <= 0) return 0;
   const payRate = Number(p.vendor_cost_rate);
   const supply = p.vendor_supply_price ?? 0;
-  const margin = p.vendor_cost_type === "rate"
+  return p.vendor_cost_type === "rate"
     ? payRate > 0 ? 100 - payRate : 0
     : supply > 0 ? ((unitPrice - supply) * 100) / unitPrice : 0;
-  return Math.max(0, Math.min(REFERRAL_RATE, Math.floor((margin * 20) / 3) / 10));
+}
+
+/** 추천 수수료율(%). 0 = 추천 불가 */
+export function referralRate(p: Terms, unitPrice: number): number {
+  return Math.max(0, Math.min(REFERRAL_RATE, Math.floor((marginRate(p, unitPrice) * 20) / 3) / 10));
+}
+
+/** 크루 직접 구매 할인: 판매가의 10%, 우리 부담. 카드 수수료(4.4%)까지 빼면 손해인 마진 15% 미만 상품은 제외 */
+const CREW_MIN_MARGIN = 15;
+export const crewUnitDiscount = (p: Terms, unitPrice: number) => (marginRate(p, unitPrice) >= CREW_MIN_MARGIN ? Math.floor(unitPrice / 10) : 0);
+
+/** 주문 전체의 크루 할인액과, 할인된 상품들의 할인 전 금액(등급 할인은 이만큼 빼고 계산해 겹치지 않게 한다) */
+export function crewDiscount(items: { product: Terms; unitPrice: number; quantity: number }[]) {
+  let discount = 0, discountedSubtotal = 0;
+  for (const i of items) {
+    const off = crewUnitDiscount(i.product, i.unitPrice);
+    if (!off) continue;
+    discount += off * i.quantity;
+    discountedSubtotal += i.unitPrice * i.quantity;
+  }
+  return { discount, discountedSubtotal };
 }
 
 type RefItem = { subtotal: number; ref_commission_rate: number | string | null };

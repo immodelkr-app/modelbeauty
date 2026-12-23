@@ -13,7 +13,7 @@ import { trustedMasterUserId } from "@/lib/session-user";
 import { memberCoupons } from "@/lib/welcome-coupon";
 import { couponDiscountOf } from "@/lib/coupon";
 import { calcShippingFee, loadShipping } from "@/lib/shipping";
-import { referralRate, UUID_RE } from "@/lib/crew-referral";
+import { crewDiscount, referralRate } from "@/lib/crew-referral";
 
 
 export async function POST(request: NextRequest) {
@@ -74,12 +74,14 @@ export async function POST(request: NextRequest) {
     const productMap = new Map((products ?? []).map((p) => [p.id, p]));
     const variantMap = new Map((variants ?? []).map((v) => [v.id, v]));
 
-    // 추천 크루: 라이브 주문은 방송 크루 몫이라 제외(이중 지급 방지), 크루 본인·다른 크루의 구매도 제외
+    // 구매자가 크루면 크루 할인, 아니면 추천 크루 기록. 라이브 주문은 방송 크루 몫이 있어 둘 다 제외
+    let isCrew = false;
     let refCrewIds = new Set<string>();
-    if (!liveStreamId && items.some((i: { refCrewId?: unknown }) => typeof i.refCrewId === "string" && UUID_RE.test(i.refCrewId))) {
+    if (!liveStreamId) {
       const { data: crews, error: crewErr } = await admin.from("live_crews").select("id, auth_user_id").is("deleted_at", null);
-      if (crewErr) console.error("[POST /api/orders] 추천 크루 확인 실패 — 추천 없이 진행:", crewErr);
-      else if (!crews.some((c) => c.auth_user_id === user.id)) refCrewIds = new Set(crews.map((c) => c.id));
+      if (crewErr) throw crewErr; // 화면에 보인 크루 할인 없이 결제되지 않게 멈춘다
+      isCrew = crews.some((c) => c.auth_user_id === user.id);
+      if (!isCrew) refCrewIds = new Set(crews.map((c) => c.id));
     }
 
     const verifiedItems: { productId: string; variantId?: string; productName: string; variantInfo?: Record<string, string>; unitPrice: number; quantity: number; pointRatio: number | null; refCrewId: string | null; refRate: number | null }[] = [];
@@ -105,14 +107,18 @@ export async function POST(request: NextRequest) {
     const subtotal = verifiedItems.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
     const shippingFee = calcShippingFee(subtotal, await loadShipping(createSupabaseAdmin()));
 
-    // 회원 등급 할인 계산 (subtotal 기준 자동 적용, 아임모델 라이브 로컬 등급 기준)
+    const crew = isCrew
+      ? crewDiscount(verifiedItems.map((i) => ({ product: productMap.get(i.productId)!, unitPrice: i.unitPrice, quantity: i.quantity })))
+      : { discount: 0, discountedSubtotal: 0 };
+
+    // 회원 등급 할인 계산 (크루 할인 상품을 뺀 subtotal 기준 자동 적용, 아임모델 라이브 로컬 등급 기준)
     let membershipDiscount = 0;
     let membershipTierId = "normal";
     try {
       const { tier } = await getMembershipStatus(masterUserId);
       if (tier.discountRate > 0) {
         membershipTierId = tier.id;
-        membershipDiscount = Math.floor(subtotal * (tier.discountRate / 100));
+        membershipDiscount = Math.floor((subtotal - crew.discountedSubtotal) * (tier.discountRate / 100));
       }
     } catch {
       // 등급 조회 실패 시 할인 없이 진행
@@ -135,6 +141,9 @@ export async function POST(request: NextRequest) {
     // 쿠폰 할인도 클라이언트 금액을 믿지 않고, 본인이 가진 사용 가능 쿠폰인지 확인 후 서버가 계산
     let coupon = null;
     if (usedCouponId) {
+      if (crew.discount > 0) {
+        return NextResponse.json({ error: "크루 할인과 쿠폰은 함께 쓸 수 없습니다. 쿠폰 선택을 풀어 주세요." }, { status: 400 });
+      }
       coupon = (await memberCoupons(admin, masterUserId)).find((c) => c.userCouponId === usedCouponId);
       if (!coupon) {
         return NextResponse.json({ error: "사용할 수 없는 쿠폰입니다. 쿠폰을 다시 선택해 주세요." }, { status: 400 });
@@ -145,7 +154,7 @@ export async function POST(request: NextRequest) {
     }
     const couponDiscount = couponDiscountOf(coupon, subtotal);
 
-    const totalAmount = Math.max(0, subtotal + shippingFee - membershipDiscount - pointDiscount - couponDiscount);
+    const totalAmount = Math.max(0, subtotal + shippingFee - membershipDiscount - crew.discount - pointDiscount - couponDiscount);
 
     const orderNumber = generateOrderNumber();
 
@@ -161,6 +170,7 @@ export async function POST(request: NextRequest) {
         membership_tier_id: membershipTierId,
         point_discount: pointDiscount,
         coupon_discount: couponDiscount,
+        crew_discount: crew.discount,
         total_amount: totalAmount,
         payment_status: "pending",
         recipient_name: recipientName,

@@ -95,12 +95,29 @@ export default function CheckoutPage() {
   const subtotal = checkoutItems.reduce((s, i) => s + i.subtotal, 0);
   const shippingFee = calcShippingFee(subtotal, shipping);
 
-  // 회원 등급 할인 (자동 적용)
+  // 크루 직접 구매 할인 (크루 계정만 0보다 크다. 라이브 주문은 제외)
+  const [crew, setCrew] = useState({ discount: 0, discountedSubtotal: 0, liveExcluded: false });
+  const crewItems = JSON.stringify(checkoutItems.map((i) => ({ productId: i.product?.id, unitPrice: i.unitPrice, quantity: i.quantity })));
+  useEffect(() => {
+    if (!isLoggedIn || authLoading || crewItems === "[]") return;
+    let stale = false;
+    fetch("/api/crew/price", { method: "POST", headers: { "Content-Type": "application/json" }, body: `{"items":${crewItems}}` })
+      .then((r) => r.json())
+      .then((res) => { 
+        if (stale || !res.success) return;
+        const live = !!sessionStorage.getItem("last_live_stream_id");
+        setCrew(live ? { discount: 0, discountedSubtotal: 0, liveExcluded: res.data.discount > 0 } : { ...res.data, liveExcluded: false });
+      })
+      .catch(() => {});
+    return () => { stale = true; };
+  }, [isLoggedIn, authLoading, crewItems]);
+
+  // 회원 등급 할인 (자동 적용, 크루 할인 상품 제외)
   const membershipDiscountRate = membershipInfo?.currentTier?.discount_rate ?? 0;
-  const membershipDiscount = membershipDiscountRate > 0 ? Math.floor(subtotal * (membershipDiscountRate / 100)) : 0;
+  const membershipDiscount = membershipDiscountRate > 0 ? Math.floor((subtotal - crew.discountedSubtotal) * (membershipDiscountRate / 100)) : 0;
 
   // 쿠폰 할인 계산 (수량을 줄여 최소 주문금액보다 적어지면 선택을 풀어준다)
-  const selectedCoupon = pickedCoupon && subtotal >= (pickedCoupon.minOrderAmount ?? 0) ? pickedCoupon : null;
+  const selectedCoupon = pickedCoupon && !crew.discount && subtotal >= (pickedCoupon.minOrderAmount ?? 0) ? pickedCoupon : null;
   const couponDiscount = couponDiscountOf(selectedCoupon, subtotal);
 
   // 포인트몰 상품(point_ratio 설정됨)만 담긴 주문인지 여부 — 장바구니 단계에서 일반 상품과 혼합이 막혀있어
@@ -114,10 +131,10 @@ export default function CheckoutPage() {
   const maxPointsAllowed = isPointMallOrder
     ? Math.floor(checkoutItems.reduce((s, i) => s + i.subtotal * ((i.product?.pointRatio ?? 0) / 100), 0))
     : subtotal >= 10000 ? Math.floor(subtotal * 0.3) : 0;
-  const maxPointsToUse = Math.min(maxPointsAllowed, Math.max(0, subtotal - membershipDiscount - couponDiscount));
+  const maxPointsToUse = Math.min(maxPointsAllowed, Math.max(0, subtotal - membershipDiscount - crew.discount - couponDiscount));
   const actualPointDiscount = Math.min(appliedPoints, maxPointsToUse);
 
-  const finalTotal = Math.max(0, subtotal + shippingFee - membershipDiscount - actualPointDiscount - couponDiscount);
+  const finalTotal = Math.max(0, subtotal + shippingFee - membershipDiscount - crew.discount - actualPointDiscount - couponDiscount);
   const estimatedPoints = Math.floor(finalTotal * POINT_REWARD_RATE);
 
   // 비로그인 처리
@@ -496,7 +513,11 @@ export default function CheckoutPage() {
             {/* 쿠폰 선택 */}
             <div style={{ marginBottom: "1.25rem" }}>
               <label style={labelStyle}>쿠폰 선택</label>
-              {coupons.length === 0 ? (
+              {crew.discount > 0 ? (
+                <select disabled style={{ ...inputStyle, background: "var(--mb-gray-50)", color: "var(--mb-gray-400)" }}>
+                  <option>크루 할인과 함께 쓸 수 없습니다.</option>
+                </select>
+              ) : coupons.length === 0 ? (
                 <select disabled style={{ ...inputStyle, background: "var(--mb-gray-50)", color: "var(--mb-gray-400)" }}>
                   <option>사용 가능한 쿠폰이 없습니다.</option>
                 </select>
@@ -695,6 +716,16 @@ export default function CheckoutPage() {
                   <span>🏆 {membershipInfo.currentTier.name} 등급 할인 ({membershipInfo.currentTier.discount_rate}%)</span>
                   <span>-{fmt(membershipDiscount)}</span>
                 </div>
+              )}
+              {crew.discount > 0 && (
+                <div style={{ display: "flex", justifyContent: "space-between", color: "#7c3aed" }}>
+                  <span>🎬 크루 할인 (10%)</span><span>-{fmt(crew.discount)}</span>
+                </div>
+              )}
+              {crew.liveExcluded && (
+                <p style={{ margin: 0, fontSize: "0.8125rem", color: "#7c3aed", wordBreak: "keep-all" }}>
+                  라이브 방송을 보고 들어온 주문은 크루 할인이 적용되지 않습니다. 앱이나 창을 완전히 닫았다가 다시 열면 크루가로 살 수 있습니다.
+                </p>
               )}
               {couponDiscount > 0 && (
                 <div style={{ display: "flex", justifyContent: "space-between", color: "var(--mb-pink-600)" }}>

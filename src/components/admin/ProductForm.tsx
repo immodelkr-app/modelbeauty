@@ -293,7 +293,7 @@ export default function ProductForm({ productId, initialData, onSuccess }: Produ
               <option value="">업체 없음 (자사 상품)</option>
               {vendors.map((v) => (
                 <option key={v.id} value={v.id}>
-                  {v.name} ({v.default_cost_type === "rate" ? `기본 ${v.default_cost_rate}%` : `기본 ${(v.default_cost_price ?? 0).toLocaleString()}원`})
+                  {v.name} ({v.default_cost_type === "rate" ? `업체 지급 ${v.default_cost_rate}%` : `기본 ${(v.default_cost_price ?? 0).toLocaleString()}원`})
                 </option>
               ))}
             </select>
@@ -306,7 +306,7 @@ export default function ProductForm({ productId, initialData, onSuccess }: Produ
             <div style={{ display: "flex", gap: "1rem", marginTop: "0.25rem" }}>
               <label style={{ display: "flex", alignItems: "center", gap: "0.4rem", cursor: "pointer" }}>
                 <input type="radio" name="vendorCostType" value="rate" checked={form.vendorCostType === "rate"} onChange={() => set("vendorCostType", "rate")} />
-                <span>판매가의 % (원가율)</span>
+                <span>판매가의 % (업체 지급률)</span>
               </label>
               <label style={{ display: "flex", alignItems: "center", gap: "0.4rem", cursor: "pointer" }}>
                 <input type="radio" name="vendorCostType" value="fixed" checked={form.vendorCostType === "fixed"} onChange={() => set("vendorCostType", "fixed")} />
@@ -316,9 +316,9 @@ export default function ProductForm({ productId, initialData, onSuccess }: Produ
           </div>
           {form.vendorCostType === "rate" ? (
             <div className="admin-field">
-              <label className="admin-label">원가율 (%)</label>
+              <label className="admin-label">업체 지급률 (%)</label>
               <input type="number" className="admin-input" value={form.vendorCostRate} onChange={(e) => set("vendorCostRate", e.target.value)} min={0} max={100} step={0.1} placeholder="60" />
-              <p className="admin-input-hint">업체 선택 시 기본값 자동 입력. 상품별 개별 조정 가능.</p>
+              <p className="admin-input-hint">판매가 중 업체에 주는 비율입니다 (수수료 30%면 70). 업체 선택 시 자동 입력, 상품별 조정 가능.</p>
             </div>
           ) : (
             <div className="admin-field">

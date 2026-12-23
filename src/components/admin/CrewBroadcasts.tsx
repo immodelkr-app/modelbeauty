@@ -1,5 +1,6 @@
 "use client";
 
+import { feeOrPayRate } from "@/lib/vendor-settlement";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { LOCATIONS, LOCATION_LABEL, isConfirmed, isOrderOf, locationText, overlaps, sameCrew, slotText } from "@/lib/external-activity";
 import { shipFeeOf, settlementOf } from "@/lib/live-order-sheet";
@@ -81,7 +82,7 @@ interface SheetOrder {
   shipped: boolean;
 }
 interface Crew { id: string; name: string; nickname: string | null; deleted_at: string | null }
-interface Vendor { id: string; name: string; is_active: boolean }
+interface Vendor { id: string; name: string; is_active: boolean; default_cost_type: string; default_cost_rate: number }
 interface Stream { id: string; title: string; scheduled_at: string | null }
 type FormChannel = { platform: string; live_stream_id: string; sales: string; views: string };
 
@@ -342,8 +343,10 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
     return monthOrders.filter((o) => !keys.has(`${o.crew_label}|${o.broadcast_date}`)).length;
   }, [activities, monthOrders]);
 
-  // 총 수수료율은 브랜드 거래조건이므로 같은 브랜드의 최근 방송 값을 기본으로 제안
-  const lastTotal = (vendorId: string) => {
+  // 총 수수료율 기본값: 업체 관리의 수수료율, 없으면(고정 공급가·미입력) 같은 브랜드의 최근 방송 값
+  const defaultTotal = (vendorId: string) => {
+    const v = vendors.find((x) => x.id === vendorId);
+    if (v?.default_cost_type === "rate" && Number(v.default_cost_rate) > 0) return pct(feeOrPayRate(v.default_cost_rate));
     const prev = vendorId ? activities.filter((x) => x.vendor_id === vendorId && x.crew_rate != null && x.house_rate != null).sort((x, y) => y.scheduled_at.localeCompare(x.scheduled_at))[0] : undefined;
     return prev ? pct(Number(prev.crew_rate) + Number(prev.house_rate)) : "";
   };
@@ -351,7 +354,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
     const total = a.crew_rate != null && a.house_rate != null ? Number(a.crew_rate) + Number(a.house_rate) : 0;
     return total > 0
       ? { fee_total: pct(total), crew_share: pct((Number(a.crew_rate) / total) * 100) }
-      : { fee_total: lastTotal(a.vendor_id ?? ""), crew_share: defaultShare(a.crew_ids?.length ?? 0) };
+      : { fee_total: defaultTotal(a.vendor_id ?? ""), crew_share: defaultShare(a.crew_ids?.length ?? 0) };
   };
 
   const openForm = (a: Activity | "new") => {
@@ -1075,7 +1078,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.75rem" }}>
                 <div className="admin-field">
                   <label className="admin-label" htmlFor="ea-vendor">브랜드</label>
-                  <select id="ea-vendor" className="admin-select" value={form.vendor_id} onChange={(e) => { const v = e.target.value; setForm((f) => ({ ...f, vendor_id: v, fee_total: lastTotal(v) })); }}>
+                  <select id="ea-vendor" className="admin-select" value={form.vendor_id} onChange={(e) => { const v = e.target.value; setForm((f) => ({ ...f, vendor_id: v, fee_total: defaultTotal(v) })); }}>
                     <option value="">(선택 안 함)</option>
                     {vendors.filter((v) => v.is_active || v.id === form.vendor_id).map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
                   </select>
@@ -1158,7 +1161,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
                 <div className="admin-field">
                   <label className="admin-label" htmlFor="ea-fee-total">총 수수료율 (판매가의 %)</label>
                   <input id="ea-fee-total" className="admin-input" type="number" min={0} max={100} step="0.01" value={form.fee_total} onChange={set("fee_total")} placeholder="예: 30" />
-                  <p className="admin-input-hint">브랜드 거래조건입니다. 이 금액이 크루매출이 됩니다.</p>
+                  <p className="admin-input-hint">브랜드를 고르면 업체 관리의 수수료율이 들어갑니다. 이 금액이 크루매출이 됩니다.</p>
                 </div>
                 <div className="admin-field">
                   <label className="admin-label" htmlFor="ea-crew-share">크루 비율 (크루매출의 %)</label>

@@ -1,5 +1,6 @@
 "use client";
 
+import { feeOrPayRate } from "@/lib/vendor-settlement";
 import { useState, useEffect, useCallback } from "react";
 
 interface Vendor {
@@ -33,7 +34,7 @@ const EMPTY_FORM = {
   accountNumber: "",
   accountHolder: "",
   defaultCostType: "rate" as "rate" | "fixed",
-  defaultCostRate: 0,
+  feeRate: "", // 수수료율(%). 저장할 때 업체 지급률로 바꾼다
   defaultCostPrice: 0,
   note: "",
   isActive: true,
@@ -82,7 +83,7 @@ export default function AdminVendorsPage() {
       accountNumber: v.account_number ?? "",
       accountHolder: v.account_holder ?? "",
       defaultCostType: v.default_cost_type,
-      defaultCostRate: v.default_cost_rate,
+      feeRate: Number(v.default_cost_rate) > 0 ? String(feeOrPayRate(v.default_cost_rate)) : "",
       defaultCostPrice: v.default_cost_price ?? 0,
       note: v.note ?? "",
       isActive: v.is_active,
@@ -101,7 +102,7 @@ export default function AdminVendorsPage() {
       const res = await fetch(url, {
         method,
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form),
+        body: JSON.stringify({ ...form, defaultCostRate: form.defaultCostType === "rate" ? feeOrPayRate(form.feeRate) : 0 }),
       });
       const result = await res.json();
       if (result.success) {
@@ -225,7 +226,7 @@ export default function AdminVendorsPage() {
                     <td>
                       {v.default_cost_type === "rate" ? (
                         <span style={{ color: "#2563eb", fontWeight: 700 }}>
-                          원가율 {v.default_cost_rate}%
+                          {Number(v.default_cost_rate) > 0 ? `수수료 ${feeOrPayRate(v.default_cost_rate)}%` : "수수료 미입력"}
                         </span>
                       ) : (
                         <span style={{ color: "#7c3aed", fontWeight: 700 }}>
@@ -334,13 +335,13 @@ export default function AdminVendorsPage() {
 
                 {/* 기본 공급 조건 */}
                 <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 8, padding: "0.75rem 1rem" }}>
-                  <div style={{ fontWeight: 700, fontSize: "0.8125rem", color: "#374151", marginBottom: "0.75rem" }}>💰 기본 공급 조건 (상품 등록 시 기본값으로 사용)</div>
+                  <div style={{ fontWeight: 700, fontSize: "0.8125rem", color: "#374151", marginBottom: "0.75rem" }}>💰 기본 거래 조건 (상품 등록·방송 등록 시 기본값으로 사용)</div>
                   <div className="admin-field">
                     <label className="admin-label">공급 방식</label>
                     <div style={{ display: "flex", gap: "1rem", marginTop: "0.25rem" }}>
                       <label style={{ display: "flex", alignItems: "center", gap: "0.4rem", cursor: "pointer" }}>
                         <input type="radio" name="costType" value="rate" checked={form.defaultCostType === "rate"} onChange={() => setF("defaultCostType", "rate")} />
-                        <span>판매가의 % (원가율)</span>
+                        <span>수수료율 (판매가의 %)</span>
                       </label>
                       <label style={{ display: "flex", alignItems: "center", gap: "0.4rem", cursor: "pointer" }}>
                         <input type="radio" name="costType" value="fixed" checked={form.defaultCostType === "fixed"} onChange={() => setF("defaultCostType", "fixed")} />
@@ -350,10 +351,10 @@ export default function AdminVendorsPage() {
                   </div>
                   {form.defaultCostType === "rate" ? (
                     <div className="admin-field" style={{ marginTop: "0.5rem" }}>
-                      <label className="admin-label">기본 원가율 (%)</label>
-                      <input className="admin-input" type="number" min={0} max={100} step={0.1} value={form.defaultCostRate} onChange={e => setF("defaultCostRate", parseFloat(e.target.value) || 0)} style={{ maxWidth: 160 }} />
+                      <label className="admin-label" htmlFor="vendor-fee">수수료율 (%)</label>
+                      <input className="admin-input" id="vendor-fee" type="number" required min={0} max={99.9} step={0.1} placeholder="예: 30" value={form.feeRate} onChange={e => setF("feeRate", e.target.value)} style={{ maxWidth: 160 }} />
                       <p style={{ fontSize: "0.75rem", color: "#6b7280", marginTop: 4 }}>
-                        상품 등록 시 이 값이 자동 입력됩니다. 상품별로 개별 조정 가능합니다.
+                        {form.feeRate ? `10만원 판매 시 업체에 ${(feeOrPayRate(form.feeRate) * 1000).toLocaleString()}원 지급. ` : ""}방송에서 이 브랜드를 고르면 자동 입력됩니다.
                       </p>
                     </div>
                   ) : (

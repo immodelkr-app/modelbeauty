@@ -807,7 +807,7 @@ export default function AdminLivePage() {
                               <span style={{ fontSize: "0.72rem", color: "#6b7280", marginLeft: "6px" }}>
                                 [{p.vendorName}]
                                 {p.vendorCostType === "rate"
-                                  ? ` 원가율 ${p.vendorCostRate}%`
+                                  ? ` 업체 지급 ${p.vendorCostRate}%`
                                   : ` 공급가 ${p.vendorSupplyPrice.toLocaleString()}원`}
                               </span>
                             )}

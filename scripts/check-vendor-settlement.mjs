@@ -1,6 +1,6 @@
 // 실행: node scripts/check-vendor-settlement.mjs
 import assert from "node:assert/strict";
-import { toSalesLines, monthRange } from "../src/lib/vendor-settlement.ts";
+import { feeOrPayRate, toSalesLines, monthRange } from "../src/lib/vendor-settlement.ts";
 
 const products = {
   rate: { vendor_id: "A", vendor_cost_type: "rate", vendor_cost_rate: 60, vendor_supply_price: 0 },
@@ -25,3 +25,7 @@ assert.deepEqual(all.filter((l) => l.vendorId === "B").map((l) => l.payout), [50
 
 assert.deepEqual(monthRange("2026-12"), { start: "2026-12-01T00:00:00+09:00", end: "2027-01-01T00:00:00+09:00" });
 console.log("vendor settlement OK");
+
+// 수수료율 ↔ 업체 지급률
+assert.deepEqual([30, "30", 70, 30.1, 69.9].map(feeOrPayRate), [70, 70, 30, 69.9, 30.1]);
+console.log("ok 수수료율");

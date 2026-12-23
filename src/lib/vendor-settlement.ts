@@ -4,6 +4,9 @@
 
 import type { createSupabaseAdmin } from "@/lib/supabase/server";
 
+/** 저장은 업체 지급률(원가율), 업체 관리·방송 화면은 우리 수수료율: 30 ↔ 70 (양방향 같은 식) */
+export const feeOrPayRate = (rate: number | string) => Number((100 - Number(rate)).toFixed(2));
+
 export type SalesLine = {
   vendorId: string;
   orderedAt: string;

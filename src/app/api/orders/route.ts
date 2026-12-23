@@ -13,6 +13,7 @@ import { trustedMasterUserId } from "@/lib/session-user";
 import { getAvailableCoupons } from "@/lib/core-auth";
 import { couponDiscountOf } from "@/lib/coupon";
 import { calcShippingFee, loadShipping } from "@/lib/shipping";
+import { referralRate, UUID_RE } from "@/lib/crew-referral";
 
 
 export async function POST(request: NextRequest) {
@@ -64,7 +65,7 @@ export async function POST(request: NextRequest) {
 
     const { data: products } = await admin
       .from("products")
-      .select("id, base_price, sale_price, is_active, point_ratio")
+      .select("id, base_price, sale_price, is_active, point_ratio, vendor_id, vendor_cost_type, vendor_cost_rate, vendor_supply_price")
       .in("id", productIds);
     const { data: variants } = variantIds.length
       ? await admin.from("product_variants").select("id, price_adjustment").in("id", variantIds)
@@ -73,8 +74,16 @@ export async function POST(request: NextRequest) {
     const productMap = new Map((products ?? []).map((p) => [p.id, p]));
     const variantMap = new Map((variants ?? []).map((v) => [v.id, v]));
 
-    const verifiedItems: { productId: string; variantId?: string; productName: string; variantInfo?: Record<string, string>; unitPrice: number; quantity: number; pointRatio: number | null }[] = [];
-    for (const item of items as { productId: string; variantId?: string; productName: string; variantInfo?: Record<string, string>; quantity: number }[]) {
+    // 추천 크루: 라이브 주문은 방송 크루 몫이라 제외(이중 지급 방지), 크루 본인·다른 크루의 구매도 제외
+    let refCrewIds = new Set<string>();
+    if (!liveStreamId && items.some((i: { refCrewId?: unknown }) => typeof i.refCrewId === "string" && UUID_RE.test(i.refCrewId))) {
+      const { data: crews, error: crewErr } = await admin.from("live_crews").select("id, auth_user_id").is("deleted_at", null);
+      if (crewErr) console.error("[POST /api/orders] 추천 크루 확인 실패 — 추천 없이 진행:", crewErr);
+      else if (!crews.some((c) => c.auth_user_id === user.id)) refCrewIds = new Set(crews.map((c) => c.id));
+    }
+
+    const verifiedItems: { productId: string; variantId?: string; productName: string; variantInfo?: Record<string, string>; unitPrice: number; quantity: number; pointRatio: number | null; refCrewId: string | null; refRate: number | null }[] = [];
+    for (const item of items as { productId: string; variantId?: string; productName: string; variantInfo?: Record<string, string>; quantity: number; refCrewId?: string | null }[]) {
       const product = productMap.get(item.productId);
       if (!product || !product.is_active) {
         return NextResponse.json({ error: "판매 중이 아니거나 존재하지 않는 상품이 포함되어 있습니다." }, { status: 400 });
@@ -84,7 +93,8 @@ export async function POST(request: NextRequest) {
       }
       const priceAdjustment = item.variantId ? (variantMap.get(item.variantId)?.price_adjustment ?? 0) : 0;
       const unitPrice = (product.sale_price ?? product.base_price) + priceAdjustment;
-      verifiedItems.push({ ...item, unitPrice, pointRatio: product.point_ratio ?? null });
+      const refRate = item.refCrewId && refCrewIds.has(item.refCrewId) ? referralRate(product, unitPrice) : 0;
+      verifiedItems.push({ ...item, unitPrice, pointRatio: product.point_ratio ?? null, refCrewId: refRate ? item.refCrewId! : null, refRate: refRate || null });
     }
 
     // 포인트몰 상품(point_ratio 설정됨)과 일반 상품은 장바구니 단계에서 이미 혼합이 막혀있으므로
@@ -180,6 +190,8 @@ export async function POST(request: NextRequest) {
       unit_price: item.unitPrice,
       quantity: item.quantity,
       subtotal: item.unitPrice * item.quantity,
+      ref_crew_id: item.refCrewId,
+      ref_commission_rate: item.refRate,
     }));
 
     const { error: itemsError } = await admin

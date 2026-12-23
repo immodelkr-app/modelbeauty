@@ -5,7 +5,7 @@ import { CARRIER_CODES } from "@/lib/sweettracker";
 
 export type ShippingSettings = { fee: number; freeThreshold: number; carrierCode: string };
 
-export const SHIPPING_DEFAULT: ShippingSettings = { fee: 3000, freeThreshold: 50000, carrierCode: "04" };
+export const SHIPPING_DEFAULT: ShippingSettings = { fee: 4000, freeThreshold: 80000, carrierCode: "06" };
 
 const won = (v: unknown, fallback: number) => {
   const n = Number(v);

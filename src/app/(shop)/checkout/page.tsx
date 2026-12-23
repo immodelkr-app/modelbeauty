@@ -7,6 +7,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { couponDiscountOf } from "@/lib/coupon";
+import { savedReferral } from "@/lib/crew-referral";
 import { useRouter } from "next/navigation";
 import { useCartStore } from "@/store/cart.store";
 import { useAuthStore } from "@/store/auth.store";
@@ -269,6 +270,7 @@ export default function CheckoutPage() {
           variantInfo: item.variant?.optionValues ?? null,
           unitPrice: item.unitPrice,
           quantity: item.quantity,
+          refCrewId: savedReferral(item.product?.id),
         };
       });
 

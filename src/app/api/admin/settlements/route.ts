@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth-admin";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 import { decryptText, maskAccountNumber } from "@/lib/encryption";
+import { referralAmount } from "@/lib/crew-referral";
 
 /**
  * GET /api/admin/settlements - 정산 내역 및 통계/추이 조회
@@ -56,6 +57,7 @@ export async function GET(request: NextRequest) {
         crewId: s.crew_id,
         totalSales: s.total_sales,
         totalSettlement: s.total_settlement,
+        referralSettlement: s.referral_settlement,
         taxAmount: s.tax_amount,
         netPayout: s.net_payout,
         payoutStatus: s.payout_status,
@@ -152,6 +154,20 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: "대상 주문 데이터를 불러올 수 없습니다." }, { status: 500 });
     }
 
+    // 1-2. 같은 조건의 추천 링크 판매 (라이브 주문에는 추천 크루가 기록되지 않는다)
+    const { data: refItems, error: refErr } = await admin
+      .from("order_items")
+      .select("subtotal, ref_crew_id, ref_commission_rate, orders!inner ( subtotal, total_amount, shipping_fee )")
+      .not("ref_crew_id", "is", null)
+      .eq("orders.status", "confirmed")
+      .gte("orders.created_at", startDateStr)
+      .lt("orders.created_at", endDateStr);
+
+    if (refErr) {
+      console.error("[POST /api/admin/settlements] Referral Fetch Error:", refErr);
+      return NextResponse.json({ success: false, error: "추천 판매 데이터를 불러올 수 없습니다." }, { status: 500 });
+    }
+
     // 2. 전체 크루 목록 조회 (기본 정산비율 참고용)
     const { data: crews, error: crewsErr } = await admin
       .from("live_crews")
@@ -186,11 +202,11 @@ export async function POST(request: NextRequest) {
 
     // 4. 매출 계산 및 크루별 정산액 계산
     // crewId -> { totalSales, totalSettlement }
-    const crewSettlementMap: Record<string, { totalSales: number; totalSettlement: number }> = {};
+    const crewSettlementMap: Record<string, { totalSales: number; totalSettlement: number; referralSettlement: number }> = {};
     
     // 크루 맵 초기화
     crews.forEach((c) => {
-      crewSettlementMap[c.id] = { totalSales: 0, totalSettlement: 0 };
+      crewSettlementMap[c.id] = { totalSales: 0, totalSettlement: 0, referralSettlement: 0 };
     });
 
     (orders ?? []).forEach((order: any) => {
@@ -208,6 +224,15 @@ export async function POST(request: NextRequest) {
           crewData.totalSettlement += commission;
         }
       });
+    });
+
+    (refItems ?? []).forEach((item: any) => {
+      const crewData = crewSettlementMap[item.ref_crew_id];
+      if (!crewData) return;
+      const { sales, commission } = referralAmount(item, item.orders);
+      crewData.totalSales += sales;
+      crewData.totalSettlement += commission;
+      crewData.referralSettlement += commission;
     });
 
     // 5. 정산 내역 DB에 upsert (매출이 있거나 기존 정산 데이터가 있던 크루 대상)
@@ -239,6 +264,7 @@ export async function POST(request: NextRequest) {
           crew_id: c.id,
           total_sales: totalSales,
           total_settlement: totalSettlement,
+          referral_settlement: calcData.referralSettlement,
           tax_amount: taxAmount,
           net_payout: netPayout,
           payout_status: "pending", // 재계산 시 기본 대기상태

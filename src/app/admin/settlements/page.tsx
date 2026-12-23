@@ -8,6 +8,7 @@ interface SettlementRow {
   crewId: string;
   totalSales: number;
   totalSettlement: number;
+  referralSettlement: number;
   taxAmount: number;
   netPayout: number;
   payoutStatus: "pending" | "paid" | "withheld";
@@ -134,7 +135,7 @@ export default function AdminSettlementsPage() {
       return;
     }
 
-    const headers = ["정산월", "크루명", "닉네임", "연락처", "은행명", "계좌번호(마스킹)", "총 매출액", "세전 정산금", "원천세(3.3%)", "세후 실지급액", "지급 상태"];
+    const headers = ["정산월", "크루명", "닉네임", "연락처", "은행명", "계좌번호(마스킹)", "총 매출액", "세전 정산금", "(그중 추천 링크)", "원천세(3.3%)", "세후 실지급액", "지급 상태"];
     const rows = settlements.map((s) => [
       s.yearMonth,
       s.crewName,
@@ -144,6 +145,7 @@ export default function AdminSettlementsPage() {
       s.maskedAccountNumber,
       s.totalSales,
       s.totalSettlement,
+      s.referralSettlement,
       s.taxAmount,
       s.netPayout,
       s.payoutStatus === "paid" ? "지급완료" : s.payoutStatus === "withheld" ? "보류" : "대기",
@@ -405,6 +407,7 @@ export default function AdminSettlementsPage() {
                     <td style={{ fontWeight: 600 }}>{s.totalSales.toLocaleString()}원</td>
                     <td style={{ fontWeight: 700, color: "var(--mb-pink-600)" }}>
                       {s.totalSettlement.toLocaleString()}원
+                      {s.referralSettlement > 0 && <div style={{ fontSize: "0.75rem", fontWeight: 500, color: "#6b7280" }}>추천 링크 {s.referralSettlement.toLocaleString()}원 포함</div>}
                     </td>
                     <td style={{ color: "#ef4444" }}>{s.taxAmount.toLocaleString()}원</td>
                     <td style={{ fontWeight: 700, color: "#3b82f6" }}>

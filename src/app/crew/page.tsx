@@ -302,6 +302,10 @@ export default function CrewHomePage() {
             <span>💳 개인결제 <span style={{ fontWeight: 400, fontSize: "0.85rem", color: "#6b7280" }}>결제 링크 만들기</span></span>
             <span aria-hidden="true">›</span>
           </Link>
+          <Link href="/crew/referrals" style={{ ...card, display: "flex", justifyContent: "space-between", marginBottom: "0.75rem", fontWeight: 700, color: "#111827", textDecoration: "none" }}>
+            <span>🛍️ 상품 추천 링크 <span style={{ fontWeight: 400, fontSize: "0.85rem", color: "#6b7280" }}>링크 공유하고 수수료 받기</span></span>
+            <span aria-hidden="true">›</span>
+          </Link>
           <section aria-label="내 주문서 링크" style={{ ...card, marginBottom: "0.75rem", color: "#111827" }}>
             <h2 style={{ margin: 0, fontSize: "1.05rem" }}>🔗 내 주문서 링크</h2>
             {orderLinks.map((l) => (

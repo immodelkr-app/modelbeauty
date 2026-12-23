@@ -7,6 +7,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { createSupabaseServerClient, createSupabaseAdmin } from "@/lib/supabase/server";
 import { loadShipping, SHIPPING_DEFAULT } from "@/lib/shipping";
+import { saveReferralScript, UUID_RE } from "@/lib/crew-referral";
 import ProductGallery from "@/components/products/ProductGallery";
 import ProductOptions from "@/components/products/ProductOptions";
 import ProductCard from "@/components/products/ProductCard";
@@ -350,10 +351,10 @@ export default async function ProductDetailPage({
   searchParams,
 }: {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ stream_id?: string }>;
+  searchParams: Promise<{ stream_id?: string; ref?: string | string[] }>;
 }) {
   const { slug } = await params;
-  const { stream_id } = await searchParams;
+  const { stream_id, ref } = await searchParams;
 
   const product = await getProduct(slug);
   if (!product) notFound();
@@ -419,7 +420,11 @@ export default async function ProductDetailPage({
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(productJsonLd) }}
       />
-      {stream_id && (
+      {/* 주소창 값이 스크립트로 들어가므로 UUID만 허용 */}
+      {typeof ref === "string" && UUID_RE.test(ref) && (
+        <script dangerouslySetInnerHTML={{ __html: saveReferralScript(product.id, ref) }} />
+      )}
+      {typeof stream_id === "string" && UUID_RE.test(stream_id) && (
         <script
           dangerouslySetInnerHTML={{
             __html: `sessionStorage.setItem("last_live_stream_id", ${JSON.stringify(stream_id)});`

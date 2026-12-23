@@ -1393,7 +1393,7 @@ body {
   max-width: 1280px;
   margin: 0 auto;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 0.375rem;
 }
 
@@ -1404,13 +1404,13 @@ body {
   }
 }
 
-/* 모바일(3열)은 9개(3x3)까지만, PC(6열)는 12개(6x2)까지 꽉 채워서 노출 */
-.instagram-card:nth-child(n + 10) {
+/* 모바일(4열)은 8개(4x2)까지만, PC(6열)는 12개(6x2)까지 꽉 채워서 노출 */
+.instagram-card:nth-child(n + 9) {
   display: none;
 }
 
 @media (min-width: 768px) {
-  .instagram-card:nth-child(n + 10) {
+  .instagram-card:nth-child(n + 9) {
     display: block;
   }
 }

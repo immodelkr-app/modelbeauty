@@ -498,6 +498,48 @@ export default async function HomePage() {
           </div>
         </section>
 
+        {/* ── 인스타그램 섹션 (@im_modelbeauty 자체 게시물) ─── */}
+        {instagramPosts.length > 0 && (
+          <section className="products-section" aria-label="아임모델 라이브 인스타그램">
+            <div className="section-header">
+              <div>
+                <p className="section-eyebrow">Instagram</p>
+                <h2 className="section-title">📷 아임모델 라이브 인스타그램</h2>
+              </div>
+              <a
+                href="https://www.instagram.com/im_modelbeauty"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="section-link"
+              >
+                계정 바로가기 →
+              </a>
+            </div>
+            <div className="instagram-grid">
+              {instagramPosts.map((post) => (
+                <a
+                  key={post.id}
+                  href={post.permalink}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="instagram-card"
+                >
+                  <Image unoptimized
+                    src={post.imageUrl}
+                    alt={post.caption.slice(0, 60) || "아임모델 라이브 인스타그램 게시물"}
+                    fill
+                    sizes="(min-width: 1024px) 16.6vw, 25vw"
+                    style={{ objectFit: "cover" }}
+                  />
+                  {post.mediaType === "VIDEO" && (
+                    <span className="youtube-card-play" aria-hidden="true">▶</span>
+                  )}
+                </a>
+              ))}
+            </div>
+          </section>
+        )}
+
         {/* ── 카테고리 섹션 ─────────────────────────── */}
         <section className="category-section" aria-label="카테고리">
           <div className="section-header">
@@ -782,48 +824,6 @@ export default async function HomePage() {
                     <span className="youtube-card-play" aria-hidden="true">▶</span>
                   </div>
                   <p className="youtube-card-title">{video.title}</p>
-                </a>
-              ))}
-            </div>
-          </section>
-        )}
-
-        {/* ── 인스타그램 섹션 (@im_modelbeauty 자체 게시물) ─── */}
-        {instagramPosts.length > 0 && (
-          <section className="products-section" aria-label="아임모델 라이브 인스타그램">
-            <div className="section-header">
-              <div>
-                <p className="section-eyebrow">Instagram</p>
-                <h2 className="section-title">📷 아임모델 라이브 인스타그램</h2>
-              </div>
-              <a
-                href="https://www.instagram.com/im_modelbeauty"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="section-link"
-              >
-                계정 바로가기 →
-              </a>
-            </div>
-            <div className="instagram-grid">
-              {instagramPosts.map((post) => (
-                <a
-                  key={post.id}
-                  href={post.permalink}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="instagram-card"
-                >
-                  <Image unoptimized
-                    src={post.imageUrl}
-                    alt={post.caption.slice(0, 60) || "아임모델 라이브 인스타그램 게시물"}
-                    fill
-                    sizes="(min-width: 1024px) 16.6vw, 33vw"
-                    style={{ objectFit: "cover" }}
-                  />
-                  {post.mediaType === "VIDEO" && (
-                    <span className="youtube-card-play" aria-hidden="true">▶</span>
-                  )}
                 </a>
               ))}
             </div>

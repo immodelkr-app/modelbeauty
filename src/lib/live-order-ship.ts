@@ -1,12 +1,34 @@
 // 라이브 주문서 발송 처리 — 관리자(/admin/live-orders)와 크루(/crew/shipping)가 함께 쓴다
 
 import type { createSupabaseAdmin } from "@/lib/supabase/server";
-import { sendSms } from "@/lib/crew-notify";
-import type { FormOrder } from "@/lib/live-form-orders";
-import { isPaid } from "@/lib/live-order-sheet";
+import { notifyCrews, sendSms } from "@/lib/crew-notify";
+import { loadFormOrders, type FormOrder } from "@/lib/live-form-orders";
+import { isPaid, needsShipAlert } from "@/lib/live-order-sheet";
 import { CARRIER_CODES } from "@/lib/sweettracker";
 
 const fail = (error: string, status = 400) => Response.json({ success: false, error }, { status });
+
+/** 입금완료된 주문이 생기면 방송 크루에게 앱 푸시. 실패해도 입금 처리는 유지되도록 예외를 던지지 않는다 */
+export async function notifyCrewToShip(admin: ReturnType<typeof createSupabaseAdmin>, orderIds: string[]) {
+  try {
+    const { data, error } = await admin.from("live_form_orders").select("id, activity_id, activity:crew_external_activities(crew_ids)").in("id", orderIds);
+    if (error) throw error;
+    const rows = data as unknown as { id: string; activity_id: string; activity: { crew_ids: string[] } }[];
+    for (const [activityId, crewIds] of new Map(rows.map((r) => [r.activity_id, r.activity.crew_ids]))) {
+      const orders = await loadFormOrders(admin, [activityId]);
+      if (!needsShipAlert(orders, orderIds)) continue;
+      const count = orders.filter((o) => isPaid(o) && !o.canceled_at && !o.shipped_at).length;
+      if (!count) continue;
+      await notifyCrews(admin, crewIds ?? [], "push", {
+        title: "📦 보낼 주문이 생겼습니다",
+        body: `입금이 확인된 주문 ${count}건이 있어요. 주소를 확인하고 송장번호를 넣어주세요.`,
+        linkUrl: "https://www.modelbeauty.kr/crew/shipping",
+      });
+    }
+  } catch (e) {
+    console.error("[notifyCrewToShip]", orderIds, e);
+  }
+}
 
 /** 한 고객의 주문들을 송장 하나로 발송 처리하고 고객에게 문자. edit = 이미 보낸 송장번호 수정 */
 export async function shipOrders(admin: ReturnType<typeof createSupabaseAdmin>, orders: FormOrder[], body: { carrierCode?: unknown; trackingNo?: unknown; edit?: unknown }) {

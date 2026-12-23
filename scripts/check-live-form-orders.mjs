@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { orderSlot } from "../src/lib/external-activity.ts";
 import { crewMonth } from "../src/lib/crew-month.ts";
-import { crewCustomer, settlementOf, shipBearers, suggestAmount, toSheetRows } from "../src/lib/live-order-sheet.ts";
+import { crewCustomer, needsShipAlert, settlementOf, shipBearers, suggestAmount, toSheetRows } from "../src/lib/live-order-sheet.ts";
 
 const base = { activity_id: "A", product_name: "12번", option_text: "블랙 L", quantity: 1, phone: "01011112222", amount: null, paid_at: null, paid_method: null, shipped_at: null, canceled_at: null, payment: null, activity: { crew_label: "핸썸언니", scheduled_at: "2026-12-22T15:30:00Z" } };
 const at = (n) => `2026-12-22T10:0${n}:00Z`;
@@ -52,3 +52,9 @@ const C = { id: "연속", scheduled_at: "2026-12-23T21:00:00+09:00", ended_at: "
 const shown = (t) => orderSlot([C, B, A], Date.parse(`2026-12-${t}:00+09:00`))?.id;
 assert.deepEqual(["22T10:00", "22T19:00", "22T19:01", "23T20:59", "23T21:00", "24T01:00", "24T01:01"].map(shown), ["안경", "안경", "플리츠", "플리츠", "연속", "연속", undefined]);
 console.log("ok 주문서 방송 전환");
+
+// 입금완료 푸시: 10분 안에 같은 방송 입금이 있었으면 생략
+const T = Date.parse("2026-12-24T12:00:00Z"), paidAgo = (min, x = {}) => ({ ...base, id: "old", paid_at: new Date(T - min * 60_000).toISOString(), ...x });
+const fresh = { ...base, id: "new", paid_at: new Date(T).toISOString() };
+assert.deepEqual([[fresh], [fresh, paidAgo(9)], [fresh, paidAgo(11)], [fresh, paidAgo(9, { canceled_at: "x" })], [fresh, { ...paidAgo(9), paid_at: null, payment: { status: "paid", paid_at: new Date(T - 60_000).toISOString() } }]].map((l) => needsShipAlert(l, ["new"], T)), [true, false, true, true, false]);
+console.log("ok 배송 알림");

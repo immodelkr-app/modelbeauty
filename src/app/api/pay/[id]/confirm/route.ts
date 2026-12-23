@@ -3,6 +3,8 @@
 // 금액·orderId는 DB 값과 대조 (토스 리다이렉트 쿼리는 위조 가능)
 // ============================================================
 
+import { after } from "next/server";
+import { notifyCrewToShip } from "@/lib/live-order-ship";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 import { deductPoints, rewardPoints } from "@/lib/core-auth";
 import { cancelPayment, confirmPayment } from "@/lib/tosspayments";
@@ -97,6 +99,12 @@ export async function POST(
       }
       return Response.json({ success: false, error: "이미 결제됐거나 취소된 링크라 이번 결제는 취소했습니다." }, { status: 409 });
     }
+
+    // 라이브 주문서 카드 링크였으면 방송 크루에게 배송 알림
+    if (!updErr) after(async () => {
+      const { data: linked } = await supabase.from("live_form_orders").select("id").eq("payment_id", id).is("canceled_at", null);
+      if (linked?.length) await notifyCrewToShip(supabase, linked.map((o) => o.id));
+    });
 
     await notifyAdminPayment(
       `[아임모델 라이브] 개인결제 완료\n- 항목: ${pp.title}\n- 결제자: ${pp.customer_name ?? "-"}\n- 금액: ${Number(pp.amount).toLocaleString()}원`

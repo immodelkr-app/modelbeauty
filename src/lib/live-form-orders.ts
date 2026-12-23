@@ -93,7 +93,7 @@ export async function loadFormOrders(admin: Admin, activityIds?: string[]): Prom
   for (let from = 0; ; from += 1000) {
     let q = admin
       .from("live_form_orders")
-      .select("*, payment:personal_payments(status), activity:crew_external_activities(crew_label, title, scheduled_at)")
+      .select("*, payment:personal_payments(status, paid_at), activity:crew_external_activities(crew_label, title, scheduled_at)")
       .order("created_at", { ascending: false })
       .order("id")
       .range(from, from + 999);

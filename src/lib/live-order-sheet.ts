@@ -120,7 +120,7 @@ export type AppOrder = {
   shipped_at: string | null;
   canceled_at: string | null;
   created_at: string;
-  payment: { status: string } | null;
+  payment: { status: string; paid_at?: string | null } | null;
 };
 
 // 방송날짜는 한국 날짜 — 서버(UTC)에서도 KST로 맞춘다
@@ -128,6 +128,14 @@ export const kstDate = (iso: string) => new Date(Date.parse(iso) + 9 * 3600_000)
 
 const linkPaid = (o: AppOrder) => o.payment?.status === "paid";
 export const isPaid = (o: AppOrder) => !!o.paid_at || linkPaid(o);
+
+/** 입금완료 알림: 같은 방송에서 10분 안에 이미 입금된 주문이 있으면 다시 보내지 않는다 (연속 입금 처리 때 알림 폭주 방지) */
+export function needsShipAlert(orders: AppOrder[], newIds: string[], now = Date.now()) {
+  return !orders.some((o) => {
+    const at = o.paid_at ?? o.payment?.paid_at;
+    return !newIds.includes(o.id) && !o.canceled_at && isPaid(o) && !!at && now - Date.parse(at) < 600_000;
+  });
+}
 
 /** 택배비를 부담하는 주문: 같은 방송 + 같은 연락처에서 1건 (입금된 첫 주문, 없으면 첫 주문) */
 export function shipBearers(orders: AppOrder[]): Set<string> {

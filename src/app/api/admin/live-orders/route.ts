@@ -5,12 +5,13 @@
 //   pay(method) 입금·결제완료 / send_card 카드 링크 문자 / send_cash 입금 안내 문자 / ship(carrierCode, trackingNo, 없으면 직접 전달) / unship / undo_pay / cancel
 // ============================================================
 
+import { after } from "next/server";
 import { requireStaff } from "@/lib/auth-admin";
 import { sendSms } from "@/lib/crew-notify";
 import { CONFIRMED_STATUSES } from "@/lib/external-activity";
 import { CARD_MIN, crewSlug, loadFormOrders, orderNotice, parseOrder, type FormOrder } from "@/lib/live-form-orders";
 import { isPaid } from "@/lib/live-order-sheet";
-import { shipOrders } from "@/lib/live-order-ship";
+import { notifyCrewToShip, shipOrders } from "@/lib/live-order-ship";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 import { monthRange } from "@/lib/vendor-settlement";
 
@@ -170,7 +171,10 @@ export async function PATCH(request: Request) {
       console.error("[PATCH /api/admin/live-orders] 일부 저장 실패", ids, results.map((r) => r.error));
       return fail("일부 주문이 저장되지 않았습니다. 새로고침 후 다시 확인해주세요.", 409);
     }
-    if (!sms) return Response.json({ success: true });
+    if (!sms) {
+      after(() => notifyCrewToShip(admin, ids));
+      return Response.json({ success: true });
+    }
 
     const text = action === "send_card"
       ? `[아임모델 라이브] ${summary}\n결제 금액: ${total.toLocaleString()}원\n아래 링크에서 카드로 결제해주세요.\nhttps://www.modelbeauty.kr/pay/${paymentId}`

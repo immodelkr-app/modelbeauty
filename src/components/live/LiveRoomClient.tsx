@@ -4,13 +4,15 @@
 // LiveRoomClient — 실시간 라이브 스트리밍 룸 (Client Component)
 // ============================================================
 
-import { useState, useEffect, useRef } from "react";
+import { useCallback, useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import type Hls from "hls.js";
 import { useAuthStore } from "@/store/auth.store";
 import RpsGameCard from "./RpsGameCard";
 import AuctionCard from "./AuctionCard";
+import LiveProductSheet from "./LiveProductSheet";
+import { useCartStore } from "@/store/cart.store";
 
 interface Product {
   id: string;
@@ -105,10 +107,9 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
   const [isPortrait, setIsPortrait] = useState(false); // 세로 영상이면 모바일에서 플레이어를 키움
 
   // ── 슬라이드업 상품 패널 상태 ────────────────────────────────
-  const [showProductPanel, setShowProductPanel] = useState(false);
   const [panelProduct, setPanelProduct] = useState<Product | null>(null);
-  const [panelLoading, setPanelLoading] = useState(false);
-  const [addingToCart, setAddingToCart] = useState(false);
+  const cardTouchY = useRef(0);
+  const addToCart = useCartStore((s) => s.addItem);
 
   // ── 장바구니 담기 토스트 상태 ─────────────────────────────────
   const [cartToasts, setCartToasts] = useState<CartToast[]>([]);
@@ -402,68 +403,19 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
   };
 
   // ── 슬라이드업 패널 열기 ────────────────────────────────────
-  const handleOpenPanel = async (product: Product) => {
-    setShowProductPanel(true);
-    setPanelLoading(true);
-    setPanelProduct(product);
-    // 상품 상세 설명 추가 로드
-    try {
-      const res = await fetch(`/api/products/${product.slug}`);
-      const { data, success } = await res.json();
-      if (success && data) {
-        setPanelProduct((prev) => prev ? { ...prev, description: data.description } : prev);
-      }
-    } catch (e) {
-      console.error(e);
-    } finally {
-      setPanelLoading(false);
-    }
-  };
+  const handleClosePanel = useCallback(() => setPanelProduct(null), []);
 
-  const handleClosePanel = () => {
-    setShowProductPanel(false);
-    setPanelProduct(null);
-  };
-
-  // ── 장바구니 담기 처리 ────────────────────────────────────────
-  const handleAddToCart = async () => {
-    if (!panelProduct) return;
-    if (!isLoggedIn) return; // 비로그인은 JSX에서 처리
-
-    setAddingToCart(true);
-    try {
-      const res = await fetch("/api/cart", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ productId: panelProduct.id, quantity: 1 }),
-      });
-      const result = await res.json();
-      if (result.success) {
-        // 라이브 방송 유입 구매 귀속 추적 (정산/매출 분석용)
-        sessionStorage.setItem("last_live_stream_id", stream.id);
-        // 토스트 추가
-        const toastId = `${Date.now()}-${Math.random()}`;
-        const nickname = masterUser?.name || "고객";
-        const newToast: CartToast = {
-          id: toastId,
-          nickname,
-          productName: panelProduct.name,
-        };
-        setCartToasts((prev) => [...prev, newToast]);
-        // 3초 후 자동 제거
-        setTimeout(() => {
-          setCartToasts((prev) => prev.filter((t) => t.id !== toastId));
-        }, 3500);
-        handleClosePanel();
-      } else {
-        alert(result.error ?? "장바구니 담기에 실패했습니다.");
-      }
-    } catch (e) {
-      console.error(e);
-      alert("네트워크 오류가 발생했습니다.");
-    } finally {
-      setAddingToCart(false);
-    }
+  // ── 장바구니 담기 처리 (성공하면 null, 실패하면 안내 문구) ─────
+  const handleAddToCart = async (product: Product, variantId: string | undefined, quantity: number) => {
+    const result = await addToCart(product.id, variantId, quantity);
+    if (!result.success) return result.message;
+    // 라이브 방송 유입 구매 귀속 추적 (정산/매출 분석용)
+    sessionStorage.setItem("last_live_stream_id", stream.id);
+    const toastId = `${Date.now()}-${Math.random()}`;
+    setCartToasts((prev) => [...prev, { id: toastId, nickname: masterUser?.name || "고객", productName: product.name }]);
+    setTimeout(() => setCartToasts((prev) => prev.filter((t) => t.id !== toastId)), 3500);
+    handleClosePanel();
+    return null;
   };
 
   // ── 방송 시작 알림 구독 토글 ────────────────────────────────
@@ -861,64 +813,40 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
             {/* 실시간 전시 상품 오버레이 팝업 */}
             {activeProduct && (
               <div className="floating-live-product-wrap">
-                <div className="featured-product-overlay-card">
-                  <div style={{ display: "flex", gap: "0.75rem", alignItems: "center", flex: 1, minWidth: 0 }}>
-                    <div className="overlay-prod-image">
-                      {pimg(activeProduct) ? (
-                        <Image unoptimized
-                          src={pimg(activeProduct)!}
-                          alt={activeProduct.name}
-                          fill
-                          sizes="60px"
-                          style={{ objectFit: "cover" }}
-                        />
-                      ) : (
-                        "💄"
-                      )}
-                    </div>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div className="overlay-prod-label">방송에서 소개 중인 제품</div>
-                      <div className="overlay-prod-name">{activeProduct.name}</div>
-                      <div className="overlay-prod-price">
-                        {activeProduct.salePrice ? (
-                          <>
-                            <span className="sale-p">
-                              {activeProduct.salePrice.toLocaleString()}원
-                            </span>
-                            <span className="base-p">
-                              {activeProduct.basePrice.toLocaleString()}원
-                            </span>
-                          </>
-                        ) : (
-                          <span>{activeProduct.basePrice.toLocaleString()}원</span>
-                        )}
-                      </div>
-                      {(isActiveLiveDeal(activeProduct) || isSoldOut(activeProduct) || isLowStock(activeProduct) || (activeProduct.soldCount ?? 0) > 0) && (
-                        <div className="overlay-prod-badges">
-                          {isActiveLiveDeal(activeProduct) && (
-                            <span className="live-urgency-badge deal">
-                              ⚡ 라이브특가{activeProduct.dealEndsAt ? ` · ${formatDealCountdown(activeProduct.dealEndsAt)}` : ""}
-                            </span>
-                          )}
-                          {isSoldOut(activeProduct) ? (
-                            <span className="live-urgency-badge soldout">품절</span>
-                          ) : isLowStock(activeProduct) ? (
-                            <span className="live-urgency-badge lowstock">🔥 품절임박 {activeProduct.stockQuantity}개</span>
-                          ) : null}
-                          {(activeProduct.soldCount ?? 0) > 0 && (
-                            <span className="live-urgency-badge sold">🛒 실시간 {activeProduct.soldCount}개 판매</span>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => handleOpenPanel(activeProduct)}
-                    className="overlay-buy-btn"
-                  >
-                    🛍️ 자세히 보기
-                  </button>
-                </div>
+                {/* 누르거나 위로 밀면 상품 창이 올라온다 */}
+                <button
+                  type="button"
+                  className="featured-product-overlay-card"
+                  aria-label={`${activeProduct.name} 상세 보기`}
+                  onClick={() => setPanelProduct(activeProduct)}
+                  onTouchStart={(e) => { cardTouchY.current = e.touches[0].clientY; }}
+                  onTouchEnd={(e) => { if (cardTouchY.current - e.changedTouches[0].clientY > 24) setPanelProduct(activeProduct); }}
+                >
+                  <span className="overlay-prod-image">
+                    {pimg(activeProduct) ? (
+                      <Image unoptimized src={pimg(activeProduct)!} alt="" fill sizes="48px" style={{ objectFit: "cover" }} />
+                    ) : (
+                      "💄"
+                    )}
+                  </span>
+                  <span className="overlay-prod-text">
+                    <span className="overlay-prod-name">{activeProduct.name}</span>
+                    <span className="overlay-prod-price">
+                      <strong>{(activeProduct.salePrice ?? activeProduct.basePrice).toLocaleString()}원</strong>
+                      {isSoldOut(activeProduct) ? (
+                        <span className="live-urgency-badge soldout">품절</span>
+                      ) : isActiveLiveDeal(activeProduct) ? (
+                        <span className="live-urgency-badge deal">⚡ 라이브특가{activeProduct.dealEndsAt ? ` · ${formatDealCountdown(activeProduct.dealEndsAt)}` : ""}</span>
+                      ) : isLowStock(activeProduct) ? (
+                        <span className="live-urgency-badge lowstock">🔥 {activeProduct.stockQuantity}개 남음</span>
+                      ) : null}
+                    </span>
+                  </span>
+                  <span className="overlay-prod-open">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6" /></svg>
+                    상세
+                  </span>
+                </button>
               </div>
             )}
 
@@ -1017,7 +945,7 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
                   {c.nickname === "아임모델 라이브" ? "📢 아임모델 라이브" : c.nickname}
                 </span>
                 <span className={`chat-user-text${c.nickname === "아임모델 라이브" ? " admin-official" : ""}`}>
-                  {renderChatMessage(c.message, stream.products, handleOpenPanel)}
+                  {renderChatMessage(c.message, stream.products, setPanelProduct)}
                 </span>
               </div>
             ))}
@@ -1053,127 +981,33 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
       </div>
 
       {/* 슬라이드업 상품 패널 */}
-      {showProductPanel && (
-        <>
-          {/* 배경 딤 */}
-          <div className="panel-backdrop" onClick={handleClosePanel} />
-          <div className="product-slide-panel">
-            {/* 드래그 핸들 + 닫기 */}
-            <div className="panel-header">
-              <div className="panel-drag-handle" />
-              <button className="panel-close-btn" onClick={handleClosePanel}>✕</button>
-            </div>
-
-            {panelLoading || !panelProduct ? (
-              // 스켈레톤 로딩
-              <div className="panel-skeleton">
-                <div className="skel skel-image" />
-                <div style={{ flex: 1 }}>
-                  <div className="skel skel-title" />
-                  <div className="skel skel-price" />
-                  <div className="skel skel-desc" />
-                </div>
-              </div>
-            ) : (
-              <div className="panel-content">
-                {/* 상품 이미지 + 정보 */}
-                <div className="panel-product-top">
-                  <div className="panel-product-image">
-                    {pimg(panelProduct) ? (
-                      <Image unoptimized
-                        src={pimg(panelProduct)!}
-                        alt={panelProduct.name}
-                        fill
-                        sizes="120px"
-                        style={{ objectFit: "cover", borderRadius: "12px" }}
-                      />
-                    ) : (
-                      <span style={{ fontSize: "2.5rem" }}>💄</span>
-                    )}
-                  </div>
-                  <div className="panel-product-info">
-                    <div className="panel-label">방송 소개 상품</div>
-                    <div className="panel-product-name">{panelProduct.name}</div>
-                    <div className="panel-product-price">
-                      {panelProduct.salePrice ? (
-                        <>
-                          <span className="panel-sale-price">{panelProduct.salePrice.toLocaleString()}원</span>
-                          <span className="panel-base-price-strike">{panelProduct.basePrice.toLocaleString()}원</span>
-                        </>
-                      ) : (
-                        <span className="panel-sale-price">{panelProduct.basePrice.toLocaleString()}원</span>
-                      )}
-                    </div>
-                    {(isActiveLiveDeal(panelProduct) || isSoldOut(panelProduct) || isLowStock(panelProduct) || (panelProduct.soldCount ?? 0) > 0) && (
-                      <div className="overlay-prod-badges" style={{ marginTop: "0.5rem" }}>
-                        {isActiveLiveDeal(panelProduct) && (
-                          <span className="live-urgency-badge deal">
-                            ⚡ 라이브특가{panelProduct.dealEndsAt ? ` · ${formatDealCountdown(panelProduct.dealEndsAt)}` : ""}
-                          </span>
-                        )}
-                        {isSoldOut(panelProduct) ? (
-                          <span className="live-urgency-badge soldout">품절</span>
-                        ) : isLowStock(panelProduct) ? (
-                          <span className="live-urgency-badge lowstock">🔥 품절임박 {panelProduct.stockQuantity}개</span>
-                        ) : null}
-                        {(panelProduct.soldCount ?? 0) > 0 && (
-                          <span className="live-urgency-badge sold">🛒 실시간 {panelProduct.soldCount}개 판매</span>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                {/* 상품 설명 */}
-                {panelProduct.description && (
-                  <p className="panel-description">{panelProduct.description}</p>
-                )}
-
-                <p className="panel-size-note">💡 사이즈 및 옵션은 결제 직전 선택하실 수 있습니다.</p>
-
-                {/* CTA 버튼 영역 */}
-                {isLoggedIn ? (
-                  <div className="panel-cta-area">
-                    <button
-                      className="panel-cart-btn"
-                      onClick={handleAddToCart}
-                      disabled={addingToCart || isSoldOut(panelProduct)}
-                    >
-                      {isSoldOut(panelProduct) ? "품절" : addingToCart ? "담는 중..." : "❤️ 장바구니 담기"}
-                    </button>
-                    <a
-                      href={`/products/${panelProduct.slug}?stream_id=${stream.id}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="panel-detail-btn"
-                    >
-                      상품 전체 보기 →
-                    </a>
-                  </div>
-                ) : (
-                  // 비로그인 유도 영역
-                  <div className="panel-login-prompt">
-                    <div className="panel-login-icon">🔒</div>
-                    <p className="panel-login-text">방송 중 쇼핑을 위해<br />로그인이 필요합니다</p>
-                    <a
-                      href={`/login?redirect=/live/${stream.id}`}
-                      className="panel-login-btn"
-                    >
-                      로그인하기
-                    </a>
-                  </div>
-                )}
+      {panelProduct && (() => {
+        const p = stream.products.find((x) => x.id === panelProduct.id) ?? panelProduct; // 방송 중 바뀐 가격·재고 반영
+        return (
+          <LiveProductSheet
+            key={p.id}
+            product={p}
+            badges={(isActiveLiveDeal(p) || isSoldOut(p) || isLowStock(p) || (p.soldCount ?? 0) > 0) && (
+              <div className="overlay-prod-badges on-light">
+                {isActiveLiveDeal(p) && <span className="live-urgency-badge deal">⚡ 라이브특가{p.dealEndsAt ? ` · ${formatDealCountdown(p.dealEndsAt)}` : ""}</span>}
+                {isSoldOut(p) ? <span className="live-urgency-badge soldout">품절</span>
+                  : isLowStock(p) ? <span className="live-urgency-badge lowstock">🔥 품절임박 {p.stockQuantity}개</span> : null}
+                {(p.soldCount ?? 0) > 0 && <span className="live-urgency-badge sold">🛒 실시간 {p.soldCount}개 판매</span>}
               </div>
             )}
-          </div>
-        </>
-      )}
+            loginHref={isLoggedIn ? null : `/login?redirect=/live/${stream.id}`}
+            detailHref={`/products/${p.slug}?stream_id=${stream.id}`}
+            onAdd={(variantId, quantity) => handleAddToCart(p, variantId, quantity)}
+            onClose={handleClosePanel}
+          />
+        );
+      })()}
 
       {/* 전체 상품 목록 바텀시트 */}
       {showProductList && (
         <>
           <div className="panel-backdrop" onClick={() => setShowProductList(false)} />
-          <div className="product-slide-panel product-list-panel">
+          <div className="product-slide-panel product-list-panel on-light">
             <div className="panel-header">
               <div className="panel-drag-handle" />
               <button className="panel-close-btn" onClick={() => setShowProductList(false)}>✕</button>
@@ -1189,7 +1023,7 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
                     className="product-list-row"
                     onClick={() => {
                       setShowProductList(false);
-                      handleOpenPanel(p);
+                      setPanelProduct(p);
                     }}
                   >
                     <div className="product-list-row-image">
@@ -1366,61 +1200,58 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
           bottom: 1.5rem;
           left: 1.5rem;
           z-index: 10;
-          animation: cardFloat 4s ease-in-out infinite;
         }
 
         .featured-product-overlay-card {
-          background: rgba(15, 23, 42, 0.85);
-          backdrop-filter: blur(12px);
-          border: 1px solid rgba(255, 255, 255, 0.1);
-          border-radius: 16px;
-          padding: 1rem;
           width: 320px;
           display: flex;
-          justify-content: space-between;
           align-items: center;
+          gap: 0.625rem;
+          padding: 0.5rem;
+          border: 0;
+          border-radius: 14px;
+          background: rgba(255, 255, 255, 0.96);
+          color: #111827;
+          font: inherit;
+          text-align: left;
+          cursor: pointer;
+          touch-action: pan-x; /* 카드를 위로 미는 동작은 상품 창 열기로 쓴다 */
           animation: slideUpIn 0.4s cubic-bezier(0.16, 1, 0.3, 1) both;
-          box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.3);
+          box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
         }
+        .featured-product-overlay-card:focus-visible { outline: 3px solid #a855f7; outline-offset: 2px; }
 
         .overlay-prod-image {
-          width: 50px;
-          height: 50px;
-          border-radius: 8px;
+          width: 48px;
+          height: 48px;
+          flex-shrink: 0;
+          border-radius: 10px;
           position: relative;
           overflow: hidden;
-          background: #1e293b;
+          background: #f3f4f6;
+          display: flex;
+          align-items: center;
+          justify-content: center;
         }
-
-        .overlay-prod-label {
-          font-size: 0.625rem;
-          color: var(--mb-pink-400);
-          font-weight: 700;
-          text-transform: uppercase;
-        }
-
+        .overlay-prod-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
         .overlay-prod-name {
           font-size: 0.8125rem;
-          font-weight: 700;
-          color: #fff;
+          font-weight: 600;
           white-space: nowrap;
           overflow: hidden;
           text-overflow: ellipsis;
-          max-width: 170px;
         }
-
-        .overlay-prod-price {
+        .overlay-prod-price { display: flex; align-items: center; gap: 0.375rem; font-size: 0.9375rem; white-space: nowrap; overflow: hidden; }
+        .overlay-prod-open {
+          flex-shrink: 0;
+          display: grid;
+          justify-items: center;
+          padding: 0.25rem 0.625rem;
+          border-radius: 10px;
+          background: #db2777;
+          color: #fff;
           font-size: 0.75rem;
-          margin-top: 2px;
-        }
-        .overlay-prod-price .sale-p {
-          color: #f472b6;
-          font-weight: 800;
-        }
-        .overlay-prod-price .base-p {
-          color: #94a3b8;
-          text-decoration: line-through;
-          margin-left: 4px;
+          font-weight: 700;
         }
 
         .overlay-prod-badges {
@@ -1460,6 +1291,12 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
           border: 1px solid rgba(236, 72, 153, 0.4);
         }
 
+        /* 흰 바탕(상품 카드·상품 창·상품 목록) 위에서는 진한 글자로 */
+        .featured-product-overlay-card .deal, .on-light .live-urgency-badge.deal { background: #fef3c7; color: #92400e; border-color: #fcd34d; }
+        .featured-product-overlay-card .lowstock, .on-light .live-urgency-badge.lowstock { background: #fee2e2; color: #b91c1c; border-color: #fca5a5; }
+        .featured-product-overlay-card .soldout, .on-light .live-urgency-badge.soldout { background: #f3f4f6; color: #4b5563; border-color: #d1d5db; }
+        .on-light .live-urgency-badge.sold { background: #fce7f3; color: #be185d; border-color: #f9a8d4; }
+
         .chat-mention-chip {
           display: inline;
           background: none;
@@ -1472,21 +1309,6 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
           font: inherit;
           text-decoration: underline;
           text-underline-offset: 2px;
-        }
-
-        .overlay-buy-btn {
-          background: linear-gradient(135deg, #ec4899 0%, #a855f7 100%);
-          color: #fff;
-          border: none;
-          padding: 0.5rem 0.875rem;
-          border-radius: 8px;
-          font-size: 0.75rem;
-          font-weight: 700;
-          cursor: pointer;
-          transition: transform 0.2s;
-        }
-        .overlay-buy-btn:hover {
-          transform: scale(1.05);
         }
 
         .floating-like-btn {
@@ -1772,12 +1594,6 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
           to { transform: translateY(0); opacity: 1; }
         }
 
-        @keyframes cardFloat {
-          0% { transform: translateY(0px); }
-          50% { transform: translateY(-8px); }
-          100% { transform: translateY(0px); }
-        }
-
         /* ── 슬라이드업 패널 ─────────────────────────────────── */
         .panel-backdrop {
           position: fixed;
@@ -1792,7 +1608,8 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
           left: 0;
           right: 0;
           max-height: 78vh;
-          background: #1e293b;
+          background: #fff;
+          color: #111827;
           border-radius: 24px 24px 0 0;
           z-index: 201;
           box-shadow: 0 -10px 60px rgba(0, 0, 0, 0.6);
@@ -1815,17 +1632,17 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
           width: 40px;
           height: 4px;
           border-radius: 9999px;
-          background: rgba(255, 255, 255, 0.2);
+          background: #d1d5db;
         }
         .panel-close-btn {
           position: absolute;
           right: 1.25rem;
           top: 0.75rem;
-          background: rgba(255, 255, 255, 0.08);
+          background: #f3f4f6;
           border: none;
-          color: #94a3b8;
-          width: 28px;
-          height: 28px;
+          color: #374151;
+          width: 36px;
+          height: 36px;
           border-radius: 50%;
           cursor: pointer;
           font-size: 0.75rem;
@@ -1834,32 +1651,10 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
           justify-content: center;
           transition: background 0.15s;
         }
-        .panel-close-btn:hover { background: rgba(255,255,255,0.15); }
+        .panel-close-btn:hover { background: #e5e7eb; }
 
         .panel-content {
           padding: 1rem 1.5rem 2rem;
-        }
-        .panel-product-top {
-          display: flex;
-          gap: 1rem;
-          align-items: flex-start;
-          margin-bottom: 1rem;
-        }
-        .panel-product-image {
-          width: 100px;
-          height: 100px;
-          border-radius: 12px;
-          background: #334155;
-          flex-shrink: 0;
-          position: relative;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          overflow: hidden;
-        }
-        .panel-product-info {
-          flex: 1;
-          min-width: 0;
         }
         .panel-label {
           font-size: 0.6875rem;
@@ -1869,26 +1664,14 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
           text-transform: uppercase;
           margin-bottom: 0.25rem;
         }
-        .panel-product-name {
-          font-size: 1.0625rem;
-          font-weight: 800;
-          color: #f1f5f9;
-          line-height: 1.3;
-          margin-bottom: 0.5rem;
-        }
-        .panel-product-price {
-          display: flex;
-          align-items: baseline;
-          gap: 0.5rem;
-        }
         .panel-sale-price {
           font-size: 1.25rem;
           font-weight: 900;
-          color: #f43f5e;
+          color: #db2777;
         }
         .panel-base-price-strike {
           font-size: 0.8125rem;
-          color: #64748b;
+          color: #6b7280;
           text-decoration: line-through;
         }
 
@@ -1909,8 +1692,8 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
           align-items: center;
           gap: 0.75rem;
           width: 100%;
-          background: rgba(255,255,255,0.03);
-          border: 1px solid rgba(255,255,255,0.07);
+          background: #fff;
+          border: 1px solid #e5e7eb;
           border-radius: 12px;
           padding: 0.75rem;
           cursor: pointer;
@@ -1920,7 +1703,7 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
           transition: background 0.15s;
         }
         .product-list-row:hover {
-          background: rgba(255,255,255,0.06);
+          background: #fdf2f8;
         }
         .product-list-row-image {
           position: relative;
@@ -1928,7 +1711,7 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
           height: 48px;
           border-radius: 10px;
           overflow: hidden;
-          background: #334155;
+          background: #f3f4f6;
           flex-shrink: 0;
           display: flex;
           align-items: center;
@@ -1937,7 +1720,7 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
         .product-list-row-name {
           font-size: 0.8125rem;
           font-weight: 700;
-          color: #f1f5f9;
+          color: #111827;
           overflow: hidden;
           text-overflow: ellipsis;
           white-space: nowrap;
@@ -1953,109 +1736,6 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
           border-radius: 9999px;
           white-space: nowrap;
         }
-        .panel-description {
-          font-size: 0.875rem;
-          color: #94a3b8;
-          line-height: 1.6;
-          margin-bottom: 0.75rem;
-          border-top: 1px solid rgba(255,255,255,0.06);
-          padding-top: 0.75rem;
-        }
-        .panel-size-note {
-          font-size: 0.75rem;
-          color: #64748b;
-          background: rgba(255,255,255,0.04);
-          border-radius: 8px;
-          padding: 0.5rem 0.75rem;
-          margin-bottom: 1.25rem;
-        }
-        .panel-cta-area {
-          display: flex;
-          flex-direction: column;
-          gap: 0.625rem;
-        }
-        .panel-cart-btn {
-          width: 100%;
-          padding: 0.9375rem;
-          background: linear-gradient(135deg, #db2777 0%, #7c3aed 100%);
-          color: #fff;
-          font-size: 1rem;
-          font-weight: 800;
-          border: none;
-          border-radius: 14px;
-          cursor: pointer;
-          transition: opacity 0.2s, transform 0.15s;
-          letter-spacing: -0.01em;
-        }
-        .panel-cart-btn:hover { opacity: 0.9; }
-        .panel-cart-btn:active { transform: scale(0.98); }
-        .panel-cart-btn:disabled { opacity: 0.55; cursor: not-allowed; }
-        .panel-detail-btn {
-          display: block;
-          text-align: center;
-          padding: 0.75rem;
-          background: transparent;
-          color: #94a3b8;
-          font-size: 0.875rem;
-          font-weight: 600;
-          border: 1px solid rgba(255,255,255,0.1);
-          border-radius: 12px;
-          text-decoration: none;
-          transition: background 0.15s;
-        }
-        .panel-detail-btn:hover { background: rgba(255,255,255,0.05); }
-
-        /* 비로그인 유도 */
-        .panel-login-prompt {
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          gap: 0.75rem;
-          padding: 1.5rem;
-          background: rgba(255,255,255,0.03);
-          border-radius: 16px;
-          border: 1px solid rgba(255,255,255,0.07);
-          text-align: center;
-        }
-        .panel-login-icon { font-size: 2rem; }
-        .panel-login-text {
-          font-size: 0.9rem;
-          color: #94a3b8;
-          line-height: 1.6;
-        }
-        .panel-login-btn {
-          padding: 0.75rem 2rem;
-          background: linear-gradient(135deg, #db2777 0%, #7c3aed 100%);
-          color: #fff;
-          font-weight: 700;
-          font-size: 0.9375rem;
-          border-radius: 9999px;
-          text-decoration: none;
-          transition: opacity 0.2s;
-        }
-        .panel-login-btn:hover { opacity: 0.85; }
-
-        /* 스켈레톤 */
-        .panel-skeleton {
-          display: flex;
-          gap: 1rem;
-          padding: 1.25rem 1.5rem 2rem;
-        }
-        .skel {
-          background: linear-gradient(90deg, rgba(255,255,255,0.06) 25%, rgba(255,255,255,0.1) 50%, rgba(255,255,255,0.06) 75%);
-          background-size: 200% 100%;
-          animation: shimmer 1.5s infinite;
-          border-radius: 8px;
-        }
-        .skel-image { width: 100px; height: 100px; flex-shrink: 0; border-radius: 12px; }
-        .skel-title { height: 20px; width: 70%; margin-bottom: 8px; }
-        .skel-price { height: 24px; width: 40%; margin-bottom: 10px; }
-        .skel-desc { height: 14px; width: 90%; }
-        @keyframes shimmer {
-          from { background-position: 200% 0; }
-          to { background-position: -200% 0; }
-        }
-
         /* ── 채팅창 상단 토스트 ─────────────────────────────────── */
         .cart-toast-container {
           position: absolute;
@@ -2299,7 +1979,7 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
 
           /* 상품 오버레이: 모바일 전체 너비 */
           .floating-live-product-wrap {
-            width: calc(100% - 1.5rem);
+            width: calc(100% - 4.75rem);
             left: 0.75rem;
             bottom: 0.75rem;
           }

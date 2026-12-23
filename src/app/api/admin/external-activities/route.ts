@@ -25,7 +25,7 @@ export async function GET() {
         .order("submitted_at", { ascending: true })
         .limit(20000),
       admin.from("live_crews").select("id, name, nickname, deleted_at").order("created_at"),
-      admin.from("vendors").select("id, name, is_active, default_cost_type, default_cost_rate").order("name"),
+      admin.from("vendors").select("id, name, is_active, default_cost_type, default_cost_rate, issues_tax_invoice").order("name"),
       admin.from("live_streams").select("id, title, status, scheduled_at, started_at, ended_at, created_at, viewer_count").order("created_at", { ascending: false }).limit(500),
       admin.from("live_stream_crews").select("stream_id, crew_id"),
       admin.from("live_stream_products").select("stream_id, product:products(vendor_id)"),

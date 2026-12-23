@@ -31,6 +31,7 @@ export async function PUT(
       defaultCostPrice,
       note,
       isActive,
+      issuesTaxInvoice,
     } = body;
 
     const updateData: Record<string, any> = {};
@@ -48,6 +49,7 @@ export async function PUT(
     if (defaultCostPrice !== undefined) updateData.default_cost_price = Number(defaultCostPrice);
     if (note !== undefined) updateData.note = note?.trim() || null;
     if (isActive !== undefined) updateData.is_active = isActive;
+    if (issuesTaxInvoice !== undefined) updateData.issues_tax_invoice = issuesTaxInvoice === true;
     updateData.updated_at = new Date().toISOString();
 
     const admin = createSupabaseAdmin();

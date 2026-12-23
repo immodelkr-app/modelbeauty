@@ -132,7 +132,7 @@ function optInt(v: unknown): number | null | undefined {
 }
 
 // 관리자만 입력하는 정산 조건. 크루 일정 등록·수정(crewScheduleInput)으로는 바꿀 수 없도록 parseActivity와 분리
-export function parseTerms(body: any): { terms?: { vendor_payout: number | null; crew_rate: number | null; house_rate: number | null }; error?: string } {
+export function parseTerms(body: any): { terms?: { vendor_payout: number | null; crew_rate: number | null; house_rate: number | null; withhold_tax: boolean }; error?: string } {
   const vendor_payout = optInt(body?.vendor_payout);
   if (vendor_payout === undefined) return { error: "업체공급가는 0 이상의 숫자로 입력해주세요." };
   const rate = (v: unknown) => (v == null || String(v).trim() === "" ? null : Number(v));
@@ -141,7 +141,7 @@ export function parseTerms(body: any): { terms?: { vendor_payout: number | null;
   if ([crew_rate, house_rate].some((r) => r !== null && !(r >= 0 && r <= 100)) || (crew_rate ?? 0) + (house_rate ?? 0) > 100) {
     return { error: "수수료율은 0~100 사이, 합계 100 이하로 입력해주세요." };
   }
-  return { terms: { vendor_payout, crew_rate, house_rate } };
+  return { terms: { vendor_payout, crew_rate, house_rate, withhold_tax: body?.withhold_tax === true } };
 }
 
 export function parseActivity(body: any): { data?: ActivityInput; channels?: ChannelInput[]; error?: string } {

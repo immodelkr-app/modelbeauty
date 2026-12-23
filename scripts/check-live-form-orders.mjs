@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { canStartLive, fixBroadcastDate, orderSlot, parseCover, parseReport, youtubeId } from "../src/lib/external-activity.ts";
 import { crewMonth } from "../src/lib/crew-month.ts";
-import { crewCustomer, needsShipAlert, settlementOf, shipBearers, suggestAmount, toSheetRows } from "../src/lib/live-order-sheet.ts";
+import { crewCustomer, needsShipAlert, settlementOf, shipBearers, suggestAmount, toSheetRows, withholdingOf } from "../src/lib/live-order-sheet.ts";
 
 const base = { activity_id: "A", product_name: "12번", option_text: "블랙 L", quantity: 1, phone: "01011112222", amount: null, paid_at: null, paid_method: null, shipped_at: null, canceled_at: null, payment: null, activity: { crew_label: "핸썸언니", scheduled_at: "2026-12-22T15:30:00Z" } };
 const at = (n) => `2026-12-22T10:0${n}:00Z`;
@@ -43,6 +43,8 @@ assert.ok(!/길동|1234|서울/.test(hidden) && hidden.includes("5678"));
 const b = (scheduled_at, status, sale, fee) => ({ scheduled_at, status, orders: { hasSales: sale > 0, crewSales: sale * 0.3, myFee: fee == null ? null : { amount: fee } } });
 const m = crewMonth([b("2026-12-05T09:00:00Z", "done", 1000, 195), b("2026-12-06T09:00:00Z", "scheduled", 2000, null), b("2026-12-07T09:00:00Z", "canceled", 9000, 1), b("2026-11-05T09:00:00Z", "done", 500, 90)], 0, new Date("2026-12-20T09:00:00Z"));
 assert.deepEqual([m.label, m.list.length, m.crewSales, m.fee, m.pending], ["12월", 2, 900, 195, 1]);
+// 원천징수 3.3%: 플리츠 13,455원 → 444원, 체크 안 한 방송·미입력은 0원
+assert.deepEqual([withholdingOf(13455, true), withholdingOf(13455, false), withholdingOf(null, true), withholdingOf(1000, true)], [444, 0, 0, 33]);
 console.log("ok 배송·월매출");
 
 // 주문서에 띄울 방송: 종료 2시간 뒤까지, 이후 다음 방송

@@ -3,7 +3,7 @@ import { createSupabaseAdmin } from "@/lib/supabase/server";
 import { getCrew, crewLabels } from "@/lib/auth-crew";
 import { CONFIRMED_STATUSES, crewScheduleInput, findConflict, isOrderOf, parseCover, saveChannels, slotText } from "@/lib/external-activity";
 import { notifyAdminsOfRequest } from "@/lib/crew-notify";
-import { kstDate, settlementOf, toSheetRows } from "@/lib/live-order-sheet";
+import { kstDate, settlementOf, toSheetRows, withholdingOf } from "@/lib/live-order-sheet";
 import { crewOrderLinks, loadFormOrders } from "@/lib/live-form-orders";
 
 
@@ -20,7 +20,7 @@ export async function GET() {
     const since = new Date(Date.now() - 63 * 86400_000).toISOString();
     const { data: acts, error } = await admin
       .from("crew_external_activities")
-      .select("id, crew_label, crew_ids, crew_rate, house_rate, title, url, status, reject_reason, memo, report_note, reported_at, scheduled_at, ended_at, location_type, location_detail, vendor_id, cover_image_url, vendor:vendors(name), channels:crew_external_activity_channels(platform, live_stream_id, views, live_stream:live_streams(status))")
+      .select("id, crew_label, crew_ids, crew_rate, house_rate, withhold_tax, title, url, status, reject_reason, memo, report_note, reported_at, scheduled_at, ended_at, location_type, location_detail, vendor_id, cover_image_url, vendor:vendors(name), channels:crew_external_activity_channels(platform, live_stream_id, views, live_stream:live_streams(status))")
       .contains("crew_ids", [crew.id])
       .gte("scheduled_at", since)
       .order("scheduled_at", { ascending: true });
@@ -33,7 +33,7 @@ export async function GET() {
     if (oErr) throw oErr;
     const allOrders = [...(orders ?? []), ...toSheetRows(await loadFormOrders(admin, (acts ?? []).map((a) => a.id)))];
 
-    const data = (acts ?? []).map(({ crew_ids, crew_rate, house_rate, ...a }) => {
+    const data = (acts ?? []).map(({ crew_ids, crew_rate, house_rate, withhold_tax, ...a }) => {
       const mine = allOrders.filter((o) => isOrderOf(o, a, kstDate(a.scheduled_at)));
       // 총 판매가·입금 총액·업체 지급액·아임모델 수익은 크루에게 내려주지 않는다
       // 크루매출 = 판매가 × 총 수수료율(크루+아임모델). 아임모델 비율이 미입력이면 총율을 몰라 null
@@ -45,7 +45,7 @@ export async function GET() {
           count: mine.length,
           hasSales: sale > 0,
           crewSales: feeRate > 0 ? Math.round((sale * feeRate) / 100) : null,
-          myFee: each != null ? { amount: each, joint: crew_ids.length > 1, share: feeRate > 0 ? (crew_rate / crew_ids.length / feeRate) * 100 : null } : null,
+          myFee: each != null ? { amount: each, tax: withholdingOf(each, withhold_tax), joint: crew_ids.length > 1, share: feeRate > 0 ? (crew_rate / crew_ids.length / feeRate) * 100 : null } : null,
           unpaid: mine.filter((o) => !o.paid).length,
           unshipped: mine.filter((o) => o.paid && !o.shipped).length,
         },

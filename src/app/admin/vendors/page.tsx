@@ -19,6 +19,7 @@ interface Vendor {
   default_cost_price: number;
   note: string | null;
   is_active: boolean;
+  issues_tax_invoice: boolean;
   created_at: string;
   auth_user_id: string | null;
 }
@@ -38,6 +39,7 @@ const EMPTY_FORM = {
   defaultCostPrice: 0,
   note: "",
   isActive: true,
+  issuesTaxInvoice: false,
 };
 
 export default function AdminVendorsPage() {
@@ -87,6 +89,7 @@ export default function AdminVendorsPage() {
       defaultCostPrice: v.default_cost_price ?? 0,
       note: v.note ?? "",
       isActive: v.is_active,
+      issuesTaxInvoice: v.issues_tax_invoice,
     });
     setShowModal(true);
   };
@@ -233,6 +236,7 @@ export default function AdminVendorsPage() {
                           공급가 {(v.default_cost_price ?? 0).toLocaleString()}원
                         </span>
                       )}
+                      {v.issues_tax_invoice && <div style={{ fontSize: "0.72rem", color: "#6b7280" }}>계산서 발급 · 크루 3.3%</div>}
                     </td>
                     <td style={{ fontSize: "0.8rem" }}>
                       {v.bank_name ? `${v.bank_name} / ${v.account_holder ?? ""}` : "—"}
@@ -366,6 +370,13 @@ export default function AdminVendorsPage() {
                       </p>
                     </div>
                   )}
+                  <label style={{ display: "flex", alignItems: "flex-start", gap: "0.5rem", marginTop: "0.75rem", cursor: "pointer" }}>
+                    <input type="checkbox" checked={form.issuesTaxInvoice} onChange={e => setF("issuesTaxInvoice", e.target.checked)} style={{ marginTop: 3 }} />
+                    <span>
+                      <span style={{ fontWeight: 600, fontSize: "0.875rem" }}>세금계산서 발급 업체 (크루 수수료 3.3% 원천징수)</span>
+                      <span style={{ display: "block", fontSize: "0.75rem", color: "#6b7280" }}>방송에서 이 브랜드를 고르면 3.3%가 자동으로 체크됩니다. 공급가에 부가세가 따로 붙으면 수수료율도 부가세까지 뺀 값으로 넣어주세요. (예: 30% → 23%)</span>
+                    </span>
+                  </label>
                 </div>
 
                 {/* 정산 계좌 */}

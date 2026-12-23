@@ -3,7 +3,7 @@
 type MonthInput = {
   status: string;
   scheduled_at: string;
-  orders: { hasSales: boolean; crewSales: number | null; myFee: { amount: number } | null };
+  orders: { hasSales: boolean; crewSales: number | null; myFee: { amount: number; tax: number } | null };
 };
 
 /** ago = 0 이번 달, 1 지난달 */
@@ -18,6 +18,7 @@ export function crewMonth<T extends MonthInput>(broadcasts: T[], ago: number, no
     list,
     crewSales: list.reduce((t, b) => t + (b.orders.crewSales ?? 0), 0),
     fee: list.reduce((t, b) => t + (b.orders.myFee?.amount ?? 0), 0),
+    tax: list.reduce((t, b) => t + (b.orders.myFee?.tax ?? 0), 0),
     pending: list.filter((b) => b.orders.hasSales && !b.orders.myFee).length,
   };
 }

@@ -39,7 +39,7 @@ interface Broadcast {
   location_detail: string | null;
   vendor: { name: string } | null;
   channels: Channel[];
-  orders: { count: number; hasSales: boolean; crewSales: number | null; myFee: { amount: number; joint: boolean; share: number | null } | null; unpaid: number; unshipped: number };
+  orders: { count: number; hasSales: boolean; crewSales: number | null; myFee: { amount: number; tax: number; joint: boolean; share: number | null } | null; unpaid: number; unshipped: number };
 }
 
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
@@ -66,6 +66,28 @@ const feeText = (b: Broadcast) => {
   const rate = `${Number(f.share.toFixed(1))}%`;
   return f.joint ? `${b.crew_label.replace(/\s*라이브$/, "")} 각 ${rate}` : rate;
 };
+
+// 정산금 명세: 원천세를 떼는 방송은 정산금 → 원천세 → 실지급액, 떼지 않는 방송은 정산금만
+function FeeReceipt({ b }: { b: Broadcast }) {
+  const f = b.orders.myFee;
+  if (!f) return null;
+  const row: React.CSSProperties = { display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 };
+  const share = feeText(b);
+  return (
+    <div style={{ margin: "0.75rem 0", padding: "0.8rem 0.9rem", borderRadius: 12, background: "#fdf2f8", color: "#374151", fontSize: "0.9rem", fontVariantNumeric: "tabular-nums" }}>
+      {f.tax > 0 && (
+        <div style={{ display: "grid", gap: 4, paddingBottom: 8, marginBottom: 8, borderBottom: "1px dashed #f9a8d4" }}>
+          <div style={row}><span>내 정산금{share && ` (${share})`}</span><span>{won(f.amount)}</span></div>
+          <div style={row}><span>원천세 3.3%</span><span>-{won(f.tax)}</span></div>
+        </div>
+      )}
+      <div style={{ ...row, fontWeight: 700, color: "#111827" }}>
+        <span>{f.tax > 0 ? "실지급액" : <>내 정산금{share && <span style={{ fontWeight: 400 }}> ({share})</span>}</>}</span>
+        <span style={{ fontSize: "1.2rem", fontWeight: 800, color: "#be185d", whiteSpace: "nowrap" }}>{won(f.amount - f.tax)}</span>
+      </div>
+    </div>
+  );
+}
 
 const YOUTUBE_HINT = "개인 유튜브로 방송하면 그 방송에서 [공유] > [링크 복사]한 링크를 넣어주세요. 조회수가 자동으로 나옵니다. 아임모델 채널 방송은 비워두면 됩니다.";
 
@@ -287,12 +309,20 @@ export default function CrewHomePage() {
                   <div style={{ marginTop: 4 }}>크루판매 매출</div>
                   <div style={{ fontWeight: 600, color: "#111827" }}>{won(m.crewSales)}</div>
                   <div>내 정산금{m.shares && ` (${m.shares})`}</div>
-                  <div style={{ fontSize: "1.2rem", fontWeight: 800, color: "#db2777" }}>{won(m.fee)}</div>
+                  {m.tax > 0 && (
+                    <>
+                      <div style={{ fontWeight: 600, color: "#111827" }}>{won(m.fee)}</div>
+                      <div>원천세 3.3%</div>
+                      <div style={{ fontWeight: 600, color: "#111827" }}>-{won(m.tax)}</div>
+                      <div style={{ marginTop: 6, paddingTop: 6, borderTop: "1px dashed #d1d5db" }}>실지급액</div>
+                    </>
+                  )}
+                  <div style={{ fontSize: "1.2rem", fontWeight: 800, color: "#be185d" }}>{won(m.fee - m.tax)}</div>
                   {m.pending > 0 && <div style={{ color: "#b45309" }}>정산금 확인 중 {m.pending}건</div>}
                 </div>
               ))}
             </div>
-            <p style={{ margin: "0.5rem 0 0", fontSize: "0.75rem", color: "#6b7280" }}>입금이 확인된 주문 기준입니다. 크루판매 매출은 업체 물건값을 뺀 금액이고, 그중 내 몫이 내 정산금입니다.</p>
+            <p style={{ margin: "0.5rem 0 0", fontSize: "0.75rem", color: "#6b7280" }}>입금이 확인된 주문 기준입니다. 크루판매 매출은 업체 물건값을 뺀 금액이고, 그중 내 몫이 내 정산금입니다.{monthly.some((m) => m.tax > 0) && " 원천세 3.3%는 세금계산서를 발급하는 업체 방송에만 적용되고, 아임모델이 대신 신고·납부합니다."}</p>
           </section>
           <Link href="/crew/shipping" style={{ ...card, display: "flex", justifyContent: "space-between", marginBottom: "0.75rem", fontWeight: 700, color: "#111827", textDecoration: "none" }}>
             <span>📦 배송 관리 <span style={{ fontWeight: 400, fontSize: "0.85rem", color: "#6b7280" }}>주소 확인 · 송장 입력</span></span>
@@ -362,7 +392,7 @@ export default function CrewHomePage() {
                   {b.status === "requested" && <p style={{ margin: "0.4rem 0 0", fontSize: "0.85rem", color: "#c2410c" }}>관리자 승인을 기다리는 중입니다. 아직 확정된 일정이 아닙니다.</p>}
                   {b.status === "rejected" && <p style={{ margin: "0.4rem 0 0", fontSize: "0.85rem", color: "#dc2626", whiteSpace: "pre-wrap" }}>반려 사유: {b.reject_reason || "관리자에게 문의해주세요."}</p>}
 
-                  <dl style={{ display: "grid", gridTemplateColumns: "4.5rem 1fr", gap: "0.3rem 0.5rem", margin: "0.5rem 0", fontSize: "0.92rem" }}>
+                  <dl style={{ display: "grid", gridTemplateColumns: "5.75rem 1fr", gap: "0.3rem 0.5rem", margin: "0.5rem 0", fontSize: "0.92rem" }}>
                     <dt style={{ color: "#6b7280" }}>방송</dt><dd style={{ margin: 0, fontWeight: 600 }}>{b.crew_label}</dd>
                     <dt style={{ color: "#6b7280" }}>브랜드</dt><dd style={{ margin: 0, fontWeight: 600 }}>{b.vendor?.name ?? "-"}</dd>
                     <dt style={{ color: "#6b7280" }}>장소</dt><dd style={{ margin: 0 }}>{locationText(b.location_type, b.location_detail)}</dd>
@@ -396,15 +426,10 @@ export default function CrewHomePage() {
                             <dd style={{ margin: 0 }}>{won(b.orders.crewSales)}</dd>
                           </>
                         )}
-                        {b.orders.myFee && (
-                          <>
-                            <dt style={{ color: "#6b7280" }}>내 정산금</dt>
-                            <dd style={{ margin: 0, fontWeight: 700, color: "#db2777" }}>{won(b.orders.myFee.amount)} {feeText(b) && <span style={{ fontSize: "0.85rem", color: "#374151" }}>({feeText(b)})</span>}</dd>
-                          </>
-                        )}
                       </>
                     )}
                   </dl>
+                  {b.orders.count > 0 && <FeeReceipt b={b} />}
 
                   {live === "upcoming" && (canStartLive(b)
                     ? <button onClick={() => setLive(b, "start")} disabled={saving} style={{ width: "100%", padding: "0.9rem", marginBottom: "0.6rem", borderRadius: 12, border: 0, background: "#dc2626", color: "#fff", fontWeight: 700, fontSize: "1.05rem", cursor: "pointer" }}>🔴 앱 라이브 시작</button>

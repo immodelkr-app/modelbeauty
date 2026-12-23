@@ -55,6 +55,9 @@ export function shipFeeOf(paidAmount: number | null, net: number | null): number
   return null;
 }
 
+/** 크루 수수료 원천징수 3.3% (소득세 3% + 지방소득세 0.3%, 원 미만 버림). 크루 1명·방송 1건 단위 */
+export const withholdingOf = (fee: number | null, on: boolean | null | undefined) => (on && fee ? Math.floor((fee * 33) / 1000) : 0);
+
 type Amounts = Pick<SheetOrderRow, "unit_price" | "total" | "paid">;
 
 // 방송별 거래조건. 비율(%)은 총 판매가(입금금액 - 택배비) 기준, crewRate = 출연 크루 전체 몫

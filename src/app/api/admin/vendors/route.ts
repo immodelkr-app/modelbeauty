@@ -50,6 +50,7 @@ export async function POST(request: NextRequest) {
       defaultCostPrice = 0,
       note,
       isActive = true,
+      issuesTaxInvoice = false,
     } = body;
 
     if (!name || !name.trim()) {
@@ -77,6 +78,7 @@ export async function POST(request: NextRequest) {
         default_cost_price: Number(defaultCostPrice),
         note: note?.trim() || null,
         is_active: isActive,
+        issues_tax_invoice: issuesTaxInvoice === true,
       })
       .select()
       .single();

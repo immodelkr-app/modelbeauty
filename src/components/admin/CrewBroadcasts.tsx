@@ -1230,7 +1230,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
                 <input type="checkbox" checked={form.withhold_tax} onChange={(e) => setForm((f) => ({ ...f, withhold_tax: e.target.checked }))} style={{ marginTop: 3 }} />
                 <span>
                   <span style={{ fontWeight: 600, fontSize: "0.875rem" }}>크루 수수료 3.3% 원천징수</span>
-                  <span className="admin-input-hint" style={{ display: "block" }}>세금계산서 발급 업체를 고르면 자동으로 체크됩니다. 크루 화면에 원천세와 실지급액이 표시됩니다.</span>
+                  <span className="admin-input-hint" style={{ display: "block" }}>세금계산서 발급 업체를 고르면 자동으로 체크됩니다. 크루 화면의 내 정산금은 3.3%를 뺀 금액으로 표시됩니다.</span>
                 </span>
               </label>
               <div className="admin-field">

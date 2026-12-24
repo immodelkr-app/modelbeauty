@@ -68,7 +68,7 @@ const feeText = (b: Broadcast) => {
   return f.joint ? `${b.crew_label.replace(/\s*라이브$/, "")} 각 ${rate}` : rate;
 };
 
-// 정산금 명세: 원천세를 떼는 방송은 정산금 → 원천세 → 실지급액, 떼지 않는 방송은 정산금만
+// 내 정산금은 원천세 3.3%를 뺀 실제 입금액 (공제 내역은 관리자 화면에만 표시)
 function FeeReceipt({ b }: { b: Broadcast }) {
   const f = b.orders.myFee;
   if (!f) return null;
@@ -76,14 +76,8 @@ function FeeReceipt({ b }: { b: Broadcast }) {
   const share = feeText(b);
   return (
     <div style={{ margin: "0.75rem 0", padding: "0.8rem 0.9rem", borderRadius: 12, background: "#fdf2f8", color: "#374151", fontSize: "0.9rem", fontVariantNumeric: "tabular-nums" }}>
-      {f.tax > 0 && (
-        <div style={{ display: "grid", gap: 4, paddingBottom: 8, marginBottom: 8, borderBottom: "1px dashed #f9a8d4" }}>
-          <div style={row}><span>내 정산금{share && ` (${share})`}</span><span>{won(f.amount)}</span></div>
-          <div style={row}><span>원천세 3.3%</span><span>-{won(f.tax)}</span></div>
-        </div>
-      )}
       <div style={{ ...row, fontWeight: 700, color: "#111827" }}>
-        <span>{f.tax > 0 ? "실지급액" : <>내 정산금{share && <span style={{ fontWeight: 400 }}> ({share})</span>}</>}</span>
+        <span>내 정산금{share && <span style={{ fontWeight: 400 }}> ({share})</span>}</span>
         <span style={{ fontSize: "1.2rem", fontWeight: 800, color: "#be185d", whiteSpace: "nowrap" }}>{won(f.amount - f.tax)}</span>
       </div>
     </div>
@@ -139,10 +133,7 @@ export default function CrewHomePage() {
   const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
   const upcoming = broadcasts.filter((b) => Date.parse(b.scheduled_at) >= todayStart.getTime());
   // 이번 달·지난달 내 매출 (확정 방송만, 입금완료된 주문 기준)
-  const monthly = [0, 1].map((ago) => {
-    const m = crewMonth(broadcasts, ago);
-    return { ...m, shares: [...new Set(m.list.filter((b) => b.orders.hasSales).map(feeText).filter(Boolean))].join(" · ") };
-  });
+  const monthly = [0, 1].map((ago) => crewMonth(broadcasts, ago));
   const past = broadcasts.filter((b) => Date.parse(b.scheduled_at) < todayStart.getTime()).reverse();
   const list = tab === "upcoming" ? upcoming : past;
 
@@ -309,21 +300,13 @@ export default function CrewHomePage() {
                   <div style={{ fontWeight: 700, color: "#111827" }}>{m.label} · 방송 {m.list.length}회</div>
                   <div style={{ marginTop: 4 }}>크루판매 매출</div>
                   <div style={{ fontWeight: 600, color: "#111827" }}>{won(m.crewSales)}</div>
-                  <div>내 정산금{m.shares && ` (${m.shares})`}</div>
-                  {m.tax > 0 && (
-                    <>
-                      <div style={{ fontWeight: 600, color: "#111827" }}>{won(m.fee)}</div>
-                      <div>원천세 3.3%</div>
-                      <div style={{ fontWeight: 600, color: "#111827" }}>-{won(m.tax)}</div>
-                      <div style={{ marginTop: 6, paddingTop: 6, borderTop: "1px dashed #d1d5db" }}>실지급액</div>
-                    </>
-                  )}
+                  <div>내 정산금</div>
                   <div style={{ fontSize: "1.2rem", fontWeight: 800, color: "#be185d" }}>{won(m.fee - m.tax)}</div>
                   {m.pending > 0 && <div style={{ color: "#b45309" }}>정산금 확인 중 {m.pending}건</div>}
                 </div>
               ))}
             </div>
-            <p style={{ margin: "0.5rem 0 0", fontSize: "0.75rem", color: "#6b7280" }}>입금이 확인된 주문 기준입니다. 크루판매 매출은 업체 물건값을 뺀 금액이고, 그중 내 몫이 내 정산금입니다.{monthly.some((m) => m.tax > 0) && " 원천세 3.3%는 세금계산서를 발급하는 업체 방송에만 적용되고, 아임모델이 대신 신고·납부합니다."}</p>
+            <p style={{ margin: "0.5rem 0 0", fontSize: "0.75rem", color: "#6b7280" }}>입금이 확인된 주문 기준입니다. 크루판매 매출은 업체 물건값을 뺀 금액이고, 그중 내 몫이 내 정산금입니다.</p>
           </section>
           <Link href="/crew/shipping" style={{ ...card, display: "flex", justifyContent: "space-between", marginBottom: "0.75rem", fontWeight: 700, color: "#111827", textDecoration: "none" }}>
             <span>📦 배송 관리 <span style={{ fontWeight: 400, fontSize: "0.85rem", color: "#6b7280" }}>주소 확인 · 송장 입력</span></span>

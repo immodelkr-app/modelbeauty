@@ -1,14 +1,13 @@
 // ============================================================
 // 세션 유효시간 관리
-// 1) 절대 만료: 로그인 후 3시간이 지나면 무조건 자동 로그아웃
-//    (라이브 방송 시청처럼 조작 없이 화면만 보고 있는 경우 대비)
-// 2) 유휴 만료: 화면 조작(클릭/터치/키입력/스크롤)이 없는 상태로
-//    IDLE_MAX_MS(기본 1시간 30분)가 지나면 자동 로그아웃
+// 1) 일반 회원·크루: 로그인 후 30일간 유지
+// 2) 관리자·직원·입점업체: 로그인 후 3시간, 또는 화면 조작(클릭/터치/키입력/스크롤)
+//    없이 1시간 30분이 지나면 자동 로그아웃
 //
 // 로그인 시각 기록은 실제 Supabase 인증 세션과 동일하게 "쿠키"에 저장한다.
 // (localStorage에 저장했을 때, 브라우저의 사이트 데이터 정리 정책 등으로
 //  로그인 세션 쿠키는 살아있는데 이 기록만 사라지면 "방금 로그인한 것"으로
-//  오인해 3시간 타이머가 조용히 리셋되어 로그아웃이 걸리지 않는 문제가 있었음)
+//  오인해 만료 타이머가 조용히 리셋되어 로그아웃이 걸리지 않는 문제가 있었음)
 // ============================================================
 
 const LOGIN_AT_KEY = "mb_login_at";
@@ -41,8 +40,10 @@ function removeCookie(key: string) {
   }
 }
 
-export const SESSION_MAX_AGE_MS = 3 * 60 * 60 * 1000; // 3시간 (절대 만료)
-export const IDLE_MAX_MS = 90 * 60 * 1000; // 1시간 30분 (유휴 만료, 1~2시간 범위)
+const MEMBER_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000; // 30일
+const PRIVILEGED_MAX_AGE_MS = 3 * 60 * 60 * 1000; // 3시간
+const PRIVILEGED_IDLE_MS = 90 * 60 * 1000; // 1시간 30분
+const PRIVILEGED_ROLES = ["staff", "admin", "super_admin", "vendor"];
 
 /** 다시 로그인할 화면: 관리자 화면에 있었으면 관리자 로그인(로그인 후 보던 화면으로 복귀) */
 export function loginPathFor(pathname: string): string {
@@ -63,10 +64,13 @@ export function clearLoginAt() {
   removeCookie(LAST_ACTIVITY_KEY);
 }
 
-export function isSessionExpired(): boolean {
+/** role: Supabase app_metadata.role (일반 회원·크루는 없음) */
+export function isSessionExpired(role?: string): boolean {
   const loginAt = getLoginAt();
   if (!loginAt) return false;
-  return Date.now() - loginAt > SESSION_MAX_AGE_MS;
+  const age = Date.now() - loginAt;
+  if (!role || !PRIVILEGED_ROLES.includes(role)) return age > MEMBER_MAX_AGE_MS;
+  return age > PRIVILEGED_MAX_AGE_MS || isIdleExpired();
 }
 
 export function markActivity(timestamp: number = Date.now()) {
@@ -79,8 +83,8 @@ export function getLastActivityAt(): number | null {
 }
 
 export function isIdleExpired(): boolean {
-  // 활동 기록이 없으면(막 로그인 직후 등) 로그인 시각을 기준으로 판단
-  const lastActivity = getLastActivityAt() ?? getLoginAt();
+  // 이전 로그인 때의 활동 기록이 남아 있을 수 있어 로그인 시각과 비교해 더 최근 것을 쓴다
+  const lastActivity = Math.max(getLastActivityAt() ?? 0, getLoginAt() ?? 0);
   if (!lastActivity) return false;
-  return Date.now() - lastActivity > IDLE_MAX_MS;
+  return Date.now() - lastActivity > PRIVILEGED_IDLE_MS;
 }

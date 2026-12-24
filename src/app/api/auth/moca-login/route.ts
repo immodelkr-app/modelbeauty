@@ -106,7 +106,7 @@ export async function GET(request: NextRequest) {
       return fallback;
     }
 
-    // 4. 3시간 세션 타이머 기준 시각 기록 (session-timeout.ts와 동일한 쿠키)
+    // 4. 세션 만료 타이머 기준 시각 기록 (session-timeout.ts와 동일한 쿠키)
     const cookieStore = await cookies();
     cookieStore.set("mb_login_at", String(Date.now()), {
       path: "/",

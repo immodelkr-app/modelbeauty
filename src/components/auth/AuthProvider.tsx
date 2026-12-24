@@ -23,8 +23,7 @@ import { syncPushToken } from "@/lib/device/pushBridge";
 import { syncBiometricCredential } from "@/lib/device/biometricBridge";
 import type { MasterUser } from "@/types";
 
-// 세션 만료 여부를 확인할 주기 (라이브 방송 시청 등 조작 없는 상태에서도
-// 로그인 후 3시간이 지나면 자동 로그아웃되도록 주기적으로 점검한다)
+// 세션 만료 여부를 확인할 주기 (화면을 켜둔 채 조작이 없어도 만료되도록 점검한다)
 const SESSION_CHECK_INTERVAL_MS = 60 * 1000;
 
 // 화면 조작(클릭/터치/키입력/스크롤) 감지 이벤트 — 유휴시간 계산용
@@ -44,6 +43,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
 
   useEffect(() => {
     const supabase = createSupabaseBrowserClient();
+    let userId: string | undefined;
+    let role: string | undefined;
 
     // 로그인 성공 후 공통 초기화
     const onSignedIn = async () => {
@@ -68,10 +69,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
       clearLoginAt();
     };
 
-    // 로그인 후 3시간 경과(절대 만료) 또는 1시간 30분 무조작(유휴 만료) 시 강제 로그아웃
+    // 만료 시 강제 로그아웃 (기준은 session-timeout.ts). 다른 기기의 로그인은 유지한다
     const enforceSessionTimeout = async (): Promise<boolean> => {
-      if (!isSessionExpired() && !isIdleExpired()) return false;
-      await supabase.auth.signOut();
+      if (!isSessionExpired(role)) return false;
+      await supabase.auth.signOut({ scope: "local" });
       onSignedOut();
       router.push(loginPathFor(window.location.pathname));
       return true;
@@ -81,6 +82,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
     let lastActivityWriteAt = 0;
     const ACTIVITY_WRITE_THROTTLE_MS = 30 * 1000;
     const onUserActivity = () => {
+      // 이미 유휴 만료됐으면 앱을 다시 열어 화면을 만진 것만으로 연장되지 않게 한다
+      if (isIdleExpired()) return;
       const now = Date.now();
       if (now - lastActivityWriteAt < ACTIVITY_WRITE_THROTTLE_MS) return;
       lastActivityWriteAt = now;
@@ -95,12 +98,15 @@ export function AuthProvider({ children }: AuthProviderProps) {
           data: { user },
         } = await supabase.auth.getUser();
         if (user) {
+          userId = user.id;
+          role = user.app_metadata?.role;
           // 기존 세션에 로그인 시각 기록이 없으면(배포 전 로그인 등) 지금부터 기산
           if (!getLoginAt()) markLoginAt();
           if (await enforceSessionTimeout()) return;
           markActivity();
           await onSignedIn();
         } else {
+          clearLoginAt();
           setMasterUser(null);
           syncPushToken();
         }
@@ -116,11 +122,14 @@ export function AuthProvider({ children }: AuthProviderProps) {
       data: { subscription },
     } = supabase.auth.onAuthStateChange(async (event, session) => {
       if (event === "SIGNED_IN") {
-        markLoginAt();
-        markActivity();
+        // 앱을 열거나 화면에 돌아올 때도 SIGNED_IN이 오므로, 실제 새 로그인일 때만 시각을 기록한다
+        if (!getLoginAt() || (userId && userId !== session?.user.id)) markLoginAt();
+        userId = session?.user.id;
+        role = session?.user.app_metadata?.role;
         await onSignedIn();
         if (session?.refresh_token) syncBiometricCredential(session.refresh_token);
       } else if (event === "SIGNED_OUT") {
+        userId = role = undefined;
         onSignedOut();
       } else if (event === "TOKEN_REFRESHED") {
         // Supabase가 백그라운드에서 access token을 자동 갱신하면 refresh_token도 함께

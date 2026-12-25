@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import CrewAdjustments from "@/components/admin/CrewAdjustments";
+import CrewClosings from "@/components/admin/CrewClosings";
 import CrewBroadcasts from "@/components/admin/CrewBroadcasts";
 
-const TABS = { sales: "📈 방송 매출", adjustments: "↩️ 환불·차감 기록" } as const;
+const TABS = { sales: "📈 방송 매출", adjustments: "↩️ 환불·차감 기록", closing: "✅ 월 정산 마감" } as const;
 
 export default function AdminCrewSalesPage() {
   const [tab, setTab] = useState<keyof typeof TABS>("sales");
@@ -15,7 +16,7 @@ export default function AdminCrewSalesPage() {
           <button key={k} onClick={() => setTab(k)} aria-pressed={tab === k} className={`admin-btn admin-btn-sm ${tab === k ? "admin-btn-primary" : "admin-btn-secondary"}`}>{TABS[k]}</button>
         ))}
       </div>
-      {tab === "sales" ? <CrewBroadcasts view="sales" /> : <CrewAdjustments />}
+      {tab === "sales" ? <CrewBroadcasts view="sales" /> : tab === "adjustments" ? <CrewAdjustments /> : <CrewClosings />}
     </>
   );
 }

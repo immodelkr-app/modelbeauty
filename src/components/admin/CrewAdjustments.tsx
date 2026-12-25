@@ -1,16 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { crewMonth, type Adjustment, type MonthInput } from "@/lib/crew-month";
+import { crewMonth, monthKey, type Adjustment, type Closing, type MonthInput } from "@/lib/crew-month";
 
 type Entry = Adjustment & { crew_id: string | null; vendor_id: string | null; canceled_at: string | null };
 type Option = { id: string; name: string; active: boolean };
-type Data = { entries: Entry[]; crews: { id: string; name: string; broadcasts: MonthInput[]; adjustments: Adjustment[] }[]; crewOptions: Option[]; vendorOptions: Option[] };
+type Data = { entries: Entry[]; crews: { id: string; name: string; broadcasts: MonthInput[]; adjustments: Adjustment[]; closings: Closing[] }[]; crewOptions: Option[]; vendorOptions: Option[] };
 
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
 const red = (n: number) => (n < 0 ? "#dc2626" : "#111827");
 const today = () => new Date().toLocaleDateString("sv-SE"); // YYYY-MM-DD
-const emptyForm = () => ({ target: "", deposit_crew: "", sign: "-", entry_date: today(), amount: "", reason: "" });
+const emptyForm = () => ({ target: "", deposit_crew: "", sign: "-", entry_date: today(), amount: "", sold_on: "", product: "", reason: "" });
 
 export default function CrewAdjustments() {
   const [data, setData] = useState<Data | null>(null);
@@ -48,8 +48,11 @@ export default function CrewAdjustments() {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     const [type, id] = form.target.split(":");
+    // 판매일·상품은 사유 앞에 붙여 저장한다 → 정산서, 크루 화면, 알림 어디서나 같은 내용이 보인다
+    const sold = [form.sold_on && `${Number(form.sold_on.slice(5, 7))}/${Number(form.sold_on.slice(8))} 판매`, form.product.trim()].filter(Boolean).join(" · ");
+    const reason = sold ? `[${sold}] ${form.reason.trim()}` : form.reason;
     const amount = Number(form.amount.replace(/[,\s원]/g, "")) * (form.sign === "-" ? -1 : 1);
-    if (await send("POST", { ...(isVendor ? { vendor_id: id, crew_id: form.deposit_crew } : { [`${type}_id`]: id }), entry_date: form.entry_date, amount, reason: form.reason })) setForm(emptyForm());
+    if (await send("POST", { ...(isVendor ? { vendor_id: id, crew_id: form.deposit_crew } : { [`${type}_id`]: id }), entry_date: form.entry_date, amount, reason })) setForm(emptyForm());
   };
 
   if (error) return <p role="alert" style={{ color: "#dc2626" }}>{error}</p>;
@@ -57,6 +60,7 @@ export default function CrewAdjustments() {
 
   const crewName = (id: string | null) => data.crewOptions.find((c) => c.id === id)?.name ?? "크루 미지정";
   const nameOf = (e: Entry) => (e.vendor_id ? `${data.vendorOptions.find((v) => v.id === e.vendor_id)?.name ?? "(삭제된 업체)"} 디파짓${e.crew_id ? ` · ${crewName(e.crew_id)} 몫` : ""}` : crewName(e.crew_id));
+  const balances = data.crews.filter((c) => c.adjustments.length > 0);
   const deposits = data.vendorOptions
     .map((v) => ({ ...v, list: data.entries.filter((e) => e.vendor_id === v.id && !e.canceled_at) }))
     .filter((v) => v.list.length > 0);
@@ -99,23 +103,31 @@ export default function CrewAdjustments() {
           <label className="admin-label" htmlFor="adj-amount">금액 (원)</label>
           <input id="adj-amount" className="admin-input" inputMode="numeric" required value={form.amount} onChange={set("amount")} placeholder="예: 50000" />
         </div>
+        <div className="admin-field">
+          <label className="admin-label" htmlFor="adj-sold">판매한 방송 날짜 (반품일 때)</label>
+          <input id="adj-sold" type="date" className="admin-input" value={form.sold_on} onChange={set("sold_on")} />
+        </div>
+        <div className="admin-field">
+          <label className="admin-label" htmlFor="adj-product">판매 상품 (반품일 때)</label>
+          <input id="adj-product" className="admin-input" maxLength={100} value={form.product} onChange={set("product")} placeholder="예: 3번 코트 블랙 66" />
+        </div>
         <div className="admin-field" style={{ gridColumn: "1 / -1" }}>
           <label className="admin-label" htmlFor="adj-reason">사유</label>
-          <input id="adj-reason" className="admin-input" required maxLength={300} value={form.reason} onChange={set("reason")} placeholder="예: 1/5 방송 3번 상품 반품 (공급가 + 왕복 택배비)" />
+          <input id="adj-reason" className="admin-input" required maxLength={150} value={form.reason} onChange={set("reason")} placeholder="예: 반품 (공급가 + 왕복 택배비)" />
           <p className="admin-input-hint">크루 기록은 저장하면 바로 그 크루의 내 정산금에 반영되고 사유도 그대로 보입니다. 고객 이름·연락처는 적지 마세요.</p>
         </div>
         <button type="submit" className="admin-btn admin-btn-primary" disabled={saving}>{saving ? "저장 중..." : "기록 추가"}</button>
       </form>
 
-      {data.crews.length > 0 && (
+      {balances.length > 0 && (
         <div className="admin-card" style={{ marginBottom: "1rem" }}>
           <p style={{ margin: 0, padding: "0.75rem 1rem", fontWeight: 700 }}>크루 정산 잔액</p>
           <div className="admin-table-wrap">
             <table className="admin-table">
               <thead><tr style={{ whiteSpace: "nowrap" }}><th>크루</th><th>월</th><th>지난달 이월</th><th>방송 정산금</th><th>환불·차감</th><th>남은 정산금</th></tr></thead>
               <tbody>
-                {data.crews.flatMap((c) => [0, 1].map((ago) => {
-                  const m = crewMonth(c.broadcasts, ago, c.adjustments);
+                {balances.flatMap((c) => [0, 1].map((ago) => {
+                  const m = crewMonth(c.broadcasts, monthKey(ago), c.adjustments, c.closings);
                   return (
                     <tr key={`${c.id}${ago}`} style={{ whiteSpace: "nowrap" }}>
                       <td style={{ fontWeight: 700 }}>{c.name}</td>
@@ -131,7 +143,7 @@ export default function CrewAdjustments() {
             </table>
           </div>
           <p style={{ margin: 0, padding: "0.5rem 1rem 0.75rem", fontSize: "0.75rem", color: "#6b7280" }}>
-            마이너스로 끝난 달은 다음 달로 넘어가고, 플러스로 끝난 달은 그 달에 지급한 것으로 봅니다. 방송 정산금 중 이미 보낸 돈이 있는 달에 마이너스가 되면, 보낸 금액도 &quot;정산에서 차감&quot;으로 적어야 잔액이 맞습니다. 앱 방송 주문의 정산은 &quot;크루 정산&quot; 메뉴에 따로 있습니다.
+            마이너스로 끝난 달은 다음 달로 넘어가고, 플러스로 끝난 달은 그 달 몫으로 지급합니다. 마감한 달의 날짜로는 기록할 수 없으니 이번 달 날짜로 적어주세요. 방송 정산금 중 이미 보낸 돈이 있는 달에 마이너스가 되면, 보낸 금액도 &quot;정산에서 차감&quot;으로 적어야 잔액이 맞습니다. 앱 방송 주문의 정산은 &quot;크루 정산&quot; 메뉴에 따로 있습니다.
           </p>
         </div>
       )}

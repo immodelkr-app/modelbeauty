@@ -1,7 +1,7 @@
 // 실행: node scripts/check-live-form-orders.mjs
 import assert from "node:assert/strict";
 import { canStartLive, fixBroadcastDate, orderSlot, parseCover, parseReport, youtubeId } from "../src/lib/external-activity.ts";
-import { crewMonth } from "../src/lib/crew-month.ts";
+import { crewMonth, defaultPayDate, monthKey } from "../src/lib/crew-month.ts";
 import { crewCustomer, needsShipAlert, settlementOf, shipBearers, suggestAmount, toSheetRows, withholdingOf } from "../src/lib/live-order-sheet.ts";
 
 const base = { activity_id: "A", product_name: "12번", option_text: "블랙 L", quantity: 1, phone: "01011112222", amount: null, paid_at: null, paid_method: null, shipped_at: null, canceled_at: null, payment: null, activity: { crew_label: "핸썸언니", scheduled_at: "2026-12-22T15:30:00Z" } };
@@ -24,6 +24,12 @@ assert.deepEqual([s.gross, s.ship, s.sale, s.cardFee], [294000, 8000, 286000, 61
 // 첫 주문이 미입금이면 입금된 주문이 택배비를 부담
 assert.deepEqual([...shipBearers([{ ...cash, paid_at: null }, bundled])], ["2"]);
 
+// 반품(발송 후 취소): 매출에서 빠지고, 반품된 주문이 낸 택배비를 남은 묶음 주문에 다시 물리지 않는다
+const returned = { ...cash, shipped_at: at(9), canceled_at: at(9) };
+assert.deepEqual(toSheetRows([returned, bundled]).map((r) => r.total), [100000]);
+assert.deepEqual(toSheetRows([{ ...returned, paid_at: null, payment: { status: "canceled" } }, bundled]).map((r) => r.total), [100000]);
+assert.deepEqual(toSheetRows([{ ...cash, canceled_at: at(9) }, bundled]).map((r) => r.total), [96000]);
+
 // 금액 자동 채움: 표기 차이(공백·대소문자) 무시, 수량·택배비 반영
 const next = { ...base, id: "6", created_at: at(6), phone: "01077778888", option_text: "블랙l", quantity: 2 };
 assert.equal(suggestAmount(next, [cash, next], shipBearers([cash, next])), 104000);
@@ -40,15 +46,33 @@ const hidden = JSON.stringify(crewCustomer({ ...who, shipped_at: "2026-12-01T00:
 assert.ok(!/길동|1234|서울/.test(hidden) && hidden.includes("5678"));
 
 // 크루 월 매출: 이번 달 확정 방송만
-const b = (scheduled_at, status, sale, fee) => ({ scheduled_at, status, orders: { hasSales: sale > 0, crewSales: sale * 0.3, myFee: fee == null ? null : { amount: fee } } });
-const m = crewMonth([b("2026-12-05T09:00:00Z", "done", 1000, 195), b("2026-12-06T09:00:00Z", "scheduled", 2000, null), b("2026-12-07T09:00:00Z", "canceled", 9000, 1), b("2026-11-05T09:00:00Z", "done", 500, 90)], 0, [], new Date("2026-12-20T09:00:00Z"));
+const b = (scheduled_at, status, sale, fee) => ({ scheduled_at, status, orders: { items: [], hasSales: sale > 0, crewSales: sale * 0.3, myFee: fee == null ? null : { amount: fee } } });
+const m = crewMonth([b("2026-12-05T09:00:00Z", "done", 1000, 195), b("2026-12-06T09:00:00Z", "scheduled", 2000, null), b("2026-12-07T09:00:00Z", "canceled", 9000, 1), b("2026-11-05T09:00:00Z", "done", 500, 90)], "2026-12", [], [], new Date("2026-12-20T09:00:00Z"));
 assert.deepEqual([m.label, m.list.length, m.crewSales, m.fee, m.pending], ["12월", 2, 900, 195, 1]);
 // 환불·차감: 마이너스는 다음 달로 이월되어 새 매출에서 갚고, 플러스로 끝난 달은 이월하지 않는다
-const f = (scheduled_at, amount) => ({ scheduled_at, status: "done", orders: { hasSales: true, crewSales: 0, myFee: { amount, tax: 0 } } });
-const fees = [f("2026-11-10T09:00:00Z", 9000), f("2026-12-14T09:00:00Z", 43890), f("2027-01-10T09:00:00Z", 50000), f("2027-02-10T09:00:00Z", 30000), f("2027-03-10T09:00:00Z", 7000)];
+const f = (id, scheduled_at, amount, tax = 0) => ({ id, crew_label: "크루", scheduled_at, status: "done", orders: { items: [`${id} 상품`], hasSales: true, crewSales: 0, myFee: amount == null ? null : { amount, tax } } });
+const fees = [f("n", "2026-11-10T09:00:00Z", 9000), f("a", "2026-12-14T09:00:00Z", 43890), f("j", "2027-01-10T09:00:00Z", 50000), f("f", "2027-02-10T09:00:00Z", 30000), f("m", "2027-03-10T09:00:00Z", 7000)];
 const adj = [{ id: "1", entry_date: "2026-12-26", amount: -105300, reason: "반품" }];
-const mon = (ago) => { const r = crewMonth(fees, ago, adj, new Date("2027-03-20T09:00:00Z")); return [r.carry, r.adjust, r.net]; };
-assert.deepEqual([4, 3, 2, 1, 0].map(mon), [[0, 0, 9000], [0, -105300, -61410], [-61410, 0, -11410], [-11410, 0, 18590], [0, 0, 7000]]);
+const at3 = new Date("2027-03-20T09:00:00Z");
+const nums = (r) => [r.carry, r.fee, r.adjust, r.net];
+const mon = (key, list = fees, closings = []) => crewMonth(list, key, adj, closings, at3);
+assert.deepEqual(["2026-11", "2026-12", "2027-01", "2027-02", "2027-03"].map((k) => nums(mon(k))), [[0, 9000, 0, 9000], [0, 43890, -105300, -61410], [-61410, 50000, 0, -11410], [-11410, 30000, 0, 18590], [0, 7000, 0, 7000]]);
+// 월 마감: 금액 고정, 마감 뒤 바뀐 방송(반품·늦은 공급가·삭제)은 바로 다음 달에 한 번만 정정
+const close = (key, list, closings = []) => { const r = mon(key, list, closings); return { ...r, id: key, year_month: key, crew_sales: r.crewSales, pay_date: "", closed_at: "", paid_at: null }; };
+const dec = [...fees, f("late", "2026-12-20T09:00:00Z", null), f("gone", "2026-12-21T09:00:00Z", 1000, 33)];
+const c12 = close("2026-12", dec);
+assert.equal(c12.net, 43890 + 1000 - 33 - 105300);
+const after = [...fees.map((x) => (x.id === "a" ? f("a", x.scheduled_at, 40000) : x)), f("late", "2026-12-20T09:00:00Z", 8000)];
+assert.equal(mon("2026-12", after, [c12]).net, c12.net, "마감한 달은 그대로");
+const jan = mon("2027-01", after, [c12]);
+assert.deepEqual(jan.lines.filter((l) => l.late).map((l) => [l.activity_id, l.amount, l.tax]), [["a", -3890, 0], ["late", 8000, 0], ["gone", -1000, -33]]);
+assert.deepEqual(jan.lines.filter((l) => l.late).map((l) => l.note), ["금액·수수료율 변경", "지난 마감 때 빠진 방송", "판매 취소: gone 상품"]);
+assert.equal(jan.net, c12.net + 50000 - 3890 + 8000 - 1000 + 33);
+const c01 = close("2027-01", after, [c12]);
+assert.deepEqual(nums(mon("2027-02", after, [c01, c12])), [Math.min(0, c01.net), 30000, 0, Math.min(0, c01.net) + 30000], "정정은 두 번 들어가지 않는다");
+// 마감한 방송을 다음 달로 옮겨도 이중 지급되지 않는다
+assert.equal(mon("2027-01", dec.map((x) => (x.id === "a" ? f("a", "2027-01-05T09:00:00Z", 43890) : x)), [c12]).fee, 50000);
+assert.deepEqual([defaultPayDate("2026-12"), defaultPayDate("2027-01"), monthKey(1, new Date("2026-12-31T15:30:00Z"))], ["2027-01-08", "2027-02-10", "2026-12"]);
 // 원천징수 3.3%: 플리츠 13,455원 → 444원, 체크 안 한 방송·미입력은 0원
 assert.deepEqual([withholdingOf(13455, true), withholdingOf(13455, false), withholdingOf(null, true), withholdingOf(1000, true)], [444, 0, 0, 33]);
 console.log("ok 배송·월매출");

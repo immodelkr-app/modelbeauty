@@ -2,7 +2,7 @@
 // GET   /api/admin/live-orders?month=YYYY-MM — 그 달 방송의 주문서 목록 (1년 지난 방송은 보여주지 않음)
 // POST  /api/admin/live-orders — 문자로 받은 주문 대신 입력 { activityId, ...주문 }
 // PATCH /api/admin/live-orders — { action, items: [{ id, amount? }] }
-//   pay(method) 입금·결제완료 / send_card 카드 링크 문자 / send_cash 입금 안내 문자 / ship(carrierCode, trackingNo, 없으면 직접 전달) / unship / undo_pay / cancel
+//   pay(method) 입금·결제완료 / send_card 카드 링크 문자 / send_cash 입금 안내 문자 / ship(carrierCode, trackingNo, 없으면 직접 전달) / unship / undo_pay / cancel / return(발송 후 반품)
 // ============================================================
 
 import { after } from "next/server";
@@ -123,6 +123,13 @@ export async function PATCH(request: Request) {
       if (orders.some((o) => o.payment?.status === "paid")) return fail("카드 링크로 결제된 주문은 개인결제 메뉴에서 환불해주세요.");
       if (orders.some((o) => o.shipped_at)) return fail("발송완료를 먼저 취소해주세요.");
       return await update({ paid_at: null, paid_method: null });
+    }
+
+    if (action === "return") {
+      if (orders.some((o) => o.canceled_at)) return fail("이미 취소·반품된 주문입니다. 새로고침해주세요.", 409);
+      if (orders.some((o) => !o.shipped_at)) return fail("발송한 주문만 반품 처리할 수 있습니다.");
+      if (orders.some((o) => o.payment?.status === "paid")) return fail("카드 링크로 결제된 주문은 개인결제 메뉴에서 먼저 환불해주세요.");
+      return await update({ canceled_at: now });
     }
 
     // 이하 미입금 주문만

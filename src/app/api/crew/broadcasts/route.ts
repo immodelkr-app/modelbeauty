@@ -17,7 +17,7 @@ export async function GET() {
 
   try {
     const admin = createSupabaseAdmin();
-    const { broadcasts: data, adjustments } = await loadCrewBroadcasts(admin, crew.id);
+    const { broadcasts: data, adjustments, closings } = await loadCrewBroadcasts(admin, crew.id);
     const [labelList, orderLinks, vendors, busy] = await Promise.all([
       crewLabels(admin, crew),
       crewOrderLinks(admin, crew),
@@ -27,7 +27,7 @@ export async function GET() {
     ]);
     if (vendors.error) throw vendors.error;
     if (busy.error) throw busy.error;
-    return NextResponse.json({ success: true, data: { crew: { name: crew.name, nickname: crew.nickname }, broadcasts: data, adjustments, labels: labelList, orderLinks, vendors: vendors.data ?? [], busy: busy.data ?? [] } });
+    return NextResponse.json({ success: true, data: { crew: { name: crew.name, nickname: crew.nickname }, broadcasts: data, adjustments, closings, labels: labelList, orderLinks, vendors: vendors.data ?? [], busy: busy.data ?? [] } });
   } catch (error) {
     console.error("[GET /api/crew/broadcasts]", error);
     return NextResponse.json({ success: false, error: "방송 정보를 불러올 수 없습니다." }, { status: 500 });

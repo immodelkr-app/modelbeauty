@@ -1,35 +1,95 @@
-// 크루 월 매출 합계 — 크루 홈, 마이페이지 카드, 관리자 환불·차감 기록이 같은 식을 쓴다 (확정 방송, 입금완료 주문 기준)
+// 크루 월 정산 — 크루 홈, 마이페이지 카드, 관리자 화면, 월 마감이 같은 식을 쓴다 (확정 방송, 입금완료 주문 기준). 달은 모두 한국 시간
 
 export type MonthInput = {
+  id: string;
+  crew_label: string;
   status: string;
   scheduled_at: string;
-  orders: { hasSales: boolean; crewSales: number | null; myFee: { amount: number; tax: number } | null };
+  orders: { items: string[]; hasSales: boolean; crewSales: number | null; myFee: { amount: number; tax: number } | null };
 };
 export type Adjustment = { id: string; entry_date: string; amount: number; reason: string };
+/** late = 이미 마감한 달의 방송 금액이 나중에 바뀌어 이번 달에 반영한 차액, note = 그 이유(반품된 상품 등), items = 계산 당시 입금완료 상품 */
+export type Line = { activity_id: string; date: string; label: string; amount: number; tax: number; items: string[]; late?: boolean; note?: string };
+export type Closing = {
+  id: string; year_month: string; crew_sales: number; fee: number; tax: number; adjust: number; carry: number; net: number;
+  lines: Line[]; entries: Adjustment[]; pay_date: string; closed_at: string; paid_at: string | null;
+};
 
-/** ago = 0 이번 달, 1 지난달. net = 이월 + 정산금 - 원천세 + 환불·차감. 마이너스로 끝난 달만 다음 달로 이월한다 (플러스는 그 달에 지급한 것으로 본다) */
-export function crewMonth<T extends MonthInput>(broadcasts: T[], ago: number, adjustments: Adjustment[] = [], now = new Date()) {
-  const m = new Date(now.getFullYear(), now.getMonth() - ago, 1);
-  const key = `${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, "0")}`;
-  const list = broadcasts.filter((b) => {
-    const d = new Date(b.scheduled_at);
-    return ["scheduled", "done"].includes(b.status) && d.getTime() <= now.getTime() && d.getFullYear() === m.getFullYear() && d.getMonth() === m.getMonth();
-  });
-  const fee = list.reduce((t, b) => t + (b.orders.myFee?.amount ?? 0), 0);
-  const tax = list.reduce((t, b) => t + (b.orders.myFee?.tax ?? 0), 0);
+const without = (from: string[], remove: string[]) => {
+  const rest = [...remove];
+  return from.filter((x) => { const i = rest.indexOf(x); if (i >= 0) rest.splice(i, 1); return i < 0; });
+};
+const kstDay = (iso: string) => new Date(Date.parse(iso) + 9 * 3600_000).toISOString().slice(0, 10);
+export const addMonth = (key: string, n: number) => {
+  const [y, m] = key.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1 + n, 1)).toISOString().slice(0, 7);
+};
+/** "2026-12" 형식. ago = 0 이번 달, 1 지난달 */
+export const monthKey = (ago = 0, now = new Date()) => addMonth(kstDay(now.toISOString()).slice(0, 7), -ago);
+/** 지급 예정일 기본값: 다음 달 10일, 주말이면 직전 금요일 (공휴일은 관리자가 고친다) */
+export function defaultPayDate(key: string) {
+  const d = new Date(`${addMonth(key, 1)}-10T00:00:00Z`);
+  while ([0, 6].includes(d.getUTCDay())) d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * net = 이월 + 정산금 - 원천세 + 환불·차감. 마감한 달은 저장된 금액 그대로.
+ * 마이너스로 끝난 달만 다음 달로 이월한다 (플러스는 그 달 몫으로 따로 지급). 마감 후 바뀐 방송 금액은 마지막 마감 바로 다음 달에 차액으로 들어간다.
+ */
+export function crewMonth<T extends MonthInput>(broadcasts: T[], key: string, adjustments: Adjustment[] = [], closings: Closing[] = [], now = new Date()) {
+  const counts = (b: T) => ["scheduled", "done"].includes(b.status) && Date.parse(b.scheduled_at) <= now.getTime();
+  const list = broadcasts.filter((b) => counts(b) && kstDay(b.scheduled_at).startsWith(key));
+  const base = { key, label: `${Number(key.slice(5))}월`, list };
+
+  const closing = closings.find((c) => c.year_month === key) ?? null;
+  if (closing) {
+    const { crew_sales, fee, tax, adjust, carry, net, lines, entries } = closing;
+    return { ...base, crewSales: crew_sales, fee, tax, adjust, carry, net, lines, entries, pending: 0, closing };
+  }
+
+  const settled = closings.flatMap((c) => c.lines);
+  const diff = (id: string, b: T | undefined): Pick<Line, "amount" | "tax"> => {
+    const done = settled.filter((l) => l.activity_id === id);
+    const fee = b && counts(b) ? b.orders.myFee : null;
+    return { amount: (fee?.amount ?? 0) - done.reduce((t, l) => t + l.amount, 0), tax: (fee?.tax ?? 0) - done.reduce((t, l) => t + l.tax, 0) };
+  };
+  // 가장 최근 마감 때의 상품 목록과 비교
+  const lateInfo = (id: string, b: T | undefined): Pick<Line, "items" | "late" | "note"> => {
+    const items = b && counts(b) ? b.orders.items : [];
+    const before = [...closings].sort((x, y) => y.year_month.localeCompare(x.year_month)).flatMap((c) => c.lines).find((l) => l.activity_id === id)?.items;
+    if (!before) return { items, late: true, note: "지난 마감 때 빠진 방송" };
+    const gone = without(before, items);
+    const added = without(items, before);
+    return { items, late: true, note: [gone.length ? `판매 취소: ${gone.join(", ")}` : "", added.length ? `추가 판매: ${added.join(", ")}` : ""].filter(Boolean).join(" / ") || "금액·수수료율 변경" };
+  };
+  const lines: Line[] = list.map((b) => ({ activity_id: b.id, date: kstDay(b.scheduled_at), label: b.crew_label, items: b.orders.items, ...diff(b.id, b) }));
+
+  const last = closings.map((c) => c.year_month).sort().at(-1);
+  if (last && addMonth(last, 1) === key) {
+    const closed = new Set(closings.map((c) => c.year_month));
+    const late = new Map<string, Line>();
+    // 삭제되었거나 출연자에서 빠진 방송은 broadcasts에 없으므로 마감 내역에서도 찾는다
+    for (const l of settled) if (!broadcasts.some((b) => b.id === l.activity_id)) late.set(l.activity_id, { ...l, ...diff(l.activity_id, undefined), ...lateInfo(l.activity_id, undefined) });
+    for (const b of broadcasts) if (closed.has(kstDay(b.scheduled_at).slice(0, 7))) late.set(b.id, { activity_id: b.id, date: kstDay(b.scheduled_at), label: b.crew_label, ...diff(b.id, b), ...lateInfo(b.id, b) });
+    lines.push(...late.values());
+  }
+  const shown = lines.filter((l) => l.amount || l.tax).sort((a, b) => a.date.localeCompare(b.date));
+
+  const fee = shown.reduce((t, l) => t + l.amount, 0);
+  const tax = shown.reduce((t, l) => t + l.tax, 0);
   const entries = adjustments.filter((a) => a.entry_date.startsWith(key));
   const adjust = entries.reduce((t, a) => t + a.amount, 0);
-  const carry: number = adjustments.some((a) => a.entry_date.slice(0, 7) < key) ? Math.min(0, crewMonth(broadcasts, ago + 1, adjustments, now).net) : 0;
+  const hasPrior = adjustments.some((a) => a.entry_date.slice(0, 7) < key) || closings.some((c) => c.year_month < key);
+  const carry: number = hasPrior ? Math.min(0, crewMonth(broadcasts, addMonth(key, -1), adjustments, closings, now).net) : 0;
   return {
-    label: `${m.getMonth() + 1}월`,
-    list,
+    ...base,
     crewSales: list.reduce((t, b) => t + (b.orders.crewSales ?? 0), 0),
-    fee,
-    tax,
-    entries,
-    adjust,
-    carry,
-    net: carry + fee - tax + adjust,
+    fee, tax, adjust, carry, net: carry + fee - tax + adjust, lines: shown, entries,
     pending: list.filter((b) => b.orders.hasSales && !b.orders.myFee).length,
+    closing,
   };
 }
+
+/** 정산할 내용이 하나라도 있는 달인지 (없으면 알림도 보내지 않는다) */
+export const hasSettlement = (m: { net: number; lines: unknown[]; entries: unknown[] }) => m.net !== 0 || m.lines.length > 0 || m.entries.length > 0;

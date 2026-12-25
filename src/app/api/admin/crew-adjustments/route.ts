@@ -7,7 +7,14 @@ import { createSupabaseAdmin } from "@/lib/supabase/server";
 
 const fail = (error: string, status = 400) => NextResponse.json({ success: false, error }, { status });
 
-/** GET /api/admin/crew-adjustments - 환불·차감 기록 전체 + 기록이 있는 크루의 방송별 정산금 (월 잔액은 화면에서 crewMonth로 계산) */
+// 마감한 달의 금액은 고정이므로 그 달 날짜로 기록을 넣거나 빼면 어디에도 반영되지 않는다 → 막는다
+async function closedMonth(admin: ReturnType<typeof createSupabaseAdmin>, crewId: string, date: string) {
+  const { data, error } = await admin.from("crew_closings").select("year_month").eq("crew_id", crewId).gte("year_month", date.slice(0, 7)).limit(1);
+  if (error) throw error;
+  return data.length > 0;
+}
+
+/** GET /api/admin/crew-adjustments - 환불·차감 기록 전체 + 크루별 방송 정산금·월 마감 (월 잔액은 화면에서 crewMonth로 계산) */
 export async function GET() {
   const notAllowed = await requireAdmin();
   if (notAllowed) return notAllowed;
@@ -23,11 +30,10 @@ export async function GET() {
     if (error) throw error;
 
     const nameOf = (c: { name: string; nickname: string | null }) => c.nickname || c.name;
-    const active = new Set((entries.data ?? []).filter((e) => e.crew_id && !e.vendor_id && !e.canceled_at).map((e) => e.crew_id));
     const balances = await Promise.all(
-      (crews.data ?? []).filter((c) => active.has(c.id)).map(async (c) => {
-        const { broadcasts, adjustments } = await loadCrewBroadcasts(admin, c.id);
-        return { id: c.id, name: nameOf(c), adjustments, broadcasts: broadcasts.map(({ status, scheduled_at, orders }) => ({ status, scheduled_at, orders })) };
+      (crews.data ?? []).map(async (c) => {
+        const { broadcasts, adjustments, closings } = await loadCrewBroadcasts(admin, c.id);
+        return { id: c.id, name: nameOf(c), deleted: !!c.deleted_at, adjustments, closings, broadcasts: broadcasts.map(({ id, crew_label, status, scheduled_at, orders }) => ({ id, crew_label, status, scheduled_at, orders })) };
       })
     );
     return NextResponse.json({
@@ -62,7 +68,9 @@ export async function POST(request: NextRequest) {
     if (!Number.isInteger(amount) || amount === 0 || Math.abs(amount) > 100_000_000) return fail("금액을 확인해주세요.");
     if (!reason || reason.length > 300) return fail("사유를 입력해주세요. (300자 이내)");
 
-    const { error } = await createSupabaseAdmin().from("crew_adjustments").insert({ crew_id, vendor_id, entry_date, amount, reason });
+    const admin = createSupabaseAdmin();
+    if (crew_id && !vendor_id && (await closedMonth(admin, crew_id, entry_date))) return fail("이미 정산을 마감한 달입니다. 마감하지 않은 달의 날짜로 적어주세요.", 409);
+    const { error } = await admin.from("crew_adjustments").insert({ crew_id, vendor_id, entry_date, amount, reason });
     if (error) throw error;
     return NextResponse.json({ success: true });
   } catch (error) {
@@ -79,7 +87,11 @@ export async function PATCH(request: NextRequest) {
   try {
     const { id } = await request.json();
     if (!UUID_RE.test(id ?? "")) return fail("기록을 선택해주세요.");
-    const { data, error } = await createSupabaseAdmin().from("crew_adjustments").update({ canceled_at: new Date().toISOString() }).eq("id", id).is("canceled_at", null).select("id");
+    const admin = createSupabaseAdmin();
+    const { data: row, error: rErr } = await admin.from("crew_adjustments").select("crew_id, vendor_id, entry_date").eq("id", id).maybeSingle();
+    if (rErr) throw rErr;
+    if (row?.crew_id && !row.vendor_id && (await closedMonth(admin, row.crew_id, row.entry_date))) return fail("이미 마감한 정산에 들어간 기록이라 취소할 수 없습니다. 이번 달 날짜로 반대 금액을 추가해주세요.", 409);
+    const { data, error } = await admin.from("crew_adjustments").update({ canceled_at: new Date().toISOString() }).eq("id", id).is("canceled_at", null).select("id");
     if (error) throw error;
     if (!data.length) return fail("이미 취소된 기록입니다. 새로고침해주세요.", 409);
     return NextResponse.json({ success: true });

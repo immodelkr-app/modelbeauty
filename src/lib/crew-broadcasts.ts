@@ -1,4 +1,5 @@
 import type { createSupabaseAdmin } from "@/lib/supabase/server";
+import type { Closing } from "@/lib/crew-month";
 import { isOrderOf } from "@/lib/external-activity";
 import { kstDate, settlementOf, toSheetRows, withholdingOf } from "@/lib/live-order-sheet";
 import { liveHost, loadFormOrders } from "@/lib/live-form-orders";
@@ -13,8 +14,14 @@ export async function loadCrewBroadcasts(admin: ReturnType<typeof createSupabase
     .is("canceled_at", null)
     .order("entry_date", { ascending: false });
   if (adjErr) throw adjErr;
-  // 마이너스 이월을 처음부터 다시 계산할 수 있게 첫 차감이 있는 달의 1일부터 가져온다
-  const first = adjustments.at(-1)?.entry_date;
+  const { data: closings, error: cErr } = await admin
+    .from("crew_closings")
+    .select("id, year_month, crew_sales, fee, tax, adjust, carry, net, lines, entries, pay_date, closed_at, paid_at")
+    .eq("crew_id", crewId)
+    .order("year_month", { ascending: false });
+  if (cErr) throw cErr;
+  // 이월과 마감 후 정정을 처음부터 다시 계산할 수 있게 첫 차감·첫 마감이 있는 달의 1일부터 가져온다
+  const first = [adjustments.at(-1)?.entry_date, closings.at(-1)?.year_month].filter(Boolean).sort()[0];
   const since = new Date(Math.min(Date.now() - 63 * 86400_000, first ? Date.parse(`${first.slice(0, 7)}-01T00:00:00+09:00`) : Infinity)).toISOString();
   const { data: acts, error } = await admin
     .from("crew_external_activities")
@@ -25,11 +32,15 @@ export async function loadCrewBroadcasts(admin: ReturnType<typeof createSupabase
   if (error) throw error;
 
   // 이름 표기("…라이브" 유무)가 달라도 맞추려고 기간으로만 가져와 isOrderOf로 거른다
-  const { data: orders, error: oErr } = acts?.length
-    ? await admin.from("external_live_orders").select("crew_label, broadcast_date, unit_price, total, paid, shipped").gte("broadcast_date", since.slice(0, 10))
-    : { data: [], error: null };
-  if (oErr) throw oErr;
-  const allOrders = [...(orders ?? []), ...toSheetRows(await loadFormOrders(admin, (acts ?? []).map((a) => a.id)))];
+  // 1회 1000행 제한에 잘리면 정산금이 줄어 보이므로 나눠서 모두 읽는다
+  const orders = [];
+  for (let from = 0; acts?.length; from += 1000) {
+    const { data: page, error: oErr } = await admin.from("external_live_orders").select("crew_label, broadcast_date, product_name, option_text, unit_price, total, paid, shipped").gte("broadcast_date", since.slice(0, 10)).order("id").range(from, from + 999);
+    if (oErr) throw oErr;
+    orders.push(...page);
+    if (page.length < 1000) break;
+  }
+  const allOrders = [...orders, ...toSheetRows(await loadFormOrders(admin, (acts ?? []).map((a) => a.id)))];
 
   const data = (acts ?? []).map(({ crew_ids, crew_rate, house_rate, withhold_tax, ...a }) => {
     const mine = allOrders.filter((o) => isOrderOf(o, a, kstDate(a.scheduled_at)));
@@ -42,6 +53,7 @@ export async function loadCrewBroadcasts(admin: ReturnType<typeof createSupabase
       isLiveHost: liveHost(crew_ids) === crewId,
       orders: {
         count: mine.length,
+        items: mine.filter((o) => o.paid).map((o) => [o.product_name, o.option_text].filter(Boolean).join(" ")), // 마감 뒤 어떤 상품이 반품됐는지 비교용
         hasSales: sale > 0,
         crewSales: feeRate > 0 ? Math.round((sale * feeRate) / 100) : null,
         myFee: each != null ? { amount: each, tax: withholdingOf(each, withhold_tax), joint: crew_ids.length > 1, share: feeRate > 0 ? (crew_rate / crew_ids.length / feeRate) * 100 : null } : null,
@@ -50,5 +62,5 @@ export async function loadCrewBroadcasts(admin: ReturnType<typeof createSupabase
       },
     };
   });
-  return { broadcasts: data, adjustments };
+  return { broadcasts: data, adjustments, closings: closings as Closing[] };
 }

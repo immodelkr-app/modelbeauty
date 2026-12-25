@@ -10,7 +10,7 @@ import { useAuthStore } from "@/store/auth.store";
 import { useWishlistStore } from "@/store/wishlist.store";
 import OrderCard from "@/components/mypage/OrderCard";
 import type { OrderStatus } from "@/types";
-import { crewMonth } from "@/lib/crew-month";
+import { crewMonth, monthKey } from "@/lib/crew-month";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
   isBiometricBridgeAvailable,
@@ -203,7 +203,7 @@ export default function MypagePage() {
         if (!res.success || !res.data) return setCrewNickname(null);
         setCrewNickname(res.data.nickname);
         const sales = await (await fetch("/api/crew/broadcasts")).json();
-        if (sales.success) setCrewSales([0, 1].map((ago) => crewMonth(sales.data.broadcasts, ago, sales.data.adjustments)));
+        if (sales.success) setCrewSales([0, 1].map((ago) => crewMonth(sales.data.broadcasts, monthKey(ago), sales.data.adjustments, sales.data.closings)));
       })
       .catch(() => {});
   }, [masterUser ? masterUser.masterUserId : null]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -533,7 +533,7 @@ export default function MypagePage() {
             <span style={{ fontSize: "0.85rem", opacity: 0.85 }}>방송 일정 등록 · 결과 입력</span>
             {crewSales.map((m) => (
               <span key={m.label} style={{ fontSize: "0.9rem" }}>
-                {m.label} 방송 {m.list.length}회 · 크루판매 매출 {m.crewSales.toLocaleString("ko-KR")}원 · 내 정산금 <b>{m.net.toLocaleString("ko-KR")}원</b>{(m.adjust !== 0 || m.carry !== 0) && " (환불·차감 반영)"}{m.pending > 0 && ` (확인 중 ${m.pending}건)`}
+                {m.label} 방송 {m.list.length}회 · 크루판매 매출 {m.crewSales.toLocaleString("ko-KR")}원 · 내 정산금 <b>{m.net.toLocaleString("ko-KR")}원</b>{(m.adjust !== 0 || m.carry !== 0) && " (환불·차감 반영)"}{m.closing && (m.closing.paid_at ? " · 지급완료" : " · 마감")}{m.pending > 0 && ` (확인 중 ${m.pending}건)`}
               </span>
             ))}
           </span>

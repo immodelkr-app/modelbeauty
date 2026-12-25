@@ -4,7 +4,7 @@ import { Fragment, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { LOCATIONS, LOCATION_LABEL, canStartLive, isConfirmed, locationText, overlaps, slotParts, slotText } from "@/lib/external-activity";
 import { compressImage } from "@/lib/compress-image";
-import { crewMonth, type Adjustment } from "@/lib/crew-month";
+import { crewMonth, monthKey, type Adjustment, type Closing } from "@/lib/crew-month";
 
 const PLATFORM_LABEL: Record<string, string> = {
   youtube: "유튜브", naver: "네이버 쇼핑라이브", coupang: "쿠팡 라이브", grip: "그립", modelbeauty: "아임모델 라이브 앱",
@@ -40,10 +40,11 @@ interface Broadcast {
   vendor: { name: string } | null;
   isLiveHost: boolean;
   channels: Channel[];
-  orders: { count: number; hasSales: boolean; crewSales: number | null; myFee: { amount: number; tax: number; joint: boolean; share: number | null } | null; unpaid: number; unshipped: number };
+  orders: { count: number; items: string[]; hasSales: boolean; crewSales: number | null; myFee: { amount: number; tax: number; joint: boolean; share: number | null } | null; unpaid: number; unshipped: number };
 }
 
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
+const payStatus = (c: Closing) => (c.paid_at ? "지급완료" : c.net > 0 ? `마감 · ${Number(c.pay_date.slice(5, 7))}/${Number(c.pay_date.slice(8))} 지급 예정` : "마감 · 지급 없음");
 const pad = (n: number) => String(n).padStart(2, "0");
 const toLocalInput = (iso: string) => {
   const d = new Date(iso);
@@ -93,6 +94,7 @@ export default function CrewHomePage() {
   const [crew, setCrew] = useState<{ name: string; nickname: string } | null>(null);
   const [broadcasts, setBroadcasts] = useState<Broadcast[]>([]);
   const [adjustments, setAdjustments] = useState<Adjustment[]>([]);
+  const [closings, setClosings] = useState<Closing[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<"upcoming" | "past">("upcoming");
@@ -116,6 +118,7 @@ export default function CrewHomePage() {
         setCrew(result.data.crew);
         setBroadcasts(result.data.broadcasts);
         setAdjustments(result.data.adjustments);
+        setClosings(result.data.closings);
         setLabels(result.data.labels);
         setOrderLinks(result.data.orderLinks);
         setVendors(result.data.vendors);
@@ -135,7 +138,7 @@ export default function CrewHomePage() {
   const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
   const upcoming = broadcasts.filter((b) => Date.parse(b.scheduled_at) >= todayStart.getTime());
   // 이번 달·지난달 내 매출 (확정 방송만, 입금완료된 주문 기준)
-  const monthly = [0, 1].map((ago) => crewMonth(broadcasts, ago, adjustments));
+  const monthly = [0, 1].map((ago) => crewMonth(broadcasts, monthKey(ago), adjustments, closings));
   const past = broadcasts.filter((b) => Date.parse(b.scheduled_at) < todayStart.getTime()).reverse();
   const list = tab === "upcoming" ? upcoming : past;
 
@@ -311,11 +314,30 @@ export default function CrewHomePage() {
                       {m.carry !== 0 && <div>지난달 이월 {won(m.carry)}</div>}
                     </div>
                   )}
+                  {m.closing && <div style={{ fontWeight: 700, color: "#15803d" }}>{payStatus(m.closing)}</div>}
                   {m.pending > 0 && <div style={{ color: "#b45309" }}>정산금 확인 중 {m.pending}건</div>}
                 </div>
               ))}
             </div>
             <p style={{ margin: "0.5rem 0 0", fontSize: "0.75rem", color: "#6b7280" }}>입금이 확인된 주문 기준입니다. 크루판매 매출은 업체 물건값을 뺀 금액이고, 그중 내 몫이 내 정산금입니다.</p>
+            {closings.length > 0 && (
+              <details style={{ marginTop: "0.6rem", fontSize: "0.85rem", color: "#374151" }}>
+                <summary style={{ cursor: "pointer", fontWeight: 700 }}>월 정산서 {closings.length}건</summary>
+                {closings.map((c) => (
+                  <div key={c.id} style={{ padding: "0.6rem 0", borderTop: "1px solid #f3f4f6", fontVariantNumeric: "tabular-nums" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontWeight: 700, color: "#111827" }}><span>{c.year_month.replace("-", "년 ")}월 정산</span><span>{payStatus(c)}</span></div>
+                    {[
+                      ...c.lines.map((l) => ({ label: `${l.date.slice(5)} ${l.label}${l.late ? ` (지난 정산 정정 · ${l.note})` : ""}`, amount: l.amount - l.tax })),
+                      ...c.entries.map((e) => ({ label: `${e.entry_date.slice(5)} ${e.reason}`, amount: e.amount })),
+                      ...(c.carry ? [{ label: "지난달 이월", amount: c.carry }] : []),
+                    ].map((r, i) => (
+                      <div key={i} style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><span>{r.label}</span><span style={{ whiteSpace: "nowrap", color: r.amount < 0 ? "#dc2626" : undefined }}>{won(r.amount)}</span></div>
+                    ))}
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: 8, fontWeight: 800, color: c.net < 0 ? "#dc2626" : "#be185d" }}><span>{c.net < 0 ? "다음 달로 이월" : "지급액"}</span><span>{won(c.net)}</span></div>
+                  </div>
+                ))}
+              </details>
+            )}
             {adjustments.length > 0 && (
               <details style={{ marginTop: "0.6rem", fontSize: "0.85rem", color: "#374151" }}>
                 <summary style={{ cursor: "pointer", fontWeight: 700 }}>환불·차감 기록 {adjustments.length}건</summary>
@@ -518,7 +540,7 @@ export default function CrewHomePage() {
 
             {schedule === "new" && labels.length > 1 && (
               <label style={field}>
-                구글폼 크루 이름
+                방송 크루 이름
                 <select style={input} value={sForm.crew_label} onChange={setS("crew_label")}>
                   {labels.map((l) => <option key={l} value={l}>{l}</option>)}
                 </select>

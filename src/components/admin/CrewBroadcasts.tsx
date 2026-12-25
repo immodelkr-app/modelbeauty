@@ -3,7 +3,7 @@
 import { feeOrPayRate } from "@/lib/vendor-settlement";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { LOCATIONS, LOCATION_LABEL, isConfirmed, isOrderOf, locationText, overlaps, sameCrew, slotText } from "@/lib/external-activity";
-import { crewMonth, type Adjustment, type MonthInput } from "@/lib/crew-month";
+import { crewMonth, type Adjustment, type Closing, type MonthInput } from "@/lib/crew-month";
 import { shipFeeOf, settlementOf, withholdingOf } from "@/lib/live-order-sheet";
 
 const PLATFORM_LABEL: Record<string, string> = {
@@ -160,7 +160,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
   const [editing, setEditing] = useState<Activity | "new" | null>(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
-  const [adjusted, setAdjusted] = useState<{ name: string; broadcasts: MonthInput[]; adjustments: Adjustment[] }[]>([]);
+  const [adjusted, setAdjusted] = useState<{ name: string; broadcasts: MonthInput[]; adjustments: Adjustment[]; closings: Closing[] }[]>([]);
 
   // 매출 화면의 크루별 지급 내역에 환불·차감을 반영한다. 못 불러오면 차감 전 금액을 그대로 지급하지 않게 알린다
   useEffect(() => {
@@ -173,9 +173,8 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
   const adjustOf = (name: string) => {
     const c = adjusted.find((x) => x.name === name);
     if (!c || !month) return null;
-    const [y, m] = month.split("-").map(Number);
-    const r = crewMonth(c.broadcasts, (now.getFullYear() - y) * 12 + now.getMonth() + 1 - m, c.adjustments);
-    return r.adjust || r.carry ? r : null;
+    const r = crewMonth(c.broadcasts, month, c.adjustments, c.closings);
+    return r.adjust || r.carry || r.closing || r.lines.some((l) => l.late) ? r : null;
   };
 
   const fetchAll = useCallback(async () => {
@@ -358,7 +357,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
     const form = [...groups.entries()].map(([key, list]) => {
       const s = statsOf(list);
       const [date, label] = key.split("|");
-      return { key, date, label, source: "구글폼", count: s.shipCount, fee: s.shipFee, unknown: s.shipUnknown };
+      return { key, date, label, source: "주문서", count: s.shipCount, fee: s.shipFee, unknown: s.shipUnknown };
     });
     const app = activities
       .filter((a) => inScope(a.crew_label, localDate(a.scheduled_at)))
@@ -583,7 +582,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
       "아임모델 수익": r.house ?? "", "카드수수료": r.cardFee, "택배비": r.ship,
     }))), "정산종합");
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(brandRows.flatMap((b) => b.rows.map(({ a, m }) => ({
-      "브랜드": b.name, "방송날짜": localDate(a.scheduled_at), "방송": a.title, "크루": a.crew_label, "채널매출": m.sales - m.form.paidTotal, "구글폼매출": m.form.paidTotal, "총매출": m.sales, "조회수": m.views,
+      "브랜드": b.name, "방송날짜": localDate(a.scheduled_at), "방송": a.title, "크루": a.crew_label, "채널매출": m.sales - m.form.paidTotal, "주문서매출": m.form.paidTotal, "총매출": m.sales, "조회수": m.views,
     })))), "브랜드별매출");
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(crewPay.flatMap((c) => c.rows.map((r) => ({
       "크루": c.name, "방송날짜": r.date, "방송": r.label, "총판매가": r.sale, "크루매출": r.feeTotal > 0 ? Math.round((r.sale * r.feeTotal) / 100) : "", "크루비율(%)": eachShare(r) ?? "", "세전정산금": r.each ?? "", "원천세(3.3%)": r.tax, "실지급액": r.each != null ? r.each - r.tax : "",
@@ -625,9 +624,8 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
       </div>
 
       <p style={{ margin: "0 0 1rem", fontSize: "0.8rem", color: "#6b7280" }}>
-        구글시트 마지막 동기화:{" "}
-        {lastSyncedAt ? <b>{new Date(lastSyncedAt).toLocaleString("ko-KR")}</b> : <b style={{ color: "#b45309" }}>아직 주문 데이터가 없거나 시트가 연결되지 않았습니다</b>}
-        {" · "}시트 주문은 10분마다 자동 반영되며 고객 이름·연락처·주소는 가져오지 않습니다.
+        주문 링크로 받은 주문은 바로 반영됩니다.
+        {lastSyncedAt && <> 지난 구글폼 주문(12/23 방송까지)은 시트에서 10분마다 반영 · 마지막 <b>{new Date(lastSyncedAt).toLocaleString("ko-KR")}</b></>}
         {unmatchedCount > 0 && <span style={{ color: "#b45309" }}> · 일정이 등록되지 않은 방송날짜의 주문 {unmatchedCount}건</span>}
         {activities.some(isUnchecked) && <span style={{ color: "#db2777", fontWeight: 700 }}> · 확인 안 한 크루 기재 {activities.filter(isUnchecked).length}건</span>}
       </p>
@@ -710,7 +708,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
 
       {settleRows.length > 0 && (
         <div className="admin-card" style={{ marginBottom: "1rem" }}>
-          <p style={{ margin: 0, padding: "0.75rem 1rem", fontWeight: 700 }}>💰 {Number(month.slice(5))}월 구글폼 정산 종합</p>
+          <p style={{ margin: 0, padding: "0.75rem 1rem", fontWeight: 700 }}>💰 {Number(month.slice(5))}월 주문서 정산 종합</p>
           <div className="admin-table-wrap">
             <table className="admin-table">
               <thead>
@@ -763,7 +761,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
 
       {productRows.length > 0 && (
         <div className="admin-card" style={{ marginBottom: "1rem" }}>
-          <p style={{ margin: 0, padding: "0.75rem 1rem", fontWeight: 700 }}>🛍️ {Number(month.slice(5))}월 상품별 판매 (구글폼)</p>
+          <p style={{ margin: 0, padding: "0.75rem 1rem", fontWeight: 700 }}>🛍️ {Number(month.slice(5))}월 상품별 판매 (주문서)</p>
           <div className="admin-table-wrap">
             <table className="admin-table">
               <thead>
@@ -782,7 +780,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
             </table>
           </div>
           <p style={{ margin: 0, padding: "0.5rem 1rem 0.75rem", fontSize: "0.75rem", color: "#6b7280" }}>
-            입금완료 주문 기준, 택배비 제외. 구글폼에 적힌 상품명이 다르면 다른 상품으로 나뉩니다. 앱 방송과 다른 채널의 매출은 포함되지 않습니다.
+            입금완료 주문 기준, 택배비 제외. 주문서에 적힌 상품명이 다르면 다른 상품으로 나뉩니다. 앱 방송과 다른 채널의 매출은 포함되지 않습니다.
           </p>
         </div>
       )}
@@ -812,7 +810,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
             </table>
           </div>
           <p style={{ margin: 0, padding: "0.5rem 1rem 0.75rem", fontSize: "0.75rem", color: "#6b7280" }}>
-            구글폼 = 입금완료 주문, 같은 방송날짜·연락처는 1건으로 묶음 · 앱 = 결제완료 주문 수와 고객이 낸 배송비(무료배송은 0원).
+            주문서 = 입금완료 주문, 같은 방송날짜·연락처는 1건으로 묶음 · 앱 = 결제완료 주문 수와 고객이 낸 배송비(무료배송은 0원).
           </p>
         </div>
       )}
@@ -838,7 +836,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
           ) : (
             <table className="admin-table">
               <thead>
-                <tr><th>{GROUP_LABEL[groupBy].replace("별", "")}</th><th>방송수</th><th>방송시간</th><th>매출</th><th>조회수</th><th>시간당 매출</th>{showPay && <th>실지급액 (구글폼, 차감 전)</th>}</tr>
+                <tr><th>{GROUP_LABEL[groupBy].replace("별", "")}</th><th>방송수</th><th>방송시간</th><th>매출</th><th>조회수</th><th>시간당 매출</th>{showPay && <th>실지급액 (주문서, 차감 전)</th>}</tr>
               </thead>
               <tbody>
                 {summary.map((r) => (
@@ -857,7 +855,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
           )}
         </div>
         <p style={{ margin: 0, padding: "0.5rem 1rem 0.75rem", fontSize: "0.75rem", color: "#6b7280" }}>
-          내부 = 아임모델 라이브 앱 방송(결제완료 주문·시청자 자동, 같은 크루가 2시간 이내에 시작한 방송은 동시 송출로 보고 한 방송으로 합침) · 외부 = 그 외 채널 입력값 + 구글폼 입금완료분.
+          내부 = 아임모델 라이브 앱 방송(결제완료 주문·시청자 자동, 같은 크루가 2시간 이내에 시작한 방송은 동시 송출로 보고 한 방송으로 합침) · 외부 = 그 외 채널 입력값 + 주문서 입금완료분.
           취소된 방송 제외. 공동 방송 매출은 크루별 집계에서 출연 크루에게 똑같이 나눠 반영됩니다(2명이면 5:5).
         </p>
       </div>
@@ -868,7 +866,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
           <div className="admin-table-wrap">
             <table className="admin-table">
               <thead>
-                <tr style={{ whiteSpace: "nowrap" }}><th>브랜드</th><th>방송날짜</th><th>방송</th><th>채널 매출</th><th>구글폼 매출</th><th>총매출</th><th>조회수</th></tr>
+                <tr style={{ whiteSpace: "nowrap" }}><th>브랜드</th><th>방송날짜</th><th>방송</th><th>채널 매출</th><th>주문서 매출</th><th>총매출</th><th>조회수</th></tr>
               </thead>
               {brandRows.map((b) => (
                 <tbody key={b.name}>
@@ -893,14 +891,14 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
             </table>
           </div>
           <p style={{ margin: 0, padding: "0.5rem 1rem 0.75rem", fontSize: "0.75rem", color: "#6b7280" }}>
-            매출 높은 브랜드 순, 취소된 방송 제외. 구글폼 매출은 입금완료 주문에서 택배비와 카드 수수료를 뺀 금액입니다. 브랜드는 아래 방송별 매출의 수정 버튼에서 지정합니다.
+            매출 높은 브랜드 순, 취소된 방송 제외. 주문서 매출은 입금완료 주문에서 택배비와 카드 수수료를 뺀 금액입니다. 브랜드는 아래 방송별 매출의 수정 버튼에서 지정합니다.
           </p>
         </div>
       )}
 
       {taxRows.length > 0 && (
         <div className="admin-card" style={{ marginBottom: "1rem" }}>
-          <p style={{ margin: 0, padding: "0.75rem 1rem", fontWeight: 700 }}>🧾 {Number(month.slice(5))}월 크루별 원천징수 (구글폼)</p>
+          <p style={{ margin: 0, padding: "0.75rem 1rem", fontWeight: 700 }}>🧾 {Number(month.slice(5))}월 크루별 원천징수 (주문서)</p>
           <div className="admin-table-wrap">
             <table className="admin-table">
               <thead>
@@ -934,7 +932,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
 
       {crewPay.length > 0 && (
         <div className="admin-card" style={{ marginBottom: "1rem" }}>
-          <p style={{ margin: 0, padding: "0.75rem 1rem", fontWeight: 700 }}>💸 {Number(month.slice(5))}월 크루별 지급 내역 (구글폼)</p>
+          <p style={{ margin: 0, padding: "0.75rem 1rem", fontWeight: 700 }}>💸 {Number(month.slice(5))}월 크루별 지급 내역 (주문서)</p>
           <div className="admin-table-wrap">
             <table className="admin-table">
               <thead>
@@ -963,7 +961,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
                   </tr>
                   {((r) => r && (
                     <tr style={{ whiteSpace: "nowrap", fontWeight: 700, background: "#fef2f2" }}>
-                      <td colSpan={8}>{c.name} 환불·차감 반영 후 · 이번 달 {won(r.adjust)}{r.carry !== 0 && ` · 지난달 이월 ${won(r.carry)}`}{r.net < 0 && " · 지급 없음, 다음 달로 이월"}</td>
+                      <td colSpan={8}>{c.name} {r.closing ? "마감 금액" : "최종 지급 예정"} · 환불·차감 {won(r.adjust)}{r.lines.some((l) => l.late) && ` · 지난 정산 정정 ${won(r.lines.filter((l) => l.late).reduce((t, l) => t + l.amount - l.tax, 0))}`}{r.carry !== 0 && ` · 지난달 이월 ${won(r.carry)}`}{r.net < 0 && " · 지급 없음, 다음 달로 이월"}</td>
                       <td style={{ color: "#dc2626" }}>{won(r.net)}</td>
                     </tr>
                   ))(adjustOf(c.name))}
@@ -980,7 +978,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
             </table>
           </div>
           <p style={{ margin: 0, padding: "0.5rem 1rem 0.75rem", fontSize: "0.75rem", color: "#6b7280" }}>
-            구글폼 입금완료 주문 기준으로 크루에게 지급할 금액이며, 실제 송금 여부는 표시하지 않습니다. 앱 방송 주문의 크루 정산은 &quot;크루 정산&quot; 메뉴에서 확인하세요.
+            주문서 입금완료 주문 기준으로 크루에게 지급할 금액이며, 실제 송금 여부는 표시하지 않습니다. 앱 방송 주문의 크루 정산은 &quot;크루 정산&quot; 메뉴에서 확인하세요.
           </p>
         </div>
       )}
@@ -990,7 +988,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
           <div className="admin-table-wrap">
             <table className="admin-table">
               <thead>
-                <tr><th>크루 (구글폼)</th><th>주문</th><th>주문합계</th><th>입금완료</th><th>미입금</th><th>발송대기</th><th>단가 미입력</th></tr>
+                <tr><th>크루 (주문서)</th><th>주문</th><th>주문합계</th><th>입금완료</th><th>미입금</th><th>발송대기</th><th>단가 미입력</th></tr>
               </thead>
               <tbody>
                 {byCrew.map((c) => (
@@ -1024,7 +1022,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
           ) : (
             <table className="admin-table">
               <thead>
-                <tr style={{ whiteSpace: "nowrap" }}><th>방송일시</th><th>크루</th><th>브랜드·장소</th><th>채널 (매출·조회수)</th><th>제목</th><th>상태</th>{isSales && <><th>구글폼 주문</th><th>택배</th><th>총매출</th></>}<th>관리</th></tr>
+                <tr style={{ whiteSpace: "nowrap" }}><th>방송일시</th><th>크루</th><th>브랜드·장소</th><th>채널 (매출·조회수)</th><th>제목</th><th>상태</th>{isSales && <><th>주문서 주문</th><th>택배</th><th>총매출</th></>}<th>관리</th></tr>
               </thead>
               <tbody>
                 {monthActivities.map((a) => {
@@ -1135,10 +1133,10 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
             </div>
             <div className="admin-modal-body" style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
               <div className="admin-field">
-                <label className="admin-label admin-label-required" htmlFor="ea-label">구글폼 크루 이름</label>
+                <label className="admin-label admin-label-required" htmlFor="ea-label">방송 크루 이름</label>
                 <input id="ea-label" className="admin-input" list="ea-labels" value={form.crew_label} onChange={(e) => { const v = e.target.value; const prev = editing === "new" ? activities.find((x) => x.crew_label === v) : undefined; setForm((f) => ({ ...f, crew_label: v, ...(prev ? { crew_ids: prev.crew_ids, crew_share: defaultShare(prev.crew_ids.length) } : {}) })); }} placeholder="예: 핸썸언니 라이브" />
                 <datalist id="ea-labels">{crewLabels.map((l) => <option key={l} value={l} />)}</datalist>
-                <p className="admin-input-hint">구글폼 &quot;크루선택&quot; 항목과 글자까지 똑같아야 시트 주문이 연결됩니다.</p>
+                <p className="admin-input-hint">크루 화면과 주문 내역에 보이는 이름입니다. 주문 링크로 받은 주문은 이 방송에 자동으로 연결됩니다.</p>
               </div>
               <div className="admin-field">
                 <span className="admin-label">출연 크루 (공동 방송이면 모두 선택)</span>
@@ -1226,7 +1224,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
                 ))}
                 <p className="admin-input-hint">
                   방송 후 각 플랫폼 화면을 보고 입력하세요. 비워두면 &quot;결과 미입력&quot;으로 표시됩니다. 아임모델 라이브 앱 방송를 연결하면 결제완료 매출·시청자가 자동 집계됩니다.
-                  구글폼으로 받은 주문은 자동 합산되니 채널 매출에 중복 입력하지 마세요.
+                  주문 링크로 받은 주문은 자동 합산되니 채널 매출에 중복 입력하지 마세요.
                 </p>
               </div>
               <div className="admin-field">

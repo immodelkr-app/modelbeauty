@@ -9,11 +9,11 @@ import { useCallback, useEffect, useState } from "react";
 import LiveOrderForm from "@/components/live/LiveOrderForm";
 import ShipForm from "@/components/live/ShipForm";
 import { CARRIER_CODES } from "@/lib/sweettracker";
-import { SHIP_FEE, isPaid, kstDate, shipBearers, suggestAmount } from "@/lib/live-order-sheet";
+import { SHIP_FEE, isPaid, isReturned, kstDate, shipBearers, suggestAmount } from "@/lib/live-order-sheet";
 import type { FormOrder } from "@/lib/live-form-orders";
 
 const CARD_MIN = 100_000;
-const TABS = { unpaid: "입금 확인할 주문", unshipped: "발송할 주문", all: "전체", canceled: "취소" } as const;
+const TABS = { unpaid: "입금 확인할 주문", unshipped: "발송할 주문", all: "전체", canceled: "취소·반품" } as const;
 type Tab = keyof typeof TABS;
 interface Data {
   orders: FormOrder[];
@@ -181,7 +181,7 @@ export default function AdminLiveOrdersPage() {
             {list.map((o) => (
               <div key={o.id} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.5rem", borderTop: "1px solid #e5e7eb", padding: "0.6rem 0", marginTop: "0.6rem" }}>
                 <span style={{ flex: "1 1 200px" }}><b>{o.product_name}</b> {o.option_text} × {o.quantity}</span>
-                {o.canceled_at ? <span className="admin-badge admin-badge-gray">취소</span> : isPaid(o) ? (
+                {o.canceled_at ? <><span>{won(o.amount ?? 0)}</span><span className="admin-badge admin-badge-gray">{isReturned(o) ? `반품 ${kstDate(o.canceled_at)}` : "취소"}</span></> : isPaid(o) ? (
                   <>
                     <span>{won(o.amount ?? 0)}</span>
                     <span className="admin-badge admin-badge-green">{o.payment?.status === "paid" || o.paid_method === "card" ? "카드 완료" : "입금완료"}</span>
@@ -190,6 +190,7 @@ export default function AdminLiveOrdersPage() {
                     ) : o.paid_at && (
                       <button className="admin-btn admin-btn-ghost admin-btn-sm" disabled={busy} onClick={() => act([o], "undo_pay", {}, "입금완료를 취소할까요? 매출에서 빠집니다.")}>완료 취소</button>
                     )}
+                    {o.shipped_at && <button className="admin-btn admin-btn-secondary admin-btn-sm" disabled={busy} onClick={() => act([o], "return", {}, `${o.product_name} ${won(o.amount ?? 0)} 주문을 반품 처리할까요?\n매출과 크루 정산금에서 빠지고 되돌릴 수 없습니다. 고객 환불은 직접 보내주세요.\n(카드 링크 결제는 개인결제 메뉴에서 먼저 환불)`)}>반품 처리</button>}
                   </>
                 ) : (
                   <>

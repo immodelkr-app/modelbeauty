@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 import { getCrew, crewLabels } from "@/lib/auth-crew";
-import { CONFIRMED_STATUSES, crewScheduleInput, findConflict, isOrderOf, parseCover, saveChannels, slotText } from "@/lib/external-activity";
+import { CONFIRMED_STATUSES, crewScheduleInput, findConflict, parseCover, saveChannels, slotText } from "@/lib/external-activity";
 import { notifyAdminsOfRequest } from "@/lib/crew-notify";
-import { kstDate, settlementOf, toSheetRows, withholdingOf } from "@/lib/live-order-sheet";
-import { crewOrderLinks, liveHost, loadFormOrders } from "@/lib/live-form-orders";
+import { loadCrewBroadcasts } from "@/lib/crew-broadcasts";
+import { crewOrderLinks } from "@/lib/live-form-orders";
 
 
 /**
@@ -17,41 +17,7 @@ export async function GET() {
 
   try {
     const admin = createSupabaseAdmin();
-    const since = new Date(Date.now() - 63 * 86400_000).toISOString();
-    const { data: acts, error } = await admin
-      .from("crew_external_activities")
-      .select("id, crew_label, crew_ids, crew_rate, house_rate, withhold_tax, title, url, status, reject_reason, memo, report_note, reported_at, scheduled_at, ended_at, location_type, location_detail, vendor_id, cover_image_url, vendor:vendors(name), channels:crew_external_activity_channels(platform, live_stream_id, views, live_stream:live_streams(status))")
-      .contains("crew_ids", [crew.id])
-      .gte("scheduled_at", since)
-      .order("scheduled_at", { ascending: true });
-    if (error) throw error;
-
-    // 이름 표기("…라이브" 유무)가 달라도 맞추려고 기간으로만 가져와 isOrderOf로 거른다
-    const { data: orders, error: oErr } = acts?.length
-      ? await admin.from("external_live_orders").select("crew_label, broadcast_date, unit_price, total, paid, shipped").gte("broadcast_date", since.slice(0, 10))
-      : { data: [], error: null };
-    if (oErr) throw oErr;
-    const allOrders = [...(orders ?? []), ...toSheetRows(await loadFormOrders(admin, (acts ?? []).map((a) => a.id)))];
-
-    const data = (acts ?? []).map(({ crew_ids, crew_rate, house_rate, withhold_tax, ...a }) => {
-      const mine = allOrders.filter((o) => isOrderOf(o, a, kstDate(a.scheduled_at)));
-      // 총 판매가·입금 총액·업체 지급액·아임모델 수익은 크루에게 내려주지 않는다
-      // 크루매출 = 판매가 × 총 수수료율(크루+아임모델). 아임모델 비율이 미입력이면 총율을 몰라 null
-      const feeRate = crew_rate != null && house_rate != null ? Number(crew_rate) + Number(house_rate) : 0;
-      const { sale, each } = settlementOf(mine, { crewRate: crew_rate, houseRate: null, crewCount: crew_ids.length, payout: null });
-      return {
-        ...a,
-        isLiveHost: liveHost(crew_ids) === crew.id,
-        orders: {
-          count: mine.length,
-          hasSales: sale > 0,
-          crewSales: feeRate > 0 ? Math.round((sale * feeRate) / 100) : null,
-          myFee: each != null ? { amount: each, tax: withholdingOf(each, withhold_tax), joint: crew_ids.length > 1, share: feeRate > 0 ? (crew_rate / crew_ids.length / feeRate) * 100 : null } : null,
-          unpaid: mine.filter((o) => !o.paid).length,
-          unshipped: mine.filter((o) => o.paid && !o.shipped).length,
-        },
-      };
-    });
+    const { broadcasts: data, adjustments } = await loadCrewBroadcasts(admin, crew.id);
     const [labelList, orderLinks, vendors, busy] = await Promise.all([
       crewLabels(admin, crew),
       crewOrderLinks(admin, crew),
@@ -61,7 +27,7 @@ export async function GET() {
     ]);
     if (vendors.error) throw vendors.error;
     if (busy.error) throw busy.error;
-    return NextResponse.json({ success: true, data: { crew: { name: crew.name, nickname: crew.nickname }, broadcasts: data, labels: labelList, orderLinks, vendors: vendors.data ?? [], busy: busy.data ?? [] } });
+    return NextResponse.json({ success: true, data: { crew: { name: crew.name, nickname: crew.nickname }, broadcasts: data, adjustments, labels: labelList, orderLinks, vendors: vendors.data ?? [], busy: busy.data ?? [] } });
   } catch (error) {
     console.error("[GET /api/crew/broadcasts]", error);
     return NextResponse.json({ success: false, error: "방송 정보를 불러올 수 없습니다." }, { status: 500 });

@@ -41,8 +41,14 @@ assert.ok(!/길동|1234|서울/.test(hidden) && hidden.includes("5678"));
 
 // 크루 월 매출: 이번 달 확정 방송만
 const b = (scheduled_at, status, sale, fee) => ({ scheduled_at, status, orders: { hasSales: sale > 0, crewSales: sale * 0.3, myFee: fee == null ? null : { amount: fee } } });
-const m = crewMonth([b("2026-12-05T09:00:00Z", "done", 1000, 195), b("2026-12-06T09:00:00Z", "scheduled", 2000, null), b("2026-12-07T09:00:00Z", "canceled", 9000, 1), b("2026-11-05T09:00:00Z", "done", 500, 90)], 0, new Date("2026-12-20T09:00:00Z"));
+const m = crewMonth([b("2026-12-05T09:00:00Z", "done", 1000, 195), b("2026-12-06T09:00:00Z", "scheduled", 2000, null), b("2026-12-07T09:00:00Z", "canceled", 9000, 1), b("2026-11-05T09:00:00Z", "done", 500, 90)], 0, [], new Date("2026-12-20T09:00:00Z"));
 assert.deepEqual([m.label, m.list.length, m.crewSales, m.fee, m.pending], ["12월", 2, 900, 195, 1]);
+// 환불·차감: 마이너스는 다음 달로 이월되어 새 매출에서 갚고, 플러스로 끝난 달은 이월하지 않는다
+const f = (scheduled_at, amount) => ({ scheduled_at, status: "done", orders: { hasSales: true, crewSales: 0, myFee: { amount, tax: 0 } } });
+const fees = [f("2026-11-10T09:00:00Z", 9000), f("2026-12-14T09:00:00Z", 43890), f("2027-01-10T09:00:00Z", 50000), f("2027-02-10T09:00:00Z", 30000), f("2027-03-10T09:00:00Z", 7000)];
+const adj = [{ id: "1", entry_date: "2026-12-26", amount: -105300, reason: "반품" }];
+const mon = (ago) => { const r = crewMonth(fees, ago, adj, new Date("2027-03-20T09:00:00Z")); return [r.carry, r.adjust, r.net]; };
+assert.deepEqual([4, 3, 2, 1, 0].map(mon), [[0, 0, 9000], [0, -105300, -61410], [-61410, 0, -11410], [-11410, 0, 18590], [0, 0, 7000]]);
 // 원천징수 3.3%: 플리츠 13,455원 → 444원, 체크 안 한 방송·미입력은 0원
 assert.deepEqual([withholdingOf(13455, true), withholdingOf(13455, false), withholdingOf(null, true), withholdingOf(1000, true)], [444, 0, 0, 33]);
 console.log("ok 배송·월매출");

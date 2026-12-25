@@ -3,6 +3,7 @@
 import { feeOrPayRate } from "@/lib/vendor-settlement";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { LOCATIONS, LOCATION_LABEL, isConfirmed, isOrderOf, locationText, overlaps, sameCrew, slotText } from "@/lib/external-activity";
+import { crewMonth, type Adjustment, type MonthInput } from "@/lib/crew-month";
 import { shipFeeOf, settlementOf, withholdingOf } from "@/lib/live-order-sheet";
 
 const PLATFORM_LABEL: Record<string, string> = {
@@ -159,6 +160,23 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
   const [editing, setEditing] = useState<Activity | "new" | null>(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
+  const [adjusted, setAdjusted] = useState<{ name: string; broadcasts: MonthInput[]; adjustments: Adjustment[] }[]>([]);
+
+  // 매출 화면의 크루별 지급 내역에 환불·차감을 반영한다. 못 불러오면 차감 전 금액을 그대로 지급하지 않게 알린다
+  useEffect(() => {
+    if (!isSales) return;
+    fetch("/api/admin/crew-adjustments")
+      .then((r) => r.json())
+      .then((r) => (r.success ? setAdjusted(r.data.crews) : alert(r.error)))
+      .catch(() => alert("환불·차감 기록을 불러오지 못했습니다. 지급 금액을 확인하기 전에 새로고침해주세요."));
+  }, [isSales]);
+  const adjustOf = (name: string) => {
+    const c = adjusted.find((x) => x.name === name);
+    if (!c || !month) return null;
+    const [y, m] = month.split("-").map(Number);
+    const r = crewMonth(c.broadcasts, (now.getFullYear() - y) * 12 + now.getMonth() + 1 - m, c.adjustments);
+    return r.adjust || r.carry ? r : null;
+  };
 
   const fetchAll = useCallback(async () => {
     setLoading(true);
@@ -820,7 +838,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
           ) : (
             <table className="admin-table">
               <thead>
-                <tr><th>{GROUP_LABEL[groupBy].replace("별", "")}</th><th>방송수</th><th>방송시간</th><th>매출</th><th>조회수</th><th>시간당 매출</th>{showPay && <th>실지급액 (구글폼)</th>}</tr>
+                <tr><th>{GROUP_LABEL[groupBy].replace("별", "")}</th><th>방송수</th><th>방송시간</th><th>매출</th><th>조회수</th><th>시간당 매출</th>{showPay && <th>실지급액 (구글폼, 차감 전)</th>}</tr>
               </thead>
               <tbody>
                 {summary.map((r) => (
@@ -943,11 +961,17 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
                     <td>{c.tax ? `-${won(c.tax)}` : "-"}</td>
                     <td style={{ color: "#15803d" }}>{won(c.total - c.tax)}</td>
                   </tr>
+                  {((r) => r && (
+                    <tr style={{ whiteSpace: "nowrap", fontWeight: 700, background: "#fef2f2" }}>
+                      <td colSpan={8}>{c.name} 환불·차감 반영 후 · 이번 달 {won(r.adjust)}{r.carry !== 0 && ` · 지난달 이월 ${won(r.carry)}`}{r.net < 0 && " · 지급 없음, 다음 달로 이월"}</td>
+                      <td style={{ color: "#dc2626" }}>{won(r.net)}</td>
+                    </tr>
+                  ))(adjustOf(c.name))}
                 </tbody>
               ))}
               <tbody>
                 <tr style={{ whiteSpace: "nowrap", fontWeight: 700, background: "#f3f4f6" }}>
-                  <td colSpan={6}>전체 크루 지급 합계</td>
+                  <td colSpan={6}>전체 크루 지급 합계{crewPay.some((c) => adjustOf(c.name)) && " (환불·차감 반영 전)"}</td>
                   <td>{won(crewPay.reduce((t, c) => t + c.total, 0))}</td>
                   <td>{taxSum.tax ? `-${won(taxSum.tax)}` : "-"}</td>
                   <td>{won(crewPay.reduce((t, c) => t + c.total - c.tax, 0))}</td>

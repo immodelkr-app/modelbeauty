@@ -1,0 +1,54 @@
+import type { createSupabaseAdmin } from "@/lib/supabase/server";
+import { isOrderOf } from "@/lib/external-activity";
+import { kstDate, settlementOf, toSheetRows, withholdingOf } from "@/lib/live-order-sheet";
+import { liveHost, loadFormOrders } from "@/lib/live-form-orders";
+
+/** 크루 한 명의 방송별 정산금 + 환불·차감 기록. 크루 화면과 관리자 환불·차감 기록이 같은 값을 쓴다 (최근 63일 + 예정) */
+export async function loadCrewBroadcasts(admin: ReturnType<typeof createSupabaseAdmin>, crewId: string) {
+  const { data: adjustments, error: adjErr } = await admin
+    .from("crew_adjustments")
+    .select("id, entry_date, amount, reason")
+    .eq("crew_id", crewId)
+    .is("vendor_id", null) // 업체 디파짓은 크루 정산금이 아니다
+    .is("canceled_at", null)
+    .order("entry_date", { ascending: false });
+  if (adjErr) throw adjErr;
+  // 마이너스 이월을 처음부터 다시 계산할 수 있게 첫 차감이 있는 달의 1일부터 가져온다
+  const first = adjustments.at(-1)?.entry_date;
+  const since = new Date(Math.min(Date.now() - 63 * 86400_000, first ? Date.parse(`${first.slice(0, 7)}-01T00:00:00+09:00`) : Infinity)).toISOString();
+  const { data: acts, error } = await admin
+    .from("crew_external_activities")
+    .select("id, crew_label, crew_ids, crew_rate, house_rate, withhold_tax, title, url, status, reject_reason, memo, report_note, reported_at, scheduled_at, ended_at, location_type, location_detail, vendor_id, cover_image_url, vendor:vendors(name), channels:crew_external_activity_channels(platform, live_stream_id, views, live_stream:live_streams(status))")
+    .contains("crew_ids", [crewId])
+    .gte("scheduled_at", since)
+    .order("scheduled_at", { ascending: true });
+  if (error) throw error;
+
+  // 이름 표기("…라이브" 유무)가 달라도 맞추려고 기간으로만 가져와 isOrderOf로 거른다
+  const { data: orders, error: oErr } = acts?.length
+    ? await admin.from("external_live_orders").select("crew_label, broadcast_date, unit_price, total, paid, shipped").gte("broadcast_date", since.slice(0, 10))
+    : { data: [], error: null };
+  if (oErr) throw oErr;
+  const allOrders = [...(orders ?? []), ...toSheetRows(await loadFormOrders(admin, (acts ?? []).map((a) => a.id)))];
+
+  const data = (acts ?? []).map(({ crew_ids, crew_rate, house_rate, withhold_tax, ...a }) => {
+    const mine = allOrders.filter((o) => isOrderOf(o, a, kstDate(a.scheduled_at)));
+    // 총 판매가·입금 총액·업체 지급액·아임모델 수익은 크루에게 내려주지 않는다
+    // 크루매출 = 판매가 × 총 수수료율(크루+아임모델). 아임모델 비율이 미입력이면 총율을 몰라 null
+    const feeRate = crew_rate != null && house_rate != null ? Number(crew_rate) + Number(house_rate) : 0;
+    const { sale, each } = settlementOf(mine, { crewRate: crew_rate, houseRate: null, crewCount: crew_ids.length, payout: null });
+    return {
+      ...a,
+      isLiveHost: liveHost(crew_ids) === crewId,
+      orders: {
+        count: mine.length,
+        hasSales: sale > 0,
+        crewSales: feeRate > 0 ? Math.round((sale * feeRate) / 100) : null,
+        myFee: each != null ? { amount: each, tax: withholdingOf(each, withhold_tax), joint: crew_ids.length > 1, share: feeRate > 0 ? (crew_rate / crew_ids.length / feeRate) * 100 : null } : null,
+        unpaid: mine.filter((o) => !o.paid).length,
+        unshipped: mine.filter((o) => o.paid && !o.shipped).length,
+      },
+    };
+  });
+  return { broadcasts: data, adjustments };
+}

@@ -1,5 +1,21 @@
+"use client";
+
+import { useState } from "react";
+import CrewAdjustments from "@/components/admin/CrewAdjustments";
 import CrewBroadcasts from "@/components/admin/CrewBroadcasts";
 
+const TABS = { sales: "📈 방송 매출", adjustments: "↩️ 환불·차감 기록" } as const;
+
 export default function AdminCrewSalesPage() {
-  return <CrewBroadcasts view="sales" />;
+  const [tab, setTab] = useState<keyof typeof TABS>("sales");
+  return (
+    <>
+      <div role="group" aria-label="화면 선택" style={{ display: "flex", gap: "0.35rem", marginBottom: "1rem" }}>
+        {(Object.keys(TABS) as (keyof typeof TABS)[]).map((k) => (
+          <button key={k} onClick={() => setTab(k)} aria-pressed={tab === k} className={`admin-btn admin-btn-sm ${tab === k ? "admin-btn-primary" : "admin-btn-secondary"}`}>{TABS[k]}</button>
+        ))}
+      </div>
+      {tab === "sales" ? <CrewBroadcasts view="sales" /> : <CrewAdjustments />}
+    </>
+  );
 }

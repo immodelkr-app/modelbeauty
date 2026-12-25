@@ -4,7 +4,7 @@ import { Fragment, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { LOCATIONS, LOCATION_LABEL, canStartLive, isConfirmed, locationText, overlaps, slotParts, slotText } from "@/lib/external-activity";
 import { compressImage } from "@/lib/compress-image";
-import { crewMonth } from "@/lib/crew-month";
+import { crewMonth, type Adjustment } from "@/lib/crew-month";
 
 const PLATFORM_LABEL: Record<string, string> = {
   youtube: "유튜브", naver: "네이버 쇼핑라이브", coupang: "쿠팡 라이브", grip: "그립", modelbeauty: "아임모델 라이브 앱",
@@ -92,6 +92,7 @@ const input: React.CSSProperties = { width: "100%", padding: "0.7rem", fontSize:
 export default function CrewHomePage() {
   const [crew, setCrew] = useState<{ name: string; nickname: string } | null>(null);
   const [broadcasts, setBroadcasts] = useState<Broadcast[]>([]);
+  const [adjustments, setAdjustments] = useState<Adjustment[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<"upcoming" | "past">("upcoming");
@@ -114,6 +115,7 @@ export default function CrewHomePage() {
       if (result.success) {
         setCrew(result.data.crew);
         setBroadcasts(result.data.broadcasts);
+        setAdjustments(result.data.adjustments);
         setLabels(result.data.labels);
         setOrderLinks(result.data.orderLinks);
         setVendors(result.data.vendors);
@@ -133,7 +135,7 @@ export default function CrewHomePage() {
   const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
   const upcoming = broadcasts.filter((b) => Date.parse(b.scheduled_at) >= todayStart.getTime());
   // 이번 달·지난달 내 매출 (확정 방송만, 입금완료된 주문 기준)
-  const monthly = [0, 1].map((ago) => crewMonth(broadcasts, ago));
+  const monthly = [0, 1].map((ago) => crewMonth(broadcasts, ago, adjustments));
   const past = broadcasts.filter((b) => Date.parse(b.scheduled_at) < todayStart.getTime()).reverse();
   const list = tab === "upcoming" ? upcoming : past;
 
@@ -301,12 +303,33 @@ export default function CrewHomePage() {
                   <div style={{ marginTop: 4 }}>크루판매 매출</div>
                   <div style={{ fontWeight: 600, color: "#111827" }}>{won(m.crewSales)}</div>
                   <div>내 정산금</div>
-                  <div style={{ fontSize: "1.2rem", fontWeight: 800, color: "#be185d" }}>{won(m.fee - m.tax)}</div>
+                  <div style={{ fontSize: "1.2rem", fontWeight: 800, color: m.net < 0 ? "#dc2626" : "#be185d" }}>{won(m.net)}</div>
+                  {(m.adjust !== 0 || m.carry !== 0) && (
+                    <div>
+                      <div>방송 정산금 {won(m.fee - m.tax)}</div>
+                      {m.adjust !== 0 && <div>환불·차감 {won(m.adjust)}</div>}
+                      {m.carry !== 0 && <div>지난달 이월 {won(m.carry)}</div>}
+                    </div>
+                  )}
                   {m.pending > 0 && <div style={{ color: "#b45309" }}>정산금 확인 중 {m.pending}건</div>}
                 </div>
               ))}
             </div>
             <p style={{ margin: "0.5rem 0 0", fontSize: "0.75rem", color: "#6b7280" }}>입금이 확인된 주문 기준입니다. 크루판매 매출은 업체 물건값을 뺀 금액이고, 그중 내 몫이 내 정산금입니다.</p>
+            {adjustments.length > 0 && (
+              <details style={{ marginTop: "0.6rem", fontSize: "0.85rem", color: "#374151" }}>
+                <summary style={{ cursor: "pointer", fontWeight: 700 }}>환불·차감 기록 {adjustments.length}건</summary>
+                <ul style={{ margin: "0.4rem 0 0", padding: 0, listStyle: "none" }}>
+                  {adjustments.map((a) => (
+                    <li key={a.id} style={{ display: "flex", justifyContent: "space-between", gap: 8, padding: "0.4rem 0", borderTop: "1px solid #f3f4f6" }}>
+                      <span>{a.entry_date} · {a.reason}</span>
+                      <b style={{ whiteSpace: "nowrap", color: a.amount < 0 ? "#dc2626" : "#111827" }}>{won(a.amount)}</b>
+                    </li>
+                  ))}
+                </ul>
+                <p style={{ margin: "0.3rem 0 0", fontSize: "0.75rem", color: "#6b7280" }}>정산금이 마이너스면 다음 달로 넘어가 이후 방송 정산금에서 정리됩니다.</p>
+              </details>
+            )}
           </section>
           <Link href="/crew/shipping" style={{ ...card, display: "flex", justifyContent: "space-between", marginBottom: "0.75rem", fontWeight: 700, color: "#111827", textDecoration: "none" }}>
             <span>📦 배송 관리 <span style={{ fontWeight: 400, fontSize: "0.85rem", color: "#6b7280" }}>주소 확인 · 송장 입력</span></span>

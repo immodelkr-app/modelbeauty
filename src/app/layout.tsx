@@ -15,7 +15,7 @@ const geistMono = Geist_Mono({
 });
 
 const APP_URL = "https://www.modelbeauty.kr";
-const OG_IMAGE = `${APP_URL}/og-image.png`;
+const OG_IMAGE = `${APP_URL}/og-image-live.png`;
 
 export const metadata: Metadata = {
   metadataBase: new URL(APP_URL),

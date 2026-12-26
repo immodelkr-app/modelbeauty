@@ -9,7 +9,8 @@ export const metadata: Metadata = {
   description: DESC,
   robots: { index: false, follow: false },
   alternates: { canonical: null },
-  openGraph: { type: "website", locale: "ko_KR", siteName: "아임모델 라이브", title: TITLE, description: DESC },
+  openGraph: { type: "website", locale: "ko_KR", siteName: "아임모델 라이브", title: TITLE, description: DESC, images: [{ url: "/og-live-order.png", width: 1200, height: 630, alt: TITLE }] },
+  twitter: { card: "summary_large_image", title: TITLE, description: DESC, images: ["/og-live-order.png"] },
 };
 
 export default function LiveOrderLayout({ children }: { children: React.ReactNode }) {

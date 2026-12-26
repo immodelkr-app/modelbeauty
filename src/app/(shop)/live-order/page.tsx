@@ -5,7 +5,7 @@
 
 import Link from "next/link";
 import LiveOrderForm from "@/components/live/LiveOrderForm";
-import { orderTimes, todaySlots } from "@/lib/external-activity";
+import { orderTimes, todaySlots, weekSlots } from "@/lib/external-activity";
 import { crewSlug, openActivities, orderNotice } from "@/lib/live-form-orders";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 
@@ -15,7 +15,8 @@ export default async function LiveOrderPickPage({ searchParams }: { searchParams
   const { crew } = await searchParams;
   const admin = createSupabaseAdmin();
   const [open, notice] = await Promise.all([openActivities(admin), orderNotice(admin)]);
-  const slots = todaySlots(open).map((a) => ({ id: a.id, slug: crewSlug(a.crew_ids), name: a.crew_label.replace(/\s*라이브$/, ""), ...orderTimes(a) }));
+  const crewName = (label: string) => label.replace(/\s*라이브$/, "");
+  const slots = todaySlots(open).map((a) => ({ id: a.id, slug: crewSlug(a.crew_ids), name: crewName(a.crew_label), ...orderTimes(a) }));
   const picked = slots.find((s) => s.slug === crew);
 
   if (picked) {
@@ -29,7 +30,30 @@ export default async function LiveOrderPickPage({ searchParams }: { searchParams
       </>
     );
   }
-  if (!slots.length) return <p style={{ marginTop: "1rem" }}>지금은 주문을 받는 방송이 없습니다. 방송하는 날 다시 열어주세요.</p>;
+  const week = weekSlots(open).filter((a) => !slots.some((s) => s.id === a.id));
+  const schedule = week.length > 0 && (
+    <section style={{ marginTop: "1.5rem" }}>
+      <h2 style={{ fontSize: "1.05rem", margin: "0 0 0.5rem" }}>방송 예정</h2>
+      <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
+        {week.map((a) => (
+          <li key={a.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "0.8rem 0", borderTop: "1px solid #eee" }}>
+            <span>
+              <b style={{ display: "block" }}>{new Date(a.scheduled_at).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric", weekday: "short" })}</b>
+              <span style={{ fontSize: "0.9rem", color: "#555" }}>{orderTimes(a).time}</span>
+            </span>
+            <b style={{ color: "#6d28d9", textAlign: "right" }}>{crewName(a.crew_label)}</b>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+  if (!slots.length)
+    return (
+      <>
+        <p style={{ marginTop: "1rem" }}>지금은 주문을 받는 방송이 없습니다. {week.length ? "아래 방송하는 날 이 링크를 다시 열면 주문할 수 있어요." : "방송하는 날 다시 열어주세요."}</p>
+        {schedule}
+      </>
+    );
   return (
     <>
       {crew && <p role="alert" style={{ color: "#b45309", margin: "0.75rem 0 0" }}>선택하신 방송은 주문이 마감되었습니다.</p>}
@@ -43,6 +67,7 @@ export default async function LiveOrderPickPage({ searchParams }: { searchParams
           </Link>
         ))}
       </div>
+      {schedule}
     </>
   );
 }

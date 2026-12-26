@@ -41,7 +41,7 @@ export async function generateMetadata({
   const description = data.description ?? `아임모델 라이브의 ${data.name}`;
   const productUrl = `${APP_URL}/products/${slug}`;
   const images = (data.images as { url: string }[] | null) ?? [];
-  const ogImage = images[0]?.url ?? `${APP_URL}/og-image.png`;
+  const ogImage = images[0]?.url ?? `${APP_URL}/og-image-live.png`;
 
   return {
     title,

@@ -111,7 +111,7 @@ export default function ShareButtons({
       content: {
         title: `${productName} | 아임모델 라이브`,
         description: shareDesc,
-        imageUrl: thumbnailUrl ?? "https://www.modelbeauty.kr/og-image.png",
+        imageUrl: thumbnailUrl ?? "https://www.modelbeauty.kr/og-image-live.png",
         link: {
           mobileWebUrl: productUrl,
           webUrl: productUrl,

@@ -56,6 +56,11 @@ export function todaySlots<T extends Slot & { crew_ids: string[] }>(slots: T[], 
   }
   return [...groups.values()].flatMap((g) => orderSlot(g, now) ?? []).sort((a, b) => Date.parse(a.scheduled_at) - Date.parse(b.scheduled_at));
 }
+/** 통합 주문서의 예정 방송 안내: 오늘부터 7일 뒤까지 아직 시작하지 않은 방송 (방송 시각 순) */
+export const weekSlots = <T extends Slot>(slots: T[], now = Date.now()): T[] =>
+  slots
+    .filter((s) => Date.parse(s.scheduled_at) > now && seoulDate(s.scheduled_at) <= seoulDate(new Date(now + 7 * DAY_MS).toISOString()))
+    .sort((a, b) => Date.parse(a.scheduled_at) - Date.parse(b.scheduled_at));
 /** 고객에게 보여줄 방송 시간과 주문 마감 시각 */
 export const orderTimes = (s: Slot) => {
   const t = (ms: number) => new Date(ms).toLocaleTimeString("ko-KR", { timeZone: "Asia/Seoul", hour: "numeric", minute: "2-digit" }).replace(":00", "시").replace(/:(\d\d)/, "시 $1분");

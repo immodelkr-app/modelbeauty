@@ -314,7 +314,7 @@ export default async function HomePage() {
     name: "아임모델 라이브",
     alternateName: "IM MODEL LIVE",
     url: APP_URL,
-    logo: `${APP_URL}/og-image.png`,
+    logo: `${APP_URL}/og-image-live.png`,
     contactPoint: {
       "@type": "ContactPoint",
       contactType: "customer service",

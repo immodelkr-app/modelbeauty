@@ -1,6 +1,6 @@
 // 실행: node scripts/check-live-form-orders.mjs
 import assert from "node:assert/strict";
-import { canStartLive, fixBroadcastDate, orderSlot, orderTimes, todaySlots, parseCover, parseReport, youtubeId } from "../src/lib/external-activity.ts";
+import { canStartLive, fixBroadcastDate, orderSlot, orderTimes, todaySlots, weekSlots, parseCover, parseReport, youtubeId } from "../src/lib/external-activity.ts";
 import { crewMonth, defaultPayDate, monthKey } from "../src/lib/crew-month.ts";
 import { depositUse, crewCustomer, needsShipAlert, settlementOf, shipBearers, suggestAmount, toSheetRows, withholdingOf } from "../src/lib/live-order-sheet.ts";
 
@@ -132,4 +132,7 @@ const slotsAt = (t) => todaySlots(day, Date.parse(t)).map((s) => s.id).join();
 assert.deepEqual(["2026-12-28T07:00:00Z", "2026-12-28T10:10:00Z", "2026-12-28T12:30:00Z", "2026-12-28T14:30:00Z", "2026-12-29T01:00:00Z", "2026-12-29T16:00:00Z"].map(slotsAt), ["H,J", "H,J", "J", "", "HJ,N", "N"]);
 assert.deepEqual(orderTimes(day[3]), { time: "오후 11시~오전 12시 30분", until: "오전 2시 30분" });
 assert.equal(orderTimes(day[0]).time, "오후 5시~7시");
+// 예정 방송 안내: 시작한 방송은 빼고, 7일 뒤 날짜까지만
+const weekAt = (t) => weekSlots(day, Date.parse(t)).map((s) => s.id).join();
+assert.deepEqual(["2026-12-20T14:00:00Z", "2026-12-21T01:00:00Z", "2026-12-26T08:00:00Z", "2026-12-28T10:10:00Z", "2026-12-29T16:00:00Z"].map(weekAt), ["", "H,J", "H,J,HJ,N", "HJ,N", ""]);
 console.log("ok 통합 주문서");

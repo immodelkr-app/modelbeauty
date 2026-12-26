@@ -95,6 +95,7 @@ export default function CrewHomePage() {
   const [broadcasts, setBroadcasts] = useState<Broadcast[]>([]);
   const [adjustments, setAdjustments] = useState<Adjustment[]>([]);
   const [closings, setClosings] = useState<Closing[]>([]);
+  const [deposits, setDeposits] = useState<{ name: string; amount: number }[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<"upcoming" | "past">("upcoming");
@@ -119,6 +120,7 @@ export default function CrewHomePage() {
         setBroadcasts(result.data.broadcasts);
         setAdjustments(result.data.adjustments);
         setClosings(result.data.closings);
+        setDeposits(result.data.deposits);
         setLabels(result.data.labels);
         setOrderLinks(result.data.orderLinks);
         setVendors(result.data.vendors);
@@ -320,6 +322,17 @@ export default function CrewHomePage() {
               ))}
             </div>
             <p style={{ margin: "0.5rem 0 0", fontSize: "0.75rem", color: "#6b7280" }}>입금이 확인된 주문 기준입니다. 크루판매 매출은 업체 물건값을 뺀 금액이고, 그중 내 몫이 내 정산금입니다.</p>
+            {deposits.length > 0 && (
+              <div style={{ marginTop: 8, padding: "0.75rem", borderRadius: 12, background: "#f9fafb", fontSize: "0.82rem", color: "#4b5563", lineHeight: 1.6 }}>
+                {deposits.map((d) => (
+                  <div key={d.name} style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
+                    <span style={{ fontWeight: 700, color: "#111827" }}>디파짓잔액({d.name})</span>
+                    <span style={{ fontSize: "1.2rem", fontWeight: 800, whiteSpace: "nowrap", color: d.amount < 0 ? "#dc2626" : "#be185d" }}>{won(d.amount)}</span>
+                  </div>
+                ))}
+                <p style={{ margin: 0, fontSize: "0.75rem", color: "#6b7280" }}>업체에 맡겨둔 금액으로, 내 정산금에는 포함되지 않습니다.</p>
+              </div>
+            )}
             {closings.length > 0 && (
               <details style={{ marginTop: "0.6rem", fontSize: "0.85rem", color: "#374151" }}>
                 <summary style={{ cursor: "pointer", fontWeight: 700 }}>월 정산서 {closings.length}건</summary>

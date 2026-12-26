@@ -18,16 +18,24 @@ export async function GET() {
   try {
     const admin = createSupabaseAdmin();
     const { broadcasts: data, adjustments, closings } = await loadCrewBroadcasts(admin, crew.id);
-    const [labelList, orderLinks, vendors, busy] = await Promise.all([
+    const [labelList, orderLinks, vendors, busy, depositRows] = await Promise.all([
       crewLabels(admin, crew),
       crewOrderLinks(admin, crew),
       admin.from("vendors").select("id, name").eq("is_active", true).order("name"),
       // 신청 화면에 보여줄 이미 찬 시간대 (전체 크루, 어제 이후)
       admin.from("crew_external_activities").select("id, crew_label, scheduled_at, ended_at, status").in("status", [...CONFIRMED_STATUSES, "requested"]).gte("scheduled_at", new Date(Date.now() - 86400_000).toISOString()).order("scheduled_at"),
+      admin.from("crew_adjustments").select("vendor_id, amount, vendor:vendors(name)").eq("crew_id", crew.id).not("vendor_id", "is", null).is("canceled_at", null),
     ]);
     if (vendors.error) throw vendors.error;
     if (busy.error) throw busy.error;
-    return NextResponse.json({ success: true, data: { crew: { name: crew.name, nickname: crew.nickname }, broadcasts: data, adjustments, closings, labels: labelList, orderLinks, vendors: vendors.data ?? [], busy: busy.data ?? [] } });
+    if (depositRows.error) throw depositRows.error;
+    // 업체 디파짓은 본인 몫 잔액만 내려준다 (사유에는 업체 공급가가 적힐 수 있어 제외)
+    const deposits: Record<string, { name: string; amount: number }> = {};
+    for (const { vendor_id, amount, vendor } of depositRows.data) {
+      const { name } = vendor as unknown as { name: string };
+      (deposits[vendor_id] ??= { name, amount: 0 }).amount += amount;
+    }
+    return NextResponse.json({ success: true, data: { crew: { name: crew.name, nickname: crew.nickname }, broadcasts: data, adjustments, closings, deposits: Object.values(deposits).filter((d) => d.amount !== 0), labels: labelList, orderLinks, vendors: vendors.data ?? [], busy: busy.data ?? [] } });
   } catch (error) {
     console.error("[GET /api/crew/broadcasts]", error);
     return NextResponse.json({ success: false, error: "방송 정보를 불러올 수 없습니다." }, { status: 500 });

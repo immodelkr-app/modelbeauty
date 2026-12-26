@@ -155,7 +155,7 @@ export default function CrewAdjustments() {
             const sum = v.list.filter((e) => e.crew_id === crew).reduce((t, e) => t + e.amount, 0);
             return <div key={`${v.id}${crew}`}>{v.name} · {crewName(crew)} <b style={{ color: red(sum) }}>{won(sum)}</b></div>;
           }))}
-          <p style={{ margin: "0.4rem 0 0", fontSize: "0.75rem", color: "#6b7280" }}>기록용이며 크루 정산금과 업체공급가를 자동으로 바꾸지 않습니다. 다음 방송에서 디파짓을 쓰면 업체공급가에는 실제로 보낸 금액을 넣고, 여기에는 &quot;디파짓 사용&quot;으로 적어주세요.</p>
+          <p style={{ margin: "0.4rem 0 0", fontSize: "0.75rem", color: "#6b7280" }}>기록용이며 크루 정산금과 업체공급가를 자동으로 바꾸지 않습니다. 다음 방송에서 디파짓을 쓰면 업체공급가에는 실제로 보낸 금액을 넣고, 여기에는 &quot;디파짓 사용&quot;으로 적어주세요. 크루를 지정한 디파짓은 그 크루의 크루 홈에 업체명과 잔액만 보입니다(사유는 안 보임).</p>
         </div>
       )}
 

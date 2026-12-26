@@ -543,16 +543,16 @@ export default async function HomePage() {
         {/* ── 카테고리 섹션 ─────────────────────────── */}
         <section className="category-section" aria-label="카테고리">
           <div className="section-header">
-            <div>
-              <p className="section-eyebrow">Category</p>
-              <h2 className="section-title">카테고리</h2>
-            </div>
-            <Link href="/products" className="section-link">
-              전체 보기 →
-            </Link>
+            <h2 className="section-eyebrow">Category</h2>
           </div>
 
           <div className="category-grid">
+            {featured.length > 0 && (
+              <Link href="/products?featured=true" className="category-card">
+                <span className="category-card-icon" aria-hidden="true">🏆</span>
+                베스트 상품
+              </Link>
+            )}
             {categories.length > 0 ? (
               categories.map((cat) => (
                 <Link
@@ -658,9 +658,6 @@ export default async function HomePage() {
                 <p className="section-eyebrow">IM MODEL LIVE Best</p>
                 <h2 className="section-title">아임모델 라이브 베스트</h2>
               </div>
-              <Link href="/products?featured=true" className="section-link">
-                전체 보기 →
-              </Link>
             </div>
             <div className="product-grid">
               {featured.map((product) => (

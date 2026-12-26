@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth-admin";
 import { syncAppLive } from "@/lib/app-live";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
+import { depositError } from "@/lib/vendor-deposit";
 import { parseActivity, parseTerms, saveChannels } from "@/lib/external-activity";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -20,6 +21,8 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
     if (!terms) return NextResponse.json({ success: false, error: badTerms }, { status: 400 });
 
     const admin = createSupabaseAdmin();
+    const badDeposit = await depositError(admin, data, terms, id);
+    if (badDeposit) return NextResponse.json({ success: false, error: badDeposit }, { status: 400 });
     const { data: rows, error } = await admin.from("crew_external_activities").update({ ...data, ...terms }).eq("id", id).select("id");
     if (error) throw error;
     if (!rows?.length) return NextResponse.json({ success: false, error: "방송을 찾을 수 없습니다." }, { status: 404 });

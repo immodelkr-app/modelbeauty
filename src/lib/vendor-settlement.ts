@@ -83,11 +83,11 @@ export async function vendorMonthDetail(admin: ReturnType<typeof createSupabaseA
   const [lines, external] = await Promise.all([
     vendorSalesLines(admin, yearMonth, vendorId),
     admin.from("crew_external_activities")
-      .select("title, scheduled_at, vendor_payout")
+      .select("title, scheduled_at, vendor_payout, deposit_used")
       .eq("vendor_id", vendorId).eq("status", "done").not("vendor_payout", "is", null)
       .gte("scheduled_at", start).lt("scheduled_at", end)
       .order("scheduled_at"),
   ]);
   if (external.error) throw external.error;
-  return { lines, external: external.data as { title: string; scheduled_at: string; vendor_payout: number }[] };
+  return { lines, external: external.data as { title: string; scheduled_at: string; vendor_payout: number; deposit_used: number }[] };
 }

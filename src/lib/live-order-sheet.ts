@@ -82,6 +82,9 @@ export function settlementOf(orders: Amounts[], t: Terms) {
   return { gross, ship, sale, cardFee, each, crewTotal, vendor, house };
 }
 
+/** 방송 공급가에서 쓸 예치금: 공급가와 잔액 중 작은 금액까지만 */
+export const depositUse = (on: boolean, payout: number | null, balance: number) => (on ? Math.max(0, Math.min(payout ?? 0, balance)) : 0);
+
 const toBool = (v: unknown) => String(v ?? "").trim().toLowerCase() === "true";
 
 export function parseSheetRow(cells: unknown[]): SheetOrderRow | null {

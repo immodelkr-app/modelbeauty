@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth-admin";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
+import { depositBalances, depositError } from "@/lib/vendor-deposit";
 import { loadFormOrders } from "@/lib/live-form-orders";
 import { toSheetRows } from "@/lib/live-order-sheet";
 import { hasAppResult, matchAppStreams, parseActivity, parseTerms, saveChannels } from "@/lib/external-activity";
@@ -16,7 +17,7 @@ export async function GET() {
 
   try {
     const admin = createSupabaseAdmin();
-    const [acts, channels, orders, crews, vendors, streams, streamCrews, streamProducts, formOrders] = await Promise.all([
+    const [acts, channels, orders, crews, vendors, streams, streamCrews, streamProducts, formOrders, deposits] = await Promise.all([
       admin.from("crew_external_activities").select("*").order("scheduled_at", { ascending: false }),
       admin.from("crew_external_activity_channels").select("*"),
       admin
@@ -30,6 +31,7 @@ export async function GET() {
       admin.from("live_stream_crews").select("stream_id, crew_id"),
       admin.from("live_stream_products").select("stream_id, product:products(vendor_id)"),
       loadFormOrders(admin),
+      depositBalances(admin),
     ]);
     const error = acts.error ?? channels.error ?? orders.error ?? crews.error ?? vendors.error ?? streams.error ?? streamCrews.error ?? streamProducts.error;
     if (error) throw error;
@@ -108,6 +110,7 @@ export async function GET() {
         orders: [...(orders.data ?? []), ...toSheetRows(formOrders)],
         crews: crews.data ?? [],
         vendors: vendors.data ?? [],
+        deposits,
         streams: (streams.data ?? []).map(({ id, title, scheduled_at }) => ({ id, title, scheduled_at })),
         lastSyncedAt: orders.data?.[0]?.synced_at ?? null,
       },
@@ -131,6 +134,8 @@ export async function POST(request: NextRequest) {
     if (!terms) return NextResponse.json({ success: false, error: badTerms }, { status: 400 });
 
     const admin = createSupabaseAdmin();
+    const badDeposit = await depositError(admin, data, terms);
+    if (badDeposit) return NextResponse.json({ success: false, error: badDeposit }, { status: 400 });
     const { data: row, error } = await admin.from("crew_external_activities").insert({ ...data, ...terms }).select("id").single();
     if (error) throw error;
     try {

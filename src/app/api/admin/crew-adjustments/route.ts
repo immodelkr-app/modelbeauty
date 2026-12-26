@@ -4,6 +4,7 @@ import { loadCrewBroadcasts } from "@/lib/crew-broadcasts";
 import { UUID_RE } from "@/lib/crew-referral";
 import { toDate } from "@/lib/live-order-sheet";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
+import { depositUses } from "@/lib/vendor-deposit";
 
 const fail = (error: string, status = 400) => NextResponse.json({ success: false, error }, { status });
 
@@ -21,10 +22,11 @@ export async function GET() {
 
   try {
     const admin = createSupabaseAdmin();
-    const [entries, crews, vendors] = await Promise.all([
+    const [entries, crews, vendors, uses] = await Promise.all([
       admin.from("crew_adjustments").select("*").order("entry_date", { ascending: false }).order("created_at", { ascending: false }),
       admin.from("live_crews").select("id, name, nickname, deleted_at").order("created_at"),
       admin.from("vendors").select("id, name, is_active").order("name"),
+      depositUses(admin),
     ]);
     const error = entries.error ?? crews.error ?? vendors.error;
     if (error) throw error;
@@ -39,7 +41,7 @@ export async function GET() {
     return NextResponse.json({
       success: true,
       data: {
-        entries: entries.data ?? [],
+        entries: [...(entries.data ?? []), ...uses].sort((a, b) => b.entry_date.localeCompare(a.entry_date)), // 방송에서 쓴 예치금도 함께 보여준다
         crews: balances,
         crewOptions: (crews.data ?? []).map((c) => ({ id: c.id, name: nameOf(c), active: !c.deleted_at })),
         vendorOptions: (vendors.data ?? []).map((v) => ({ id: v.id, name: v.name, active: v.is_active })),

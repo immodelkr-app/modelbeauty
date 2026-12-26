@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { canStartLive, fixBroadcastDate, orderSlot, parseCover, parseReport, youtubeId } from "../src/lib/external-activity.ts";
 import { crewMonth, defaultPayDate, monthKey } from "../src/lib/crew-month.ts";
-import { crewCustomer, needsShipAlert, settlementOf, shipBearers, suggestAmount, toSheetRows, withholdingOf } from "../src/lib/live-order-sheet.ts";
+import { depositUse, crewCustomer, needsShipAlert, settlementOf, shipBearers, suggestAmount, toSheetRows, withholdingOf } from "../src/lib/live-order-sheet.ts";
 
 const base = { activity_id: "A", product_name: "12번", option_text: "블랙 L", quantity: 1, phone: "01011112222", amount: null, paid_at: null, paid_method: null, shipped_at: null, canceled_at: null, payment: null, activity: { crew_label: "핸썸언니", scheduled_at: "2026-12-22T15:30:00Z" } };
 const at = (n) => `2026-12-22T10:0${n}:00Z`;
@@ -116,3 +116,7 @@ assert.equal(fixed({}, [jjin, { ...jjin, scheduled_at: "2026-12-23T08:00:00Z", e
 assert.equal(fixed({ crew_label: "핸썸언니" }, [jjin]), "2026-12-23"); // 다른 크루
 assert.equal(fixed({ submitted_at: "2026-12-22T15:00:00Z" }, [jjin]), "2026-12-23"); // 주문 마감 뒤
 console.log("ok 유튜브 링크");
+
+// 예치금: 공급가·잔액 중 작은 금액까지만, 체크를 풀거나 공급가 미입력·잔액 마이너스면 0
+assert.deepEqual([depositUse(true, 100000, 21000), depositUse(true, 15000, 21000), depositUse(false, 100000, 21000), depositUse(true, null, 21000), depositUse(true, 100000, -5000)], [21000, 15000, 0, 0, 0]);
+console.log("ok 예치금 사용");

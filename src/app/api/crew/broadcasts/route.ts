@@ -3,6 +3,7 @@ import { createSupabaseAdmin } from "@/lib/supabase/server";
 import { getCrew, crewLabels } from "@/lib/auth-crew";
 import { CONFIRMED_STATUSES, crewScheduleInput, findConflict, parseCover, saveChannels, slotText } from "@/lib/external-activity";
 import { notifyAdminsOfRequest } from "@/lib/crew-notify";
+import { depositBalances } from "@/lib/vendor-deposit";
 import { loadCrewBroadcasts } from "@/lib/crew-broadcasts";
 import { crewOrderLinks } from "@/lib/live-form-orders";
 
@@ -18,24 +19,22 @@ export async function GET() {
   try {
     const admin = createSupabaseAdmin();
     const { broadcasts: data, adjustments, closings } = await loadCrewBroadcasts(admin, crew.id);
-    const [labelList, orderLinks, vendors, busy, depositRows] = await Promise.all([
+    const [labelList, orderLinks, vendors, busy, balances] = await Promise.all([
       crewLabels(admin, crew),
       crewOrderLinks(admin, crew),
       admin.from("vendors").select("id, name").eq("is_active", true).order("name"),
       // 신청 화면에 보여줄 이미 찬 시간대 (전체 크루, 어제 이후)
       admin.from("crew_external_activities").select("id, crew_label, scheduled_at, ended_at, status").in("status", [...CONFIRMED_STATUSES, "requested"]).gte("scheduled_at", new Date(Date.now() - 86400_000).toISOString()).order("scheduled_at"),
-      admin.from("crew_adjustments").select("vendor_id, amount, vendor:vendors(name)").eq("crew_id", crew.id).not("vendor_id", "is", null).is("canceled_at", null),
+      depositBalances(admin),
     ]);
     if (vendors.error) throw vendors.error;
     if (busy.error) throw busy.error;
-    if (depositRows.error) throw depositRows.error;
-    // 업체 디파짓은 본인 몫 잔액만 내려준다 (사유에는 업체 공급가가 적힐 수 있어 제외)
-    const deposits: Record<string, { name: string; amount: number }> = {};
-    for (const { vendor_id, amount, vendor } of depositRows.data) {
-      const { name } = vendor as unknown as { name: string };
-      (deposits[vendor_id] ??= { name, amount: 0 }).amount += amount;
-    }
-    return NextResponse.json({ success: true, data: { crew: { name: crew.name, nickname: crew.nickname }, broadcasts: data, adjustments, closings, deposits: Object.values(deposits).filter((d) => d.amount !== 0), labels: labelList, orderLinks, vendors: vendors.data ?? [], busy: busy.data ?? [] } });
+    // 업체 예치금은 본인 몫 잔액만 내려준다 (사유에는 업체 공급가가 적힐 수 있어 제외)
+    const mine = balances.filter((b) => b.crew_id === crew.id && b.amount !== 0);
+    const { data: names, error: nErr } = mine.length ? await admin.from("vendors").select("id, name").in("id", mine.map((b) => b.vendor_id)) : { data: [], error: null };
+    if (nErr) throw nErr;
+    const deposits = mine.map((b) => ({ name: names?.find((v) => v.id === b.vendor_id)?.name ?? "", amount: b.amount }));
+    return NextResponse.json({ success: true, data: { crew: { name: crew.name, nickname: crew.nickname }, broadcasts: data, adjustments, closings, deposits, labels: labelList, orderLinks, vendors: vendors.data ?? [], busy: busy.data ?? [] } });
   } catch (error) {
     console.error("[GET /api/crew/broadcasts]", error);
     return NextResponse.json({ success: false, error: "방송 정보를 불러올 수 없습니다." }, { status: 500 });

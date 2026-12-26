@@ -34,7 +34,7 @@ const STATUS_COLOR: Record<string, { bg: string; color: string }> = {
 
 interface Detail {
   lines: { orderedAt: string; channel: "live" | "shop"; productName: string; quantity: number; sales: number; payout: number }[];
-  external: { title: string; scheduled_at: string; vendor_payout: number }[];
+  external: { title: string; scheduled_at: string; vendor_payout: number; deposit_used: number }[];
 }
 const won = (n: number) => `${n.toLocaleString()}원`;
 const day = (iso: string) => new Date(iso).toLocaleDateString("ko-KR", { month: "numeric", day: "numeric" });
@@ -326,7 +326,7 @@ export default function VendorSettlementsPage() {
             </div>
             <div>
               <h3 style={{ fontWeight: 600, marginBottom: "0.5rem" }}>
-                이번 달 입금완료 (외부 방송) — {detail.external.length}건 · {won(detail.external.reduce((a, x) => a + x.vendor_payout, 0))}
+                이번 달 입금완료 (외부 방송) — {detail.external.length}건 · {won(detail.external.reduce((a, x) => a + x.vendor_payout - x.deposit_used, 0))}
               </h3>
               {detail.external.length === 0 ? <p style={{ color: "#9ca3af", fontSize: "0.875rem" }}>완료 처리되고 업체 지급액이 적힌 외부 방송이 없습니다.</p> : (
                 <div className="admin-table-wrap">
@@ -337,7 +337,10 @@ export default function VendorSettlementsPage() {
                         <tr key={i}>
                           <td>{day(x.scheduled_at)}</td>
                           <td>{x.title}</td>
-                          <td style={{ textAlign: "right", fontWeight: 700 }}>{won(x.vendor_payout)}</td>
+                          <td style={{ textAlign: "right", fontWeight: 700 }}>
+                              {won(x.vendor_payout - x.deposit_used)}
+                              {x.deposit_used > 0 && <div style={{ fontSize: "0.72rem", fontWeight: 400, color: "#6b7280" }}>공급가 {won(x.vendor_payout)} - 예치금 {won(x.deposit_used)}</div>}
+                            </td>
                         </tr>
                       ))}
                     </tbody>

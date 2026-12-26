@@ -307,15 +307,14 @@ export default function CrewHomePage() {
                   <div style={{ fontWeight: 700, color: "#111827" }}>{m.label} · 방송 {m.list.length}회</div>
                   <div style={{ marginTop: 4 }}>크루판매 매출</div>
                   <div style={{ fontWeight: 600, color: "#111827" }}>{won(m.crewSales)}</div>
+                  {(m.adjust !== 0 || m.carry !== 0) && [["방송 정산금", m.fee - m.tax], ["환불·차감", m.adjust], ["지난달 이월", m.carry]].map(([label, n]) => n !== 0 && (
+                    <div key={label}>
+                      <div>{label}</div>
+                      <div style={{ fontWeight: 600, color: Number(n) < 0 ? "#dc2626" : "#111827" }}>{won(Number(n))}</div>
+                    </div>
+                  ))}
                   <div>내 정산금</div>
                   <div style={{ fontSize: "1.2rem", fontWeight: 800, color: m.net < 0 ? "#dc2626" : "#be185d" }}>{won(m.net)}</div>
-                  {(m.adjust !== 0 || m.carry !== 0) && (
-                    <div>
-                      <div>방송 정산금 {won(m.fee - m.tax)}</div>
-                      {m.adjust !== 0 && <div>환불·차감 {won(m.adjust)}</div>}
-                      {m.carry !== 0 && <div>지난달 이월 {won(m.carry)}</div>}
-                    </div>
-                  )}
                   {m.closing && <div style={{ fontWeight: 700, color: "#15803d" }}>{payStatus(m.closing)}</div>}
                   {m.pending > 0 && <div style={{ color: "#b45309" }}>정산금 확인 중 {m.pending}건</div>}
                 </div>
@@ -324,13 +323,14 @@ export default function CrewHomePage() {
             <p style={{ margin: "0.5rem 0 0", fontSize: "0.75rem", color: "#6b7280" }}>입금이 확인된 주문 기준입니다. 크루판매 매출은 업체 물건값을 뺀 금액이고, 그중 내 몫이 내 정산금입니다.</p>
             {deposits.length > 0 && (
               <div style={{ marginTop: 8, padding: "0.75rem", borderRadius: 12, background: "#f9fafb", fontSize: "0.82rem", color: "#4b5563", lineHeight: 1.6 }}>
+                <div style={{ fontWeight: 700, color: "#111827" }}>업체 예치금</div>
                 {deposits.map((d) => (
-                  <div key={d.name} style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
-                    <span style={{ fontWeight: 700, color: "#111827" }}>디파짓잔액({d.name})</span>
-                    <span style={{ fontSize: "1.2rem", fontWeight: 800, whiteSpace: "nowrap", color: d.amount < 0 ? "#dc2626" : "#be185d" }}>{won(d.amount)}</span>
+                  <div key={d.name} style={{ display: "flex", justifyContent: "space-between", gap: 8, marginTop: 4 }}>
+                    <span>{d.name}</span>
+                    <span style={{ fontWeight: 600, whiteSpace: "nowrap", color: d.amount < 0 ? "#dc2626" : "#111827" }}>{won(d.amount)}</span>
                   </div>
                 ))}
-                <p style={{ margin: 0, fontSize: "0.75rem", color: "#6b7280" }}>업체에 맡겨둔 금액으로, 내 정산금에는 포함되지 않습니다.</p>
+                <p style={{ margin: "4px 0 0", fontSize: "0.75rem", color: "#6b7280" }}>업체에 맡겨둔 금액으로, 내 정산금에는 포함되지 않습니다.</p>
               </div>
             )}
             {closings.length > 0 && (

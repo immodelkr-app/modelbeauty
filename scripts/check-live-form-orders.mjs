@@ -1,6 +1,6 @@
 // 실행: node scripts/check-live-form-orders.mjs
 import assert from "node:assert/strict";
-import { canStartLive, fixBroadcastDate, orderSlot, parseCover, parseReport, youtubeId } from "../src/lib/external-activity.ts";
+import { canStartLive, fixBroadcastDate, orderSlot, orderTimes, todaySlots, parseCover, parseReport, youtubeId } from "../src/lib/external-activity.ts";
 import { crewMonth, defaultPayDate, monthKey } from "../src/lib/crew-month.ts";
 import { depositUse, crewCustomer, needsShipAlert, settlementOf, shipBearers, suggestAmount, toSheetRows, withholdingOf } from "../src/lib/live-order-sheet.ts";
 
@@ -120,3 +120,16 @@ console.log("ok 유튜브 링크");
 // 예치금: 공급가·잔액 중 작은 금액까지만, 체크를 풀거나 공급가 미입력·잔액 마이너스면 0
 assert.deepEqual([depositUse(true, 100000, 21000), depositUse(true, 15000, 21000), depositUse(false, 100000, 21000), depositUse(true, null, 21000), depositUse(true, 100000, -5000)], [21000, 15000, 0, 0, 0]);
 console.log("ok 예치금 사용");
+
+// 통합 주문서: 핸썸언니 17~19시 → 찐언니 19~21시 연속 방송 (KST), 내일 방송은 숨김, 자정 넘긴 방송은 유지
+const day = [
+  { id: "H", crew_ids: ["h"], scheduled_at: "2026-12-28T08:00:00Z", ended_at: "2026-12-28T10:00:00Z" },
+  { id: "J", crew_ids: ["j"], scheduled_at: "2026-12-28T10:00:00Z", ended_at: "2026-12-28T12:00:00Z" },
+  { id: "HJ", crew_ids: ["j", "h"], scheduled_at: "2026-12-29T10:00:00Z", ended_at: null },
+  { id: "N", crew_ids: ["n"], scheduled_at: "2026-12-29T14:00:00Z", ended_at: "2026-12-29T15:30:00Z" },
+];
+const slotsAt = (t) => todaySlots(day, Date.parse(t)).map((s) => s.id).join();
+assert.deepEqual(["2026-12-28T07:00:00Z", "2026-12-28T10:10:00Z", "2026-12-28T12:30:00Z", "2026-12-28T14:30:00Z", "2026-12-29T01:00:00Z", "2026-12-29T16:00:00Z"].map(slotsAt), ["H,J", "H,J", "J", "", "HJ,N", "N"]);
+assert.deepEqual(orderTimes(day[3]), { time: "오후 11시~오전 12시 30분", until: "오전 2시 30분" });
+assert.equal(orderTimes(day[0]).time, "오후 5시~7시");
+console.log("ok 통합 주문서");

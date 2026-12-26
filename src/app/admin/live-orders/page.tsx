@@ -34,7 +34,7 @@ export default function AdminLiveOrdersPage() {
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState(false);
   const [notice, setNotice] = useState("");
-  const [copied, setCopied] = useState("");
+  const [copied, setCopied] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -63,7 +63,7 @@ export default function AdminLiveOrdersPage() {
     groups.set(key, [...(groups.get(key) ?? []), o]);
   }
 
-  async function act(list: FormOrder[], action: string, extra: { method?: "cash" | "card"; carrierCode?: string; trackingNo?: string } = {}, question?: string) {
+  async function act(list: FormOrder[], action: string, extra: { method?: "cash" | "card"; activityId?: string; carrierCode?: string; trackingNo?: string } = {}, question?: string) {
     if (question && !confirm(question)) return;
     setBusy(true);
     try {
@@ -95,9 +95,9 @@ export default function AdminLiveOrdersPage() {
   }
 
   async function copy(slug: string) {
-    await navigator.clipboard.writeText(`https://www.modelbeauty.kr/live-order/${slug}`);
+    await navigator.clipboard.writeText(`https://www.modelbeauty.kr/live-order${slug && `/${slug}`}`);
     setCopied(slug);
-    setTimeout(() => setCopied(""), 2000);
+    setTimeout(() => setCopied(null), 2000);
   }
 
   async function excel() {
@@ -120,13 +120,13 @@ export default function AdminLiveOrdersPage() {
       <div className="admin-card" style={{ padding: "1rem", marginBottom: "1rem" }}>
         <b>크루별 고정 주문 링크</b>
         <p style={{ color: "#6b7280", fontSize: "0.85rem", margin: "0.25rem 0 0.75rem" }}>
-          방송 종료 2시간 뒤까지 그 방송 주문을 받고, 이후 다음 확정 방송으로 자동으로 바뀝니다. 한 방송에는 구글폼과 앱 주문서 중 하나만 사용하세요.
+          방송 종료 2시간 뒤까지 그 방송 주문을 받고, 이후 다음 확정 방송으로 자동으로 바뀝니다. 한 방송에는 구글폼과 앱 주문서 중 하나만 사용하세요. 통합 주문서는 고객이 오늘 방송하는 크루를 직접 고릅니다.
         </p>
         <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>
-          {data.links.map((l) => (
+          {[{ slug: "", label: "통합 주문서" }, ...data.links].map((l) => (
             <span key={l.slug} style={{ display: "inline-flex", gap: 4 }}>
               <button className="admin-btn admin-btn-secondary admin-btn-sm" onClick={() => copy(l.slug)}>{copied === l.slug ? "복사됨 ✓" : `🔗 ${l.label} 링크 복사`}</button>
-              <a className="admin-btn admin-btn-ghost admin-btn-sm" href={`/live-order/${l.slug}`} target="_blank" rel="noreferrer">열기</a>
+              <a className="admin-btn admin-btn-ghost admin-btn-sm" href={`/live-order${l.slug && `/${l.slug}`}`} target="_blank" rel="noreferrer">열기</a>
             </span>
           ))}
         </div>
@@ -202,6 +202,11 @@ export default function AdminLiveOrdersPage() {
                     <span style={{ fontSize: "0.8rem", color: "#6b7280" }}>{bearers.has(o.id) ? `택배비 ${SHIP_FEE.toLocaleString()} 포함` : "묶음배송 (택배비 없음)"}</span>
                     {o.payment?.status === "pending" && <span className="admin-badge admin-badge-yellow">카드 링크 보냄</span>}
                     <button className="admin-btn admin-btn-ghost admin-btn-sm" disabled={busy} onClick={() => act([o], "cancel", {}, "이 주문을 취소할까요?")}>주문 취소</button>
+                    <select className="admin-input" style={{ width: "auto", maxWidth: 170, fontSize: "0.8rem" }} aria-label={`${o.product_name} 다른 방송으로 옮기기`} disabled={busy} value=""
+                      onChange={(e) => { const a = data.activities.find((x) => x.id === e.target.value); if (a) act([o], "move", { activityId: a.id }, `${c.customer_name} · ${o.product_name} 주문을\n${activityText(a)} 방송으로 옮길까요?\n매출과 정산이 옮긴 방송의 크루에게 잡힙니다.`); }}>
+                      <option value="">다른 방송으로 옮기기</option>
+                      {data.activities.filter((a) => a.id !== o.activity_id).map((a) => <option key={a.id} value={a.id}>{activityText(a)}</option>)}
+                    </select>
                   </>
                 )}
               </div>

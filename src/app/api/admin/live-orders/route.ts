@@ -2,7 +2,7 @@
 // GET   /api/admin/live-orders?month=YYYY-MM — 그 달 방송의 주문서 목록 (1년 지난 방송은 보여주지 않음)
 // POST  /api/admin/live-orders — 문자로 받은 주문 대신 입력 { activityId, ...주문 }
 // PATCH /api/admin/live-orders — { action, items: [{ id, amount? }] }
-//   pay(method) 입금·결제완료 / send_card 카드 링크 문자 / send_cash 입금 안내 문자 / ship(carrierCode, trackingNo, 없으면 직접 전달) / unship / undo_pay / cancel / return(발송 후 반품)
+//   pay(method) 입금·결제완료 / send_card 카드 링크 문자 / send_cash 입금 안내 문자 / ship(carrierCode, trackingNo, 없으면 직접 전달) / unship / undo_pay / cancel / move(activityId, 입금 전 다른 방송으로) / return(발송 후 반품)
 // ============================================================
 
 import { after } from "next/server";
@@ -139,6 +139,16 @@ export async function PATCH(request: Request) {
     if (action === "cancel") {
       if (!(await closeLinks(admin, orders))) return fail("방금 카드로 결제된 주문입니다. 새로고침해주세요.", 409);
       return await update({ canceled_at: now });
+    }
+
+    if (action === "move") {
+      if (!UUID_RE.test(body.activityId ?? "")) return fail("옮길 방송을 선택해주세요.");
+      const { data: act, error: aErr } = await admin.from("crew_external_activities").select("id").eq("id", body.activityId).in("status", CONFIRMED_STATUSES).maybeSingle();
+      if (aErr) throw aErr;
+      if (!act) return fail("확정된 방송으로만 옮길 수 있습니다.");
+      const { data: moved, error: mErr } = await admin.from("live_form_orders").update({ activity_id: act.id }).in("id", ids).is("paid_at", null).is("canceled_at", null).select("id");
+      if (mErr) throw mErr;
+      return moved.length === ids.length ? Response.json({ success: true }) : fail("그 사이 처리된 주문이 있습니다. 새로고침해주세요.", 409);
     }
 
     if (!["pay", "send_card", "send_cash"].includes(action)) return fail("잘못된 요청입니다.");

@@ -11,11 +11,13 @@ const button: React.CSSProperties = { width: "100%", marginTop: "1.25rem", paddi
 
 const EMPTY = { productName: "", optionText: "", quantity: "1", name: "", depositorName: "", phone: "", address: "", wantsCard: false, consent: false, website: "" };
 
-export default function LiveOrderForm({ activityId, notice = "", manual = false, onSaved }: {
+export default function LiveOrderForm({ activityId, notice = "", manual = false, crewName, onSaved }: {
   activityId: string;
   notice?: string;
   /** 관리자가 문자 주문을 대신 입력 */
   manual?: boolean;
+  /** 통합 주문서: 고른 크루를 주문 버튼에서 한 번 더 확인 */
+  crewName?: string;
   onSaved?: () => void;
 }) {
   const [form, setForm] = useState(EMPTY);
@@ -116,7 +118,7 @@ export default function LiveOrderForm({ activityId, notice = "", manual = false,
       )}
 
       {error && <p role="alert" style={{ color: "#dc2626", margin: "1rem 0 0" }}>{error}</p>}
-      <button type="submit" disabled={busy || !activityId} style={{ ...button, opacity: busy || !activityId ? 0.6 : 1 }}>{busy ? "저장 중..." : manual ? "주문 추가" : "주문하기"}</button>
+      <button type="submit" disabled={busy || !activityId} style={{ ...button, opacity: busy || !activityId ? 0.6 : 1 }}>{busy ? "저장 중..." : manual ? "주문 추가" : crewName ? `${crewName} 방송에 주문하기` : "주문하기"}</button>
     </form>
   );
 }

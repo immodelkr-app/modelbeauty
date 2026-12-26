@@ -45,6 +45,23 @@ export function orderSlot<T extends Slot>(slots: T[], now = Date.now()): T | und
   const open = slots.filter((s) => takesOrders(s, now)).sort((a, b) => Date.parse(a.scheduled_at) - Date.parse(b.scheduled_at));
   return open.findLast((s) => Date.parse(s.scheduled_at) <= now) ?? open[0];
 }
+/** 통합 주문서에 띄울 방송: 출연 크루 구성마다 하나, 이미 시작했거나 오늘 시작하는 방송만 (방송 시각 순) */
+export function todaySlots<T extends Slot & { crew_ids: string[] }>(slots: T[], now = Date.now()): T[] {
+  const today = seoulDate(new Date(now).toISOString());
+  const groups = new Map<string, T[]>();
+  for (const s of slots) {
+    if (Date.parse(s.scheduled_at) > now && seoulDate(s.scheduled_at) !== today) continue;
+    const key = [...s.crew_ids].sort().join();
+    groups.set(key, [...(groups.get(key) ?? []), s]);
+  }
+  return [...groups.values()].flatMap((g) => orderSlot(g, now) ?? []).sort((a, b) => Date.parse(a.scheduled_at) - Date.parse(b.scheduled_at));
+}
+/** 고객에게 보여줄 방송 시간과 주문 마감 시각 */
+export const orderTimes = (s: Slot) => {
+  const t = (ms: number) => new Date(ms).toLocaleTimeString("ko-KR", { timeZone: "Asia/Seoul", hour: "numeric", minute: "2-digit" }).replace(":00", "시").replace(/:(\d\d)/, "시 $1분");
+  const start = t(Date.parse(s.scheduled_at)), end = t(slotEnd(s));
+  return { time: `${start}~${start.slice(0, 2) === end.slice(0, 2) ? end.slice(3) : end}`, until: t(slotEnd(s) + 2 * 3600_000) };
+};
 export const slotParts = (s: Slot) => {
   const tz = { timeZone: "Asia/Seoul" } as const;
   const time = (ms: number) => new Date(ms).toLocaleTimeString("ko-KR", { ...tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });

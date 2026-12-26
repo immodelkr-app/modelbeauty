@@ -104,7 +104,7 @@ export default function CrewHomePage() {
   const [saving, setSaving] = useState(false);
   const [labels, setLabels] = useState<string[]>([]);
   const [orderLinks, setOrderLinks] = useState<{ slug: string; label: string; joint: boolean }[]>([]);
-  const [copied, setCopied] = useState("");
+  const [copied, setCopied] = useState<string | null>(null);
   const [vendors, setVendors] = useState<{ id: string; name: string }[]>([]);
   const [busy, setBusy] = useState<Busy[]>([]);
   const [schedule, setSchedule] = useState<Broadcast | "new" | null>(null);
@@ -145,11 +145,11 @@ export default function CrewHomePage() {
   const list = tab === "upcoming" ? upcoming : past;
 
   const copyLink = async (slug: string) => {
-    const url = `https://www.modelbeauty.kr/live-order/${slug}`;
+    const url = `https://www.modelbeauty.kr/live-order${slug && `/${slug}`}`; // 빈값 = 통합 주문서
     try {
       await navigator.clipboard.writeText(url);
       setCopied(slug);
-      setTimeout(() => setCopied(""), 2000);
+      setTimeout(() => setCopied(null), 2000);
     } catch {
       prompt("아래 주소를 길게 눌러 복사하세요.", url); // 일부 인앱 브라우저는 자동 복사를 막는다
     }
@@ -380,15 +380,15 @@ export default function CrewHomePage() {
           </Link>
           <section aria-label="내 주문서 링크" style={{ ...card, marginBottom: "0.75rem", color: "#111827" }}>
             <h2 style={{ margin: 0, fontSize: "1.05rem" }}>🔗 내 주문서 링크</h2>
-            {orderLinks.map((l) => (
+            {[...orderLinks.map((l) => ({ ...l, note: l.joint ? "공동 방송용" : "단독 방송용" })), { slug: "", label: "통합 주문서", note: "고객이 크루 선택 · 프로필용" }].map((l) => (
               <div key={l.slug} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: "0.6rem" }}>
-                <a href={`/live-order/${l.slug}`} target="_blank" rel="noreferrer" style={{ color: "#111827", fontWeight: 700 }}>
-                  {l.label} <span style={{ fontWeight: 400, fontSize: "0.82rem", color: "#6b7280" }}>{l.joint ? "공동 방송용" : "단독 방송용"}</span>
+                <a href={`/live-order${l.slug && `/${l.slug}`}`} target="_blank" rel="noreferrer" style={{ color: "#111827", fontWeight: 700 }}>
+                  {l.label} <span style={{ fontWeight: 400, fontSize: "0.82rem", color: "#6b7280" }}>{l.note}</span>
                 </a>
                 <button onClick={() => copyLink(l.slug)} style={{ flexShrink: 0, padding: "0.5rem 0.9rem", border: 0, borderRadius: 10, background: "#7c3aed", color: "#fff", fontWeight: 700, cursor: "pointer" }}>{copied === l.slug ? "복사됨 ✓" : "복사"}</button>
               </div>
             ))}
-            <p style={{ margin: "0.6rem 0 0", fontSize: "0.78rem", color: "#6b7280" }}>방송 종료 2시간 뒤까지 주문을 받고, 이후 다음 방송으로 자동으로 바뀝니다. 링크는 그대로입니다.</p>
+            <p style={{ margin: "0.6rem 0 0", fontSize: "0.78rem", color: "#6b7280" }}>방송 종료 2시간 뒤까지 주문을 받고, 이후 다음 방송으로 자동으로 바뀝니다. 링크는 그대로입니다. 방송 중에는 고객이 크루를 잘못 고르지 않게 내 링크를 알려주세요.</p>
           </section>
           <button
             onClick={() => openSchedule("new")}

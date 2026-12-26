@@ -120,7 +120,7 @@ export default function AdminLiveOrdersPage() {
       <div className="admin-card" style={{ padding: "1rem", marginBottom: "1rem" }}>
         <b>크루별 고정 주문 링크</b>
         <p style={{ color: "#6b7280", fontSize: "0.85rem", margin: "0.25rem 0 0.75rem" }}>
-          방송 종료 2시간 뒤까지 그 방송 주문을 받고, 이후 다음 확정 방송으로 자동으로 바뀝니다. 한 방송에는 구글폼과 앱 주문서 중 하나만 사용하세요. 통합 주문서는 고객이 오늘 방송하는 크루를 직접 고릅니다.
+          방송 종료 2시간 뒤까지 그 방송 주문을 받고, 이후 다음 확정 방송으로 자동으로 바뀝니다. 한 방송에는 구글폼과 앱 주문서 중 하나만 사용하세요. 통합 주문서는 고객이 오늘 방송과 7일 안의 예정 방송 중에서 직접 고릅니다.
         </p>
         <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>
           {[{ slug: "", label: "통합 주문서" }, ...data.links].map((l) => (

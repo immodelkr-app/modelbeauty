@@ -6,31 +6,39 @@
 import Link from "next/link";
 import LiveOrderForm from "@/components/live/LiveOrderForm";
 import { orderTimes, todaySlots, weekSlots } from "@/lib/external-activity";
-import { crewSlug, openActivities, orderNotice } from "@/lib/live-form-orders";
+import { openActivities, orderNotice } from "@/lib/live-form-orders";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
 
-export default async function LiveOrderPickPage({ searchParams }: { searchParams: Promise<{ crew?: string }> }) {
-  const { crew } = await searchParams;
+export default async function LiveOrderPickPage({ searchParams }: { searchParams: Promise<{ b?: string }> }) {
+  const { b } = await searchParams;
   const admin = createSupabaseAdmin();
   const [open, notice] = await Promise.all([openActivities(admin), orderNotice(admin)]);
-  const crewName = (label: string) => label.replace(/\s*라이브$/, "");
-  const slots = todaySlots(open).map((a) => ({ id: a.id, slug: crewSlug(a.crew_ids), name: crewName(a.crew_label), ...orderTimes(a) }));
-  const picked = slots.find((s) => s.slug === crew);
+  const show = (a: (typeof open)[number]) => ({
+    id: a.id,
+    name: a.crew_label.replace(/\s*라이브$/, ""),
+    date: new Date(a.scheduled_at).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric", weekday: "short" }),
+    ...orderTimes(a),
+  });
+  const slots = todaySlots(open).map(show);
+  const week = weekSlots(open).map(show).filter((a) => !slots.some((s) => s.id === a.id));
+  const picked = [...slots, ...week].find((s) => s.id === b);
+  const noLogin = <p style={{ margin: "0.5rem 0 0", color: "#555", fontSize: "0.95rem" }}>로그인 없이 주문할 수 있어요.</p>;
 
   if (picked) {
     return (
       <>
+        {noLogin}
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginTop: "0.75rem", padding: "0.75rem 1rem", background: "#f5f3ff", borderRadius: 12 }}>
-          <span><b style={{ color: "#6d28d9" }}>{picked.name}</b><span style={{ display: "block", fontSize: "0.85rem", color: "#555" }}>{picked.time} 방송</span></span>
-          <Link href="/live-order" style={{ flexShrink: 0, padding: "0.5rem 0.75rem", border: "1px solid #c4b5fd", borderRadius: 10, background: "#fff", color: "#6d28d9", fontSize: "0.9rem", fontWeight: 700 }}>크루 바꾸기</Link>
+          <span><b style={{ fontSize: "1.15rem", color: "#6d28d9" }}>{picked.name}</b><b style={{ display: "block", fontSize: "1rem" }}>{picked.date}</b><span style={{ fontSize: "0.9rem", color: "#555" }}>{picked.time} 방송</span></span>
+          <Link href="/live-order" style={{ flexShrink: 0, padding: "0.5rem 0.75rem", border: "1px solid #c4b5fd", borderRadius: 10, background: "#fff", color: "#6d28d9", fontSize: "0.9rem", fontWeight: 700 }}>방송 바꾸기</Link>
         </div>
         <LiveOrderForm key={picked.id} activityId={picked.id} notice={notice} crewName={picked.name} />
       </>
     );
   }
-  const week = weekSlots(open).filter((a) => !slots.some((s) => s.id === a.id));
+  const closed = b && <p role="alert" style={{ color: "#b45309", margin: "0.75rem 0 0" }}>선택하신 방송은 주문이 마감되었습니다.</p>;
   const schedule = week.length > 0 && (
     <section style={{ marginTop: "1.5rem" }}>
       <h2 style={{ fontSize: "1.05rem", margin: "0 0 0.5rem" }}>방송 예정</h2>
@@ -38,10 +46,11 @@ export default async function LiveOrderPickPage({ searchParams }: { searchParams
         {week.map((a) => (
           <li key={a.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "0.8rem 0", borderTop: "1px solid #eee" }}>
             <span>
-              <b style={{ display: "block" }}>{new Date(a.scheduled_at).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric", weekday: "short" })}</b>
-              <span style={{ fontSize: "0.9rem", color: "#555" }}>{orderTimes(a).time}</span>
+              <b style={{ display: "block" }}>{a.date}</b>
+              <span style={{ display: "block", fontSize: "0.9rem", color: "#555" }}>{a.time}</span>
+              <b style={{ color: "#6d28d9" }}>{a.name}</b>
             </span>
-            <b style={{ color: "#6d28d9", textAlign: "right" }}>{crewName(a.crew_label)}</b>
+            <Link href={`/live-order?b=${a.id}`} aria-label={`${a.date} ${a.name} 방송 주문하기`} style={{ flexShrink: 0, padding: "0.75rem 1.1rem", borderRadius: 12, background: "#7c3aed", color: "#fff", fontWeight: 700, textDecoration: "none" }}>주문하기</Link>
           </li>
         ))}
       </ul>
@@ -50,17 +59,20 @@ export default async function LiveOrderPickPage({ searchParams }: { searchParams
   if (!slots.length)
     return (
       <>
-        <p style={{ marginTop: "1rem" }}>지금은 주문을 받는 방송이 없습니다. {week.length ? "아래 방송하는 날 이 링크를 다시 열면 주문할 수 있어요." : "방송하는 날 다시 열어주세요."}</p>
+        {week.length > 0 && noLogin}
+        {closed}
+        <p style={{ marginTop: "1rem" }}>{week.length ? "지금 진행 중인 방송은 없습니다. 예정된 방송을 골라 미리 주문할 수 있어요." : "지금은 주문을 받는 방송이 없습니다. 방송하는 날 다시 열어주세요."}</p>
         {schedule}
       </>
     );
   return (
     <>
-      {crew && <p role="alert" style={{ color: "#b45309", margin: "0.75rem 0 0" }}>선택하신 방송은 주문이 마감되었습니다.</p>}
+      {noLogin}
+      {closed}
       <p style={{ fontWeight: 700, margin: "1rem 0 0.75rem" }}>어느 크루의 방송을 보고 주문하시나요?</p>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: "0.75rem" }}>
         {slots.map((s) => (
-          <Link key={s.id} href={`/live-order?crew=${s.slug}`} style={{ padding: "1.1rem 0.75rem", border: "2px solid #c4b5fd", borderRadius: 14, background: "#faf5ff", color: "#111", textAlign: "center", textDecoration: "none" }}>
+          <Link key={s.id} href={`/live-order?b=${s.id}`} style={{ padding: "1.1rem 0.75rem", border: "2px solid #c4b5fd", borderRadius: 14, background: "#faf5ff", color: "#111", textAlign: "center", textDecoration: "none" }}>
             <b style={{ display: "block", fontSize: "1.15rem", color: "#6d28d9" }}>{s.name}</b>
             <span style={{ display: "block", marginTop: 4, fontSize: "0.9rem" }}>{s.time} 방송</span>
             <span style={{ display: "block", fontSize: "0.8rem", color: "#555" }}>{s.until}까지 주문</span>

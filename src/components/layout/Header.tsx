@@ -47,7 +47,7 @@ export default async function Header() {
 
         {/* 액션 버튼 */}
         <div className="shop-header-actions">
-          {/* 검색 + 장바구니: 로그인 상태에서만 노출 (Client Component) */}
+          {/* 장바구니: 로그인 상태에서만 노출 (Client Component) */}
           <HeaderShopIcons />
 
           {/* 로그인 상태에 따른 UI (Client Component) */}

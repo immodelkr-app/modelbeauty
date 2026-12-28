@@ -36,6 +36,8 @@ export default function LiveOrderForm({ activityId, notice = "", manual = false,
     onChange: (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [k]: e.target.value }),
   });
 
+  const fullAddress = `${form.address} ${form.addressDetail}`.trim();
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!form.address.trim()) return setError("주소 검색을 눌러 배송받을 주소를 선택해주세요.");
@@ -45,7 +47,7 @@ export default function LiveOrderForm({ activityId, notice = "", manual = false,
       const res = await fetch(manual ? "/api/admin/live-orders" : "/api/live-order", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...form, address: `${form.address} ${form.addressDetail}`.trim(), quantity: Number(form.quantity), activityId }),
+        body: JSON.stringify({ ...form, address: fullAddress, quantity: Number(form.quantity), activityId }),
       });
       const d = await res.json();
       if (!d.success) return setError(d.error);
@@ -104,10 +106,15 @@ export default function LiveOrderForm({ activityId, notice = "", manual = false,
             <input {...field("address")} readOnly={!typing} onClick={search} maxLength={200} placeholder={typing ? "도로명 주소와 건물 이름" : "주소를 검색해주세요"} style={{ ...input, flex: 1, minWidth: 0 }} />
             {!typing && <button type="button" onClick={search} style={{ ...button, width: "auto", margin: 0, padding: "0 1rem", fontSize: "1rem", whiteSpace: "nowrap" }}>주소 검색</button>}
           </div>
-          {form.address && !typing && <p style={{ fontSize: "0.9rem", color: "#555", margin: "0.4rem 0 0" }}>{form.address}</p>}
           {typing && <p role="status" style={{ fontSize: "0.9rem", color: "#555", margin: "0.4rem 0 0" }}>주소 검색을 열 수 없습니다. 도로명 주소를 직접 적어주세요.</p>}
           <label style={label} htmlFor="lo-addressDetail">상세주소 (동·호수){apartment && " *"}</label>
           <input {...field("addressDetail")} required={apartment} maxLength={90} placeholder="예: 101동 1001호" autoComplete="address-line2" />
+          {form.address && (
+            <p style={{ margin: "0.6rem 0 0", padding: "0.75rem 1rem", borderRadius: 10, background: "var(--mb-pink-50)", color: "#111", lineHeight: 1.5, wordBreak: "keep-all", overflowWrap: "anywhere" }}>
+              <b style={{ display: "block", fontSize: "0.85rem", color: "var(--mb-pink-700)" }}>이 주소로 보내드려요</b>
+              {fullAddress}
+            </p>
+          )}
           {searching && (
             <PostcodeModal
               onClose={() => setSearching(false)}

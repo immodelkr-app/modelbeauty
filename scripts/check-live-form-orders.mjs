@@ -3,7 +3,10 @@ import assert from "node:assert/strict";
 import { canStartLive, fixBroadcastDate, orderSlot, nowSlots, orderTimes, slotPhase, weekSlots, parseCover, parseReport, youtubeId } from "../src/lib/external-activity.ts";
 import { smsFailText } from "../src/lib/sms-error.ts";
 import { crewMonth, defaultPayDate, monthKey } from "../src/lib/crew-month.ts";
-import { depositUse, crewCustomer, needsShipAlert, settlementOf, shipBearers, suggestAmount, toSheetRows, withholdingOf } from "../src/lib/live-order-sheet.ts";
+import { depositUse, crewCustomer, isFullAddress, needsShipAlert, settlementOf, shipBearers, suggestAmount, toSheetRows, withholdingOf } from "../src/lib/live-order-sheet.ts";
+
+for (const a of ["(06236) 서울 강남구 테헤란로 152 (역삼동)", "경기 성남시 분당구 판교역로146번길 20 806동 503호", "서울 성동구 성수동2가 300-1", "충남 홍성군 홍북읍 신경리 12", "부산 중앙대로12번길 3"]) assert.ok(isFullAddress(a), a);
+for (const a of ["806동503호", "806동 503호", "101호", "서울", "힐스테이트806동 503호", "서울 강남구"]) assert.ok(!isFullAddress(a), a);
 
 const base = { activity_id: "A", product_name: "12번", option_text: "블랙 L", quantity: 1, phone: "01011112222", amount: null, paid_at: null, paid_method: null, shipped_at: null, canceled_at: null, payment: null, activity: { crew_label: "핸썸언니", scheduled_at: "2026-12-22T15:30:00Z" } };
 const at = (n) => `2026-12-22T10:0${n}:00Z`;

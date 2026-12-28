@@ -4,12 +4,13 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import PostcodeModal from "./PostcodeModal";
 
 const input: React.CSSProperties = { width: "100%", padding: "0.85rem 1rem", fontSize: "1rem", border: "1px solid #ccc", borderRadius: 10, boxSizing: "border-box", background: "#fff", color: "#111" };
 const label: React.CSSProperties = { display: "block", fontWeight: 600, margin: "1rem 0 0.4rem" };
 const button: React.CSSProperties = { width: "100%", marginTop: "1.25rem", padding: "1rem", fontSize: "1.05rem", fontWeight: 700, color: "#fff", background: "#7c3aed", border: 0, borderRadius: 12, cursor: "pointer" };
 
-const EMPTY = { productName: "", optionText: "", quantity: "1", name: "", depositorName: "", phone: "", address: "", wantsCard: false, consent: false, website: "" };
+const EMPTY = { productName: "", optionText: "", quantity: "1", name: "", depositorName: "", phone: "", address: "", addressDetail: "", wantsCard: false, consent: false, website: "" };
 
 export default function LiveOrderForm({ activityId, notice = "", manual = false, crewName, onSaved }: {
   activityId: string;
@@ -24,7 +25,11 @@ export default function LiveOrderForm({ activityId, notice = "", manual = false,
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState(false);
-  const field = (k: "productName" | "optionText" | "quantity" | "name" | "depositorName" | "phone" | "address") => ({
+  const [searching, setSearching] = useState(false);
+  const [apartment, setApartment] = useState(false); // 아파트는 동·호수 필수
+  const [typing, setTyping] = useState(false); // 주소 검색이 안 열리면 직접 입력
+  const search = () => { if (!typing) setSearching(true); };
+  const field = (k: "productName" | "optionText" | "quantity" | "name" | "depositorName" | "phone" | "address" | "addressDetail") => ({
     id: `lo-${k}`,
     style: input,
     value: form[k],
@@ -33,13 +38,14 @@ export default function LiveOrderForm({ activityId, notice = "", manual = false,
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (!form.address.trim()) return setError("주소 검색을 눌러 배송받을 주소를 선택해주세요.");
     setBusy(true);
     setError("");
     try {
       const res = await fetch(manual ? "/api/admin/live-orders" : "/api/live-order", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...form, quantity: Number(form.quantity), activityId }),
+        body: JSON.stringify({ ...form, address: `${form.address} ${form.addressDetail}`.trim(), quantity: Number(form.quantity), activityId }),
       });
       const d = await res.json();
       if (!d.success) return setError(d.error);
@@ -90,7 +96,32 @@ export default function LiveOrderForm({ activityId, notice = "", manual = false,
       <label style={label} htmlFor="lo-phone">휴대폰 번호 *</label>
       <input {...field("phone")} type="tel" required maxLength={20} placeholder="01012345678" autoComplete={manual ? "off" : "tel"} />
       <label style={label} htmlFor="lo-address">배송받을 주소 *</label>
-      <input {...field("address")} required maxLength={300} placeholder="동·호수까지 적어주세요" autoComplete={manual ? "off" : "street-address"} />
+      {manual ? (
+        <input {...field("address")} required maxLength={300} placeholder="도로명 주소와 동·호수" autoComplete="off" />
+      ) : (
+        <>
+          <div style={{ display: "flex", gap: "0.5rem" }}>
+            <input {...field("address")} readOnly={!typing} onClick={search} maxLength={200} placeholder={typing ? "도로명 주소와 건물 이름" : "주소를 검색해주세요"} style={{ ...input, flex: 1, minWidth: 0 }} />
+            {!typing && <button type="button" onClick={search} style={{ ...button, width: "auto", margin: 0, padding: "0 1rem", fontSize: "1rem", whiteSpace: "nowrap" }}>주소 검색</button>}
+          </div>
+          {form.address && !typing && <p style={{ fontSize: "0.9rem", color: "#555", margin: "0.4rem 0 0" }}>{form.address}</p>}
+          {typing && <p role="status" style={{ fontSize: "0.9rem", color: "#555", margin: "0.4rem 0 0" }}>주소 검색을 열 수 없습니다. 도로명 주소를 직접 적어주세요.</p>}
+          <label style={label} htmlFor="lo-addressDetail">상세주소 (동·호수){apartment && " *"}</label>
+          <input {...field("addressDetail")} required={apartment} maxLength={90} placeholder="예: 101동 1001호" autoComplete="address-line2" />
+          {searching && (
+            <PostcodeModal
+              onClose={() => setSearching(false)}
+              onFail={() => { setSearching(false); setTyping(true); }}
+              onSelect={(address, isApartment) => {
+                setForm((f) => ({ ...f, address }));
+                setApartment(isApartment);
+                setError("");
+                setSearching(false);
+              }}
+            />
+          )}
+        </>
+      )}
 
       <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
         <legend style={label}>결제방법 *</legend>

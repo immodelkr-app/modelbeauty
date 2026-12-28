@@ -5,6 +5,7 @@
 
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 import { openActivities, parseOrder } from "@/lib/live-form-orders";
+import { isFullAddress } from "@/lib/live-order-sheet";
 
 const fail = (error: string, status = 400) => Response.json({ success: false, error }, { status });
 
@@ -15,6 +16,7 @@ export async function POST(request: Request) {
 
     const { data, error: invalid } = parseOrder(body);
     if (!data) return fail(invalid);
+    if (!isFullAddress(data.address)) return fail("주소 검색으로 도로명 주소를 선택하고 동·호수를 적어주세요.");
     if (body.consent !== true) return fail("개인정보 수집·이용에 동의해주세요.");
 
     const admin = createSupabaseAdmin();

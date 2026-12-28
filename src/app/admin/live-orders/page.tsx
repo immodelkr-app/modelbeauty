@@ -9,7 +9,7 @@ import { useCallback, useEffect, useState } from "react";
 import LiveOrderForm from "@/components/live/LiveOrderForm";
 import ShipForm from "@/components/live/ShipForm";
 import { CARRIER_CODES } from "@/lib/sweettracker";
-import { SHIP_FEE, isPaid, isReturned, kstDate, shipBearers, suggestAmount } from "@/lib/live-order-sheet";
+import { SHIP_FEE, isFullAddress, isPaid, isReturned, kstDate, shipBearers, suggestAmount } from "@/lib/live-order-sheet";
 import type { FormOrder } from "@/lib/live-form-orders";
 
 const CARD_MIN = 100_000;
@@ -63,7 +63,7 @@ export default function AdminLiveOrdersPage() {
     groups.set(key, [...(groups.get(key) ?? []), o]);
   }
 
-  async function act(list: FormOrder[], action: string, extra: { method?: "cash" | "card"; activityId?: string; carrierCode?: string; trackingNo?: string } = {}, question?: string) {
+  async function act(list: FormOrder[], action: string, extra: { method?: "cash" | "card"; activityId?: string; address?: string; carrierCode?: string; trackingNo?: string } = {}, question?: string) {
     if (question && !confirm(question)) return;
     setBusy(true);
     try {
@@ -82,6 +82,11 @@ export default function AdminLiveOrdersPage() {
     } finally {
       setBusy(false);
     }
+  }
+
+  function editAddress(list: FormOrder[]) {
+    const address = prompt(`${list[0].customer_name}님의 배송지를 고쳐주세요.${list.length > 1 ? ` (주문 ${list.length}건에 함께 적용)` : ""}`, list[0].address)?.trim();
+    if (address) act(list, "address", { address });
   }
 
   async function saveNotice() {
@@ -167,6 +172,7 @@ export default function AdminLiveOrdersPage() {
         const total = open.reduce((t, o) => t + (amountOf(o) ?? 0), 0);
         const ready = open.length > 0 && open.every((o) => amountOf(o));
         const toShip = list.filter((o) => !o.canceled_at && isPaid(o) && !o.shipped_at);
+        const editable = list.filter((o) => !o.canceled_at && !o.shipped_at);
         const wantsCard = open.some((o) => o.wants_card);
         const cardOrder = wantsCard && total >= CARD_MIN; // 카드로 받을 주문: 입금 안내를 보내면 현금을 내라는 뜻으로 오해한다
         return (
@@ -176,7 +182,9 @@ export default function AdminLiveOrdersPage() {
               {wantsCard && <span className="admin-badge admin-badge-purple">카드 희망</span>}
             </div>
             <div style={{ color: "#6b7280", fontSize: "0.85rem" }}>
-              {[...new Set(list.map((o) => o.address))].join(" / ")}<br />
+              {[...new Set(list.map((o) => o.address))].join(" / ")}{" "}
+              {editable.some((o) => !isFullAddress(o.address)) && <span className="admin-badge admin-badge-red">주소 확인 필요</span>}{" "}
+              {editable.length > 0 && <button className="admin-btn admin-btn-ghost admin-btn-sm" disabled={busy} onClick={() => editAddress(editable)}>주소 수정</button>}<br />
               {kstDate(c.activity.scheduled_at)} {c.activity.crew_label} · {c.activity.title}
             </div>
             {list.map((o) => (

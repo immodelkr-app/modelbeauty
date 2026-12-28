@@ -2,7 +2,7 @@
 // GET   /api/admin/live-orders?month=YYYY-MM — 그 달 방송의 주문서 목록 (1년 지난 방송은 보여주지 않음)
 // POST  /api/admin/live-orders — 문자로 받은 주문 대신 입력 { activityId, ...주문 }
 // PATCH /api/admin/live-orders — { action, items: [{ id, amount? }] }
-//   pay(method) 입금·결제완료 / send_card 카드 링크 문자 / send_cash 입금 안내 문자 / ship(carrierCode, trackingNo, 없으면 직접 전달) / unship / undo_pay / cancel / move(activityId, 입금 전 다른 방송으로) / return(발송 후 반품)
+//   pay(method) 입금·결제완료 / send_card 카드 링크 문자 / send_cash 입금 안내 문자 / ship(carrierCode, trackingNo, 없으면 직접 전달) / unship / undo_pay / cancel / move(activityId, 입금 전 다른 방송으로) / address(address, 발송 전 배송지 수정) / return(발송 후 반품)
 // ============================================================
 
 import { after } from "next/server";
@@ -119,6 +119,13 @@ export async function PATCH(request: Request) {
       if (orders.some((o) => !isPaid(o) || o.canceled_at)) return fail("입금완료된 주문만 발송 처리할 수 있습니다.");
       if (action === "ship" && orders.some((o) => o.shipped_at)) return fail("이미 발송 처리된 주문입니다. 새로고침해주세요.", 409);
       return await update({ shipped_at: action === "ship" ? now : null, carrier_code: null, tracking_no: null });
+    }
+    if (action === "address") {
+      const address = typeof body.address === "string" ? body.address.trim() : "";
+      if (!address || address.length > 300) return fail("주소를 300자 이내로 입력해주세요.");
+      const { data: saved, error: sErr } = await admin.from("live_form_orders").update({ address }).in("id", ids).is("shipped_at", null).is("canceled_at", null).select("id");
+      if (sErr) throw sErr;
+      return saved.length === ids.length ? Response.json({ success: true }) : fail("이미 발송했거나 취소된 주문이 있습니다. 새로고침해주세요.", 409);
     }
     if (action === "undo_pay") {
       if (orders.some((o) => o.payment?.status === "paid")) return fail("카드 링크로 결제된 주문은 개인결제 메뉴에서 환불해주세요.");

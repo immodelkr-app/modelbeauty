@@ -132,6 +132,9 @@ export type AppOrder = {
 // 방송날짜는 한국 날짜 — 서버(UTC)에서도 KST로 맞춘다
 export const kstDate = (iso: string) => new Date(Date.parse(iso) + 9 * 3600_000).toISOString().slice(0, 10);
 
+/** 배송 가능한 주소인지: 도로명·동 이름 뒤에 번지가 있어야 한다 ("806동503호"처럼 동·호수만 적으면 false) */
+export const isFullAddress = (address: string) => /[가-힣](로|길|동|리|가)\s*\S*\d/.test(address);
+
 const linkPaid = (o: AppOrder) => o.payment?.status === "paid";
 export const isPaid = (o: AppOrder) => !!o.paid_at || linkPaid(o);
 

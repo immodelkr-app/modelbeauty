@@ -161,6 +161,7 @@ export async function PATCH(request: Request) {
     const sms = action !== "pay";
     if (sms && new Set(orders.map((o) => `${o.activity_id}|${o.phone}`)).size > 1) return fail("같은 고객의 주문끼리만 보낼 수 있습니다.");
     if (action === "send_card" && total < CARD_MIN) return fail("카드결제는 10만원 이상부터 가능합니다.");
+    if (action === "send_cash" && total >= CARD_MIN && orders.some((o) => o.wants_card)) return fail("카드 결제를 원한 고객입니다. 카드 링크를 보내주세요.");
     const notice = action === "send_cash" ? await orderNotice(admin) : "";
     if (action === "send_cash" && !notice) return fail("입금 계좌 안내를 먼저 저장해주세요.");
 

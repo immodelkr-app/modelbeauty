@@ -87,7 +87,7 @@ export default async function LiveOrderPickPage({ searchParams }: { searchParams
                 <span style={{ display: "block", fontSize: "0.9rem" }}>{s.time}</span>
                 <b style={{ display: "block", marginTop: "0.25rem", fontSize: "0.9rem" }}>{s.until}까지 주문</b>
               </span>
-              <Link href={`/live-order?b=${s.id}`} aria-label={`${s.name} 방송 주문하기`} style={{ flexShrink: 0, padding: "0.9rem 1.1rem", borderRadius: 12, background: on ? "#fff" : "#7c3aed", color: on ? "#5b21b6" : "#fff", fontSize: "1.05rem", fontWeight: 800, textDecoration: "none" }}>주문하기</Link>
+              <Link href={`/live-order?b=${s.id}`} aria-label={`${s.name} 방송 주문하기`} style={{ flexShrink: 0, padding: "0.9rem 1.1rem", borderRadius: 12, background: on ? "#fff" : "var(--mb-gradient)", color: on ? "#5b21b6" : "#fff", fontSize: "1.05rem", fontWeight: 800, textDecoration: "none" }}>주문하기</Link>
             </li>
           );
         })}

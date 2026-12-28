@@ -8,7 +8,7 @@ import PostcodeModal from "./PostcodeModal";
 
 const input: React.CSSProperties = { width: "100%", padding: "0.85rem 1rem", fontSize: "1rem", border: "1px solid #ccc", borderRadius: 10, boxSizing: "border-box", background: "#fff", color: "#111" };
 const label: React.CSSProperties = { display: "block", fontWeight: 600, margin: "1rem 0 0.4rem" };
-const button: React.CSSProperties = { width: "100%", marginTop: "1.25rem", padding: "1rem", fontSize: "1.05rem", fontWeight: 700, color: "#fff", background: "#7c3aed", border: 0, borderRadius: 12, cursor: "pointer" };
+const button: React.CSSProperties = { width: "100%", marginTop: "1.25rem", padding: "1rem", fontSize: "1.05rem", fontWeight: 700, color: "#fff", background: "var(--mb-gradient)", border: 0, borderRadius: 12, cursor: "pointer" };
 
 const EMPTY = { productName: "", optionText: "", quantity: "1", name: "", depositorName: "", phone: "", address: "", addressDetail: "", wantsCard: false, consent: false, website: "" };
 
@@ -123,7 +123,7 @@ export default function LiveOrderForm({ activityId, notice = "", manual = false,
         </>
       )}
 
-      <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
+      <fieldset style={{ border: 0, padding: 0, margin: "1.25rem 0 0" }}>
         <legend style={label}>결제방법 *</legend>
         {[[false, "현금 입금"], [true, "카드 희망"]].map(([v, text]) => (
           <label key={String(v)} style={{ marginRight: "1.5rem", fontSize: "1rem" }}>

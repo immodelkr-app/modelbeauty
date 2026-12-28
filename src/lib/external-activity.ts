@@ -45,16 +45,17 @@ export function orderSlot<T extends Slot>(slots: T[], now = Date.now()): T | und
   const open = slots.filter((s) => takesOrders(s, now)).sort((a, b) => Date.parse(a.scheduled_at) - Date.parse(b.scheduled_at));
   return open.findLast((s) => Date.parse(s.scheduled_at) <= now) ?? open[0];
 }
-/** 통합 주문서에 띄울 방송: 출연 크루 구성마다 하나, 이미 시작했거나 오늘 시작하는 방송만 (방송 시각 순) */
-export function todaySlots<T extends Slot & { crew_ids: string[] }>(slots: T[], now = Date.now()): T[] {
-  const today = seoulDate(new Date(now).toISOString());
+/** 고객 화면의 방송 상태 (등록된 방송 시간 기준) */
+export const slotPhase = (s: Slot, now = Date.now()): "soon" | "live" | "ended" => (now < Date.parse(s.scheduled_at) ? "soon" : now < slotEnd(s) ? "live" : "ended");
+/** 통합 주문서에서 지금 주문받는 방송: 출연 크루 구성마다 하나, 시작 10분 전부터. 끝난 방송은 아래로, 나머지는 방송 시각 순 */
+export function nowSlots<T extends Slot & { crew_ids: string[] }>(slots: T[], now = Date.now()): T[] {
   const groups = new Map<string, T[]>();
   for (const s of slots) {
-    if (Date.parse(s.scheduled_at) > now && seoulDate(s.scheduled_at) !== today) continue;
+    if (Date.parse(s.scheduled_at) - 600_000 > now) continue;
     const key = [...s.crew_ids].sort().join();
     groups.set(key, [...(groups.get(key) ?? []), s]);
   }
-  return [...groups.values()].flatMap((g) => orderSlot(g, now) ?? []).sort((a, b) => Date.parse(a.scheduled_at) - Date.parse(b.scheduled_at));
+  return [...groups.values()].flatMap((g) => orderSlot(g, now) ?? []).sort((a, b) => Number(slotPhase(a, now) === "ended") - Number(slotPhase(b, now) === "ended") || Date.parse(a.scheduled_at) - Date.parse(b.scheduled_at));
 }
 /** 통합 주문서의 예정 방송 안내: 오늘부터 7일 뒤까지 아직 시작하지 않은 방송 (방송 시각 순) */
 export const weekSlots = <T extends Slot>(slots: T[], now = Date.now()): T[] =>

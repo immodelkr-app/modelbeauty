@@ -15,7 +15,7 @@ export const metadata: Metadata = {
 
 export default function LiveOrderLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div style={{ maxWidth: 480, margin: "1.5rem auto", padding: "1.5rem", background: "#fff", color: "#111", borderRadius: 16, boxShadow: "0 6px 24px rgba(0,0,0,0.06)" }}>
+    <div className="live-order-sheet" style={{ maxWidth: 480, margin: "1.5rem auto", padding: "1.5rem 1.1rem", background: "#fff", color: "#111", borderRadius: 16, boxShadow: "0 6px 24px rgba(0,0,0,0.06)" }}>
       <h1 style={{ fontSize: "1.35rem", margin: 0 }}>{TITLE}</h1>
       {children}
     </div>

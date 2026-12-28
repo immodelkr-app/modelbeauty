@@ -1,6 +1,6 @@
 // ============================================================
 // GET  /api/admin/personal-payments — 개인결제 링크 목록 (관리자 전용)
-// POST /api/admin/personal-payments — 개인결제 링크 생성 { title, amount, pointRatio?, adminMemo? }
+// POST /api/admin/personal-payments — 개인결제 링크 생성 { title, amount, adminMemo? }, 카드 결제만
 // ============================================================
 
 import { requireStaff } from "@/lib/auth-admin";
@@ -31,17 +31,13 @@ export async function POST(request: Request) {
 
   try {
     const body = await request.json();
-    const { pointRatio = 0, adminMemo } = body as { pointRatio?: number; adminMemo?: string };
+    const { adminMemo } = body as { adminMemo?: string };
     const { data: valid, error: invalid } = parsePersonalPayment(body);
     if (!valid) return Response.json({ success: false, error: invalid }, { status: 400 });
 
-    if (!Number.isInteger(pointRatio) || pointRatio < 0 || pointRatio > 100) {
-      return Response.json({ success: false, error: "포인트 사용 한도가 올바르지 않습니다." }, { status: 400 });
-    }
-
     const { data, error } = await createSupabaseAdmin()
       .from("personal_payments")
-      .insert({ ...valid, point_ratio: pointRatio, admin_memo: adminMemo?.trim().slice(0, 500) || null })
+      .insert({ ...valid, point_ratio: 0, admin_memo: adminMemo?.trim().slice(0, 500) || null })
       .select("*")
       .single();
     if (error) throw error;

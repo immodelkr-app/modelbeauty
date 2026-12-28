@@ -41,7 +41,7 @@ const fmt = (s: string) => new Date(s).toLocaleString("ko-KR", { dateStyle: "sho
 export default function AdminPersonalPaymentsPage() {
   const [items, setItems] = useState<PersonalPayment[]>([]);
   const [loading, setLoading] = useState(true);
-  const [form, setForm] = useState({ title: "", amount: "", pointRatio: 0, adminMemo: "" });
+  const [form, setForm] = useState({ title: "", amount: "", adminMemo: "" });
   const [saving, setSaving] = useState(false);
   const [ratios, setRatios] = useState<Record<string, number>>({}); // 낙찰자에게 보낼 때 고른 포인트 한도
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -77,7 +77,7 @@ export default function AdminPersonalPaymentsPage() {
     const d = await res.json();
     setSaving(false);
     if (!d.success) return alert(d.error);
-    setForm({ title: "", amount: "", pointRatio: 0, adminMemo: "" });
+    setForm({ title: "", amount: "", adminMemo: "" });
     await load();
     copy(d.data.id);
   }
@@ -139,17 +139,6 @@ export default function AdminPersonalPaymentsPage() {
                 placeholder="59000"
                 required
               />
-            </div>
-            <div className="admin-field">
-              <label className="admin-label" htmlFor="pp-pointRatio">포인트 사용 한도</label>
-              <select
-                id="pp-pointRatio"
-                className="admin-input"
-                value={form.pointRatio}
-                onChange={(e) => setForm({ ...form, pointRatio: Number(e.target.value) })}
-              >
-                {POINT_OPTIONS.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
-              </select>
             </div>
             <div className="admin-field">
               <label className="admin-label" htmlFor="pp-adminMemo">관리자 메모 (고객에겐 안 보임, 선택)</label>

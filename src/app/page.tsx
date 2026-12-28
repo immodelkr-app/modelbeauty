@@ -16,7 +16,7 @@ import HeroCountdown from "@/components/home/HeroCountdown";
 import ShortsStrip from "@/components/home/ShortsStrip";
 import { StarRatingDisplay } from "@/components/trials/StarRating";
 import { campaignBadge, type RecruitSettings } from "@/lib/recruit-form";
-import { getLatestShorts, YOUTUBE_CHANNEL_URL, type YoutubeVideo } from "@/lib/youtube";
+import { getLatestShorts, type YoutubeVideo } from "@/lib/youtube";
 import { getModelBeautyInstagramPosts, type InstagramPost } from "@/lib/instagram";
 import type { Category, Product, TrialReview } from "@/types";
 
@@ -507,14 +507,6 @@ export default async function HomePage() {
                 <p className="section-eyebrow">Shorts</p>
                 <h2 className="section-title">▶ 라이브 숏츠</h2>
               </div>
-              <a
-                href={`${YOUTUBE_CHANNEL_URL}/shorts`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="section-link"
-              >
-                전체 보기 →
-              </a>
             </div>
             <ShortsStrip videos={shorts} />
           </section>
@@ -528,14 +520,6 @@ export default async function HomePage() {
                 <p className="section-eyebrow">Instagram</p>
                 <h2 className="section-title">📷 아임모델 라이브 인스타그램</h2>
               </div>
-              <a
-                href="https://www.instagram.com/im_modelbeauty"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="section-link"
-              >
-                계정 바로가기 →
-              </a>
             </div>
             <div className="instagram-grid">
               {instagramPosts.map((post) => (

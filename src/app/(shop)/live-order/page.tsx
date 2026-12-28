@@ -26,14 +26,14 @@ export default async function LiveOrderPickPage({ searchParams }: { searchParams
   const week = weekSlots(open).map(show).filter((a) => !slots.some((s) => s.id === a.id));
   const picked = (slots.length ? slots : week).find((s) => s.id === b);
   const upcoming = week.find((s) => s.id === b);
-  const noLogin = <p style={{ margin: "0.5rem 0 0", color: "#555", fontSize: "0.95rem" }}>로그인 없이 주문할 수 있어요.</p>;
+  const noLogin = <p style={{ margin: "0.25rem 0 0", color: "#666", fontSize: "0.95rem" }}>로그인 없이 주문할 수 있어요.</p>;
 
   if (picked) {
     return (
       <>
         {noLogin}
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginTop: "0.75rem", padding: "0.75rem 1rem", background: "#f5f3ff", borderRadius: 12 }}>
-          <span><b style={{ fontSize: "1.15rem", color: "#6d28d9" }}>{picked.name}</b><b style={{ display: "block", fontSize: "1rem" }}>{picked.date}</b><span style={{ fontSize: "0.9rem", color: "#555" }}>{picked.time} 방송</span></span>
+          <span><b style={{ display: "block", fontSize: "1.3rem", fontWeight: 800, letterSpacing: "-0.02em", color: "#5b21b6" }}>{picked.name}</b><span style={{ display: "block", fontSize: "0.9rem", color: "#555" }}>{picked.date}</span><span style={{ display: "block", fontSize: "0.9rem", color: "#555" }}>{picked.time}</span></span>
           <Link href="/live-order" style={{ flexShrink: 0, padding: "0.5rem 0.75rem", border: "1px solid #c4b5fd", borderRadius: 10, background: "#fff", color: "#6d28d9", fontSize: "0.9rem", fontWeight: 700 }}>방송 바꾸기</Link>
         </div>
         <LiveOrderForm key={picked.id} activityId={picked.id} notice={notice} crewName={picked.name} />
@@ -42,18 +42,18 @@ export default async function LiveOrderPickPage({ searchParams }: { searchParams
   }
   const closed = b && <p role="alert" style={{ color: "#b45309", margin: "0.75rem 0 0" }}>{upcoming ? `${upcoming.name} 방송은 아직 시작 전입니다. 지금 방송을 확인해주세요.` : "선택하신 방송은 주문이 마감되었습니다."}</p>;
   const schedule = week.length > 0 && (
-    <section style={{ marginTop: "1.5rem" }}>
-      <h2 style={{ fontSize: "1.05rem", margin: "0 0 0.5rem" }}>방송 예정</h2>
+    <section style={{ marginTop: "1.75rem" }}>
+      <h2 style={{ fontSize: "1.1rem", fontWeight: 800, letterSpacing: "-0.02em", margin: "0 0 0.5rem" }}>방송 예정</h2>
       <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
         {week.map((a) => (
           <li key={a.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "0.8rem 0", borderTop: "1px solid #eee" }}>
             <span>
-              <b style={{ display: "block" }}>{a.date}</b>
+              <b style={{ display: "block", fontSize: "1.1rem" }}>{a.name}</b>
+              <span style={{ display: "block", fontSize: "0.9rem", color: "#555" }}>{a.date}</span>
               <span style={{ display: "block", fontSize: "0.9rem", color: "#555" }}>{a.time}</span>
-              <b style={{ color: "#6d28d9" }}>{a.name}</b>
             </span>
             {slots.length ? (
-              <span style={{ flexShrink: 0, fontSize: "0.9rem", color: "#555" }}>방송 예정</span>
+              <span style={{ flexShrink: 0, padding: "0.25rem 0.7rem", borderRadius: 999, background: "#f3f4f6", fontSize: "0.85rem", color: "#555" }}>방송 예정</span>
             ) : (
               <Link href={`/live-order?b=${a.id}`} aria-label={`${a.date} ${a.name} 방송 미리 주문`} style={{ flexShrink: 0, padding: "0.75rem 1.1rem", border: "1px solid #c4b5fd", borderRadius: 12, background: "#fff", color: "#6d28d9", fontWeight: 700, textDecoration: "none" }}>미리 주문</Link>
             )}
@@ -67,7 +67,7 @@ export default async function LiveOrderPickPage({ searchParams }: { searchParams
       <>
         {week.length > 0 && noLogin}
         {closed}
-        <p style={{ marginTop: "1rem" }}>{week.length ? "지금 진행 중인 방송은 없습니다. 예정된 방송을 골라 미리 주문할 수 있어요." : "지금은 주문을 받는 방송이 없습니다. 방송하는 날 다시 열어주세요."}</p>
+        <p style={{ marginTop: "1rem", padding: "0.85rem 1rem", borderRadius: 12, background: "#f5f3ff", fontSize: "0.95rem", lineHeight: 1.55, wordBreak: "keep-all" }}>{week.length ? "지금 진행 중인 방송은 없습니다. 예정된 방송을 골라 미리 주문할 수 있어요." : "지금은 주문을 받는 방송이 없습니다. 방송하는 날 다시 열어주세요."}</p>
         {schedule}
       </>
     );
@@ -76,18 +76,21 @@ export default async function LiveOrderPickPage({ searchParams }: { searchParams
       {noLogin}
       {closed}
       <ul style={{ listStyle: "none", margin: "1rem 0 0", padding: 0, display: "grid", gap: "0.75rem" }}>
-        {slots.map((s) => (
-          <li key={s.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "1rem", border: "2px solid #c4b5fd", borderRadius: 14, background: "#faf5ff" }}>
-            <span>
-              <b style={{ display: "block", fontSize: "0.9rem", color: s.phase === "ended" ? "#555" : "#dc2626" }}>{{ live: "🔴 지금 방송 중", soon: "곧 방송 시작", ended: "방송 종료" }[s.phase]}</b>
-              <b style={{ display: "block", fontSize: "1.25rem", color: "#6d28d9" }}>{s.name}</b>
-              <b style={{ display: "block" }}>{s.date}</b>
-              <span style={{ display: "block", fontSize: "0.9rem" }}>{s.time}</span>
-              <span style={{ display: "block", fontSize: "0.9rem", color: "#555" }}>{s.until}까지 주문</span>
-            </span>
-            <Link href={`/live-order?b=${s.id}`} aria-label={`${s.name} 방송 주문하기`} style={{ flexShrink: 0, padding: "0.75rem 1.1rem", borderRadius: 12, background: "#7c3aed", color: "#fff", fontWeight: 700, textDecoration: "none" }}>주문하기</Link>
-          </li>
-        ))}
+        {slots.map((s) => {
+          const on = s.phase !== "ended"; // 방송 중(곧 시작 포함)은 진한 카드, 끝난 방송은 연한 카드
+          return (
+            <li key={s.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "1.1rem 1rem", borderRadius: 16, ...(on ? { background: "linear-gradient(135deg, #5b21b6, #7c3aed)", color: "#fff" } : { background: "#f5f3ff", color: "#111" }) }}>
+              <span>
+                <b style={{ display: "inline-block", padding: "0.15rem 0.6rem", borderRadius: 999, background: on ? "#dc2626" : "#6b7280", color: "#fff", fontSize: "0.8rem" }}>{{ live: "● 지금 방송 중", soon: "곧 방송 시작", ended: "방송 종료" }[s.phase]}</b>
+                <b style={{ display: "block", margin: "0.35rem 0 0.15rem", fontSize: "1.5rem", fontWeight: 800, letterSpacing: "-0.03em", lineHeight: 1.25 }}>{s.name}</b>
+                <span style={{ display: "block", fontSize: "0.9rem" }}>{s.date}</span>
+                <span style={{ display: "block", fontSize: "0.9rem" }}>{s.time}</span>
+                <b style={{ display: "block", marginTop: "0.25rem", fontSize: "0.9rem" }}>{s.until}까지 주문</b>
+              </span>
+              <Link href={`/live-order?b=${s.id}`} aria-label={`${s.name} 방송 주문하기`} style={{ flexShrink: 0, padding: "0.9rem 1.1rem", borderRadius: 12, background: on ? "#fff" : "#7c3aed", color: on ? "#5b21b6" : "#fff", fontSize: "1.05rem", fontWeight: 800, textDecoration: "none" }}>주문하기</Link>
+            </li>
+          );
+        })}
       </ul>
       {schedule}
     </>

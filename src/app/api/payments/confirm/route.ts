@@ -8,7 +8,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { confirmPayment, cancelPayment } from "@/lib/tosspayments";
 import { deductPoints, rewardPoints, useCoupon } from "@/lib/core-auth";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
-import { notifyAdminPayment } from "@/lib/kakao-friendtalk";
+import { notifyAdminPayment } from "@/lib/crew-notify";
 
 export async function POST(request: NextRequest) {
   const supabase = createSupabaseAdmin();

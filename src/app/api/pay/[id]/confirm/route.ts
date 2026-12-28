@@ -8,7 +8,7 @@ import { notifyCrewToShip } from "@/lib/live-order-ship";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 import { deductPoints, rewardPoints } from "@/lib/core-auth";
 import { cancelPayment, confirmPayment } from "@/lib/tosspayments";
-import { notifyAdminPayment } from "@/lib/kakao-friendtalk";
+import { notifyAdminPayment } from "@/lib/crew-notify";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

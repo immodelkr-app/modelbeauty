@@ -2,7 +2,7 @@
 
 import type { createSupabaseAdmin } from "@/lib/supabase/server";
 import { sendPushToTokens } from "@/lib/fcm";
-import { sendFriendTalkBulk } from "@/lib/kakao-friendtalk";
+import { normalizePhone, sendFriendTalkBulk } from "@/lib/kakao-friendtalk";
 
 type Admin = ReturnType<typeof createSupabaseAdmin>;
 export type CrewNotifyVia = "push" | "kakao" | "sms";
@@ -96,6 +96,21 @@ export async function sendSms(phones: string[], text: string): Promise<number> {
   const { SolapiMessageService } = await import("solapi");
   const res = await new SolapiMessageService(apiKey, apiSecret).send(phones.map((to) => ({ to, from, text })));
   return phones.length - (res.failedMessageList?.length ?? 0);
+}
+
+/**
+ * 결제 완료 시 운영자에게 일반 문자 (친구톡은 대체 문자까지 "(광고)"로 표시되어 쓰지 않는다).
+ * 수신번호는 ADMIN_NOTIFY_PHONE 환경변수 — 공개 저장소라 코드에 번호를 적지 않는다.
+ * 실패해도 결제 흐름을 막지 않도록 예외를 삼킨다.
+ */
+export async function notifyAdminPayment(text: string): Promise<void> {
+  const phone = normalizePhone(process.env.ADMIN_NOTIFY_PHONE ?? "");
+  if (!phone) return;
+  try {
+    await sendSms([phone], text);
+  } catch (err) {
+    console.error("[notifyAdminPayment]", err);
+  }
 }
 
 /** 크루들에게 한 채널로 발송. 반환: 받은 크루 수 / 대상 크루 수 */

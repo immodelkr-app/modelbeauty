@@ -40,7 +40,7 @@ export default function CrewTabBar() {
           const active = path === t.href;
           return (
             <Link key={t.href} href={t.href} aria-current={active ? "page" : undefined}
-              style={{ flex: 1, minHeight: 60, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 2, fontSize: "0.72rem", fontWeight: active ? 700 : 500, color: active ? "#7c3aed" : "#4b5563", textDecoration: "none" }}>
+              style={{ flex: 1, minHeight: 60, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 2, fontSize: "0.72rem", fontWeight: active ? 700 : 500, color: active ? "var(--mb-pink-600)" : "#4b5563", textDecoration: "none" }}>
               <span aria-hidden="true" style={{ fontSize: "1.2rem", lineHeight: 1 }}>{t.icon}</span>
               {t.label}
             </Link>

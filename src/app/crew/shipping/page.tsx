@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import ShipForm from "@/components/live/ShipForm";
+import { isFullAddress } from "@/lib/live-order-sheet";
 import { CARRIER_CODES } from "@/lib/sweettracker";
 
 interface Order {
@@ -23,6 +24,7 @@ interface Order {
 }
 
 const card: React.CSSProperties = { background: "#fff", borderRadius: 16, padding: "1rem", boxShadow: "0 1px 3px rgba(0,0,0,0.06)", marginBottom: "0.75rem", color: "#111827" };
+const phoneText = (p: string) => p.replace(/^(\d{3})(\d{3,4})(\d{4})$/, "$1-$2-$3");
 const day = (iso: string) => new Date(iso).toLocaleDateString("ko-KR", { month: "long", day: "numeric" });
 
 export default function CrewShippingPage() {
@@ -93,16 +95,24 @@ export default function CrewShippingPage() {
             const o = list[0];
             return (
               <article key={key} style={card}>
-                <p style={{ margin: 0, fontSize: "0.82rem", color: "#6b7280" }}>{day(o.broadcast.scheduled_at)} · {o.broadcast.title}</p>
-                <p style={{ margin: "0.4rem 0 0", fontSize: "1.05rem" }}><b>{o.customer.name}</b> · {o.customer.phone}</p>
-                <p style={{ margin: "0.2rem 0 0.5rem", userSelect: "all" }}>{[...new Set(list.map((x) => x.customer.address))].join(" / ")}</p>
-                <ul style={{ margin: 0, paddingLeft: "1.1rem", listStyle: "disc" }}>
-                  {list.map((x) => <li key={x.id}><b>{x.product_name}</b> {x.option_text} × {x.quantity}</li>)}
+                <p style={{ margin: 0, fontSize: "0.8rem", color: "#6b7280", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{day(o.broadcast.scheduled_at)} 방송 · {o.broadcast.title}</p>
+                <ul style={{ margin: "0.4rem 0 0.75rem", padding: 0, listStyle: "none" }}>
+                  {list.map((x) => (
+                    <li key={x.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12, padding: "0.15rem 0", fontSize: "1.1rem", lineHeight: 1.4 }}>
+                      <span style={{ minWidth: 0, overflowWrap: "anywhere" }}><b>{x.product_name}</b> {x.option_text}</span>
+                      <b style={{ flexShrink: 0 }}>{x.quantity}개</b>
+                    </li>
+                  ))}
                 </ul>
+                <div style={{ padding: "0.75rem 0.9rem", borderRadius: 12, background: "#f6f6f8", fontSize: "0.95rem", lineHeight: 1.5 }}>
+                  <p style={{ margin: 0, display: "flex", justifyContent: "space-between", gap: 12 }}><b>{o.customer.name}</b><span style={{ flexShrink: 0 }}>{phoneText(o.customer.phone)}</span></p>
+                  <p style={{ margin: "0.2rem 0 0", color: "#374151", userSelect: "all", wordBreak: "keep-all", overflowWrap: "anywhere" }}>{[...new Set(list.map((x) => x.customer.address))].join(" / ")}</p>
+                  {!shipped && list.some((x) => !isFullAddress(x.customer.address)) && <p style={{ margin: "0.35rem 0 0", fontSize: "0.85rem", fontWeight: 700, color: "#b45309", wordBreak: "keep-all" }}>주소가 부족합니다. 보내기 전에 관리자에게 확인해주세요.</p>}
+                </div>
                 {shipped && (
-                  <p style={{ margin: "0.6rem 0 0", color: "#15803d", fontWeight: 700 }}>
-                    {o.tracking_no ? `${CARRIER_CODES[o.carrier_code ?? ""] ?? ""} ${o.tracking_no}` : "송장 없이 발송"} · {day(o.shipped_at!)}{" "}
-                    <button onClick={() => setEditing(editing === key ? "" : key)} style={{ marginLeft: 6, border: "1px solid #d1d5db", borderRadius: 8, background: "#fff", color: "#374151", padding: "0.3rem 0.6rem", cursor: "pointer" }}>{editing === key ? "닫기" : "수정"}</button>
+                  <p style={{ margin: "0.75rem 0 0", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, fontSize: "0.95rem", color: "#15803d", fontWeight: 700 }}>
+                    <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>{o.tracking_no ? `${CARRIER_CODES[o.carrier_code ?? ""] ?? ""} ${o.tracking_no}` : "송장 없이 발송"}<span style={{ display: "block", fontSize: "0.8rem", fontWeight: 500, color: "#6b7280" }}>{day(o.shipped_at!)} 발송</span></span>
+                    <button onClick={() => setEditing(editing === key ? "" : key)} style={{ flexShrink: 0, border: "1px solid #d1d5db", borderRadius: 10, background: "#fff", color: "#374151", fontSize: "0.9rem", padding: "0.5rem 0.9rem", cursor: "pointer" }}>{editing === key ? "닫기" : "수정"}</button>
                   </p>
                 )}
                 {(!shipped || editing === key) && (
@@ -111,7 +121,7 @@ export default function CrewShippingPage() {
               </article>
             );
           })}
-          <p style={{ fontSize: "0.8rem", color: "#6b7280" }}>고객 정보는 배송에만 사용해주세요. 발송 30일 뒤에는 가려집니다. 구글폼 주문은 나오지 않습니다.</p>
+          <p style={{ margin: "1rem 0 0", fontSize: "0.8rem", lineHeight: 1.6, color: "#6b7280", wordBreak: "keep-all" }}>고객 정보는 배송에만 사용해주세요. 발송 30일 뒤에는 가려집니다. 구글폼 주문은 나오지 않습니다.</p>
         </>
       )}
     </main>

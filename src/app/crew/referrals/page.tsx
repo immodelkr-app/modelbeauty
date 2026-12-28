@@ -60,7 +60,7 @@ export default function CrewReferralsPage() {
                 <p style={{ margin: "0.2rem 0 0", fontSize: "0.85rem", color: "#4b5563" }}>{won(p.price)}</p>
                 <p style={{ margin: 0, fontSize: "0.9rem", fontWeight: 700, color: "#db2777" }}>1개 판매 시 {won(p.earn)}</p>
               </div>
-              <button onClick={() => copy(p)} aria-label={`${p.name} 추천 링크 복사`} style={{ width: "100%", padding: "0.7rem", border: 0, borderRadius: 10, background: "#7c3aed", color: "#fff", fontWeight: 700, cursor: "pointer" }}>{copied === p.id ? "복사됨 ✓" : "내 링크 복사"}</button>
+              <button onClick={() => copy(p)} aria-label={`${p.name} 추천 링크 복사`} style={{ width: "100%", padding: "0.7rem", border: 0, borderRadius: 10, background: "var(--mb-gradient)", color: "#fff", fontWeight: 700, cursor: "pointer" }}>{copied === p.id ? "복사됨 ✓" : "내 링크 복사"}</button>
             </article>
           ))}
           <h2 style={{ margin: "1.25rem 0 0.6rem", fontSize: "1.05rem", color: "#111827" }}>추천 판매 내역</h2>

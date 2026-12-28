@@ -4469,3 +4469,9 @@ html, body {
     grid-template-columns: 1fr;
   }
 }
+
+/* 크루 화면 제목: Tailwind 기본값이 굵기를 없애므로 되살린다 */
+.crew-app :is(h1, h2) {
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}

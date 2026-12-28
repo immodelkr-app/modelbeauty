@@ -86,7 +86,7 @@ export default function CrewPaymentsPage() {
               금액 (원)
               <input style={input} value={amount && Number(amount).toLocaleString("ko-KR")} onChange={(e) => setAmount(e.target.value.replace(/\D/g, "").slice(0, 9))} required inputMode="numeric" placeholder="예: 120,000" />
             </label>
-            <button type="submit" disabled={saving} style={{ width: "100%", marginTop: "0.9rem", padding: "0.85rem", border: 0, borderRadius: 12, background: "#7c3aed", color: "#fff", fontWeight: 700, fontSize: "1rem", cursor: "pointer", opacity: saving ? 0.6 : 1 }}>{saving ? "만드는 중..." : "결제 링크 만들기"}</button>
+            <button type="submit" disabled={saving} style={{ width: "100%", marginTop: "0.9rem", padding: "0.85rem", border: 0, borderRadius: 12, background: "var(--mb-gradient)", color: "#fff", fontWeight: 700, fontSize: "1rem", cursor: "pointer", opacity: saving ? 0.6 : 1 }}>{saving ? "만드는 중..." : "결제 링크 만들기"}</button>
           </form>
           {!items.length && <p style={{ ...card, textAlign: "center", color: "#6b7280" }}>아직 만든 링크가 없습니다</p>}
           {items.map((p) => (

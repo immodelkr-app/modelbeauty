@@ -6,5 +6,5 @@ export const metadata: Metadata = {
 };
 
 export default function CrewLayout({ children }: { children: React.ReactNode }) {
-  return <div style={{ minHeight: "100dvh", background: "#f6f6f8" }}>{children}</div>;
+  return <div className="crew-app" style={{ minHeight: "100dvh", background: "#f6f6f8" }}>{children}</div>;
 }

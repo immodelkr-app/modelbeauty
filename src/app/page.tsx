@@ -13,9 +13,10 @@ import ProductCard from "@/components/products/ProductCard";
 import HeroVideoCard from "@/components/home/HeroVideoCard";
 import HeroTitle from "@/components/home/HeroTitle";
 import HeroCountdown from "@/components/home/HeroCountdown";
+import ShortsStrip from "@/components/home/ShortsStrip";
 import { StarRatingDisplay } from "@/components/trials/StarRating";
 import { campaignBadge, type RecruitSettings } from "@/lib/recruit-form";
-import { getModelBeautyYoutubeVideos, type YoutubeVideo } from "@/lib/youtube";
+import { getLatestShorts, YOUTUBE_CHANNEL_URL, type YoutubeVideo } from "@/lib/youtube";
 import { getModelBeautyInstagramPosts, type InstagramPost } from "@/lib/instagram";
 import type { Category, Product, TrialReview } from "@/types";
 
@@ -117,7 +118,7 @@ async function getHomeData(): Promise<{
   categories: Category[];
   featured: Product[];
   allProducts: Product[];
-  youtubeVideos: YoutubeVideo[];
+  shorts: YoutubeVideo[];
   instagramPosts: InstagramPost[];
   activeStream: ActiveStream | null;
   lastStream: LastStream | null;
@@ -127,7 +128,7 @@ async function getHomeData(): Promise<{
 }> {
   const supabase = await createSupabaseServerClient();
 
-  const [{ data: catData }, { data: prodData }, { data: allProdData }, { data: liveData }, youtubeVideos, instagramPosts, { data: trialReviewData }, { data: trialCampaignData }] = await Promise.all([
+  const [{ data: catData }, { data: prodData }, { data: allProdData }, { data: liveData }, shorts, instagramPosts, { data: trialReviewData }, { data: trialCampaignData }] = await Promise.all([
     supabase
       .from("categories")
       .select("*")
@@ -154,7 +155,7 @@ async function getHomeData(): Promise<{
       .eq("status", "live")
       .order("started_at", { ascending: false })
       .limit(1),
-    getModelBeautyYoutubeVideos(5),
+    getLatestShorts(6),
     getModelBeautyInstagramPosts(12),
     supabase
       .from("trial_reviews")
@@ -269,7 +270,7 @@ async function getHomeData(): Promise<{
     };
   });
 
-  return { categories, featured, allProducts, youtubeVideos, instagramPosts, activeStream, lastStream, nextStream, trialReviews, trialCampaigns };
+  return { categories, featured, allProducts, shorts, instagramPosts, activeStream, lastStream, nextStream, trialReviews, trialCampaigns };
 }
 
 // 히어로 LIVE 옆 배지 — 방송 중이면 ON AIR, 아니면 다음 예정 방송, 둘 다 없으면 숨김
@@ -303,7 +304,7 @@ function OnAirBadge({ activeStream, nextStream }: { activeStream: ActiveStream |
 // ── 페이지 컴포넌트 ───────────────────────────────────────
 
 export default async function HomePage() {
-  const { categories, featured, allProducts, youtubeVideos, instagramPosts, activeStream, lastStream, nextStream, trialReviews, trialCampaigns } = await getHomeData();
+  const { categories, featured, allProducts, shorts, instagramPosts, activeStream, lastStream, nextStream, trialReviews, trialCampaigns } = await getHomeData();
 
   const APP_URL = "https://www.modelbeauty.kr";
 
@@ -497,6 +498,27 @@ export default async function HomePage() {
             </div>
           </div>
         </section>
+
+        {/* ── 라이브 숏츠 (유튜브 채널 최신 숏츠 자동 노출) ─── */}
+        {shorts.length > 0 && (
+          <section className="products-section" aria-label="아임모델 라이브 숏츠">
+            <div className="section-header">
+              <div>
+                <p className="section-eyebrow">Shorts</p>
+                <h2 className="section-title">▶ 라이브 숏츠</h2>
+              </div>
+              <a
+                href={`${YOUTUBE_CHANNEL_URL}/shorts`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="section-link"
+              >
+                전체 보기 →
+              </a>
+            </div>
+            <ShortsStrip videos={shorts} />
+          </section>
+        )}
 
         {/* ── 인스타그램 섹션 (@im_modelbeauty 자체 게시물) ─── */}
         {instagramPosts.length > 0 && (
@@ -780,49 +802,6 @@ export default async function HomePage() {
                   </Link>
                 );
               })}
-            </div>
-          </section>
-        )}
-
-        {/* ── 유튜브 섹션 (#모델뷰티 해시태그 영상) ─────── */}
-        {youtubeVideos.length > 0 && (
-          <section className="products-section" aria-label="아임모델 라이브 유튜브">
-            <div className="section-header">
-              <div>
-                <p className="section-eyebrow">YouTube</p>
-                <h2 className="section-title">📺 아임모델 라이브 유튜브</h2>
-              </div>
-              <a
-                href="https://www.youtube.com/@IM_MODEL_BEAUTY"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="section-link"
-              >
-                채널 바로가기 →
-              </a>
-            </div>
-            <div className="youtube-grid">
-              {youtubeVideos.map((video) => (
-                <a
-                  key={video.videoId}
-                  href={`https://www.youtube.com/watch?v=${video.videoId}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="youtube-card"
-                >
-                  <div className="youtube-card-thumb">
-                    <Image unoptimized
-                      src={video.thumbnailUrl}
-                      alt={video.title}
-                      fill
-                      sizes="(min-width: 768px) 240px, 50vw"
-                      style={{ objectFit: "cover" }}
-                    />
-                    <span className="youtube-card-play" aria-hidden="true">▶</span>
-                  </div>
-                  <p className="youtube-card-title">{video.title}</p>
-                </a>
-              ))}
             </div>
           </section>
         )}

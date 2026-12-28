@@ -2,6 +2,7 @@
 // Footer — 쇼핑몰 공통 하단 정보
 // ============================================================
 
+import { YOUTUBE_CHANNEL_URL } from "@/lib/youtube";
 import Link from "next/link";
 
 const SHOP_LINKS = [
@@ -54,7 +55,7 @@ export default function Footer() {
               </svg>
             </a>
             <a
-              href="https://www.youtube.com/@IM_MODEL_BEAUTY"
+              href={YOUTUBE_CHANNEL_URL}
               target="_blank"
               rel="noopener noreferrer"
               aria-label="아임모델 라이브 유튜브"

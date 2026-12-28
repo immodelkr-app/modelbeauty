@@ -7,6 +7,7 @@
 import { requireStaff } from "@/lib/auth-admin";
 import { rewardPoints } from "@/lib/core-auth";
 import { sendSms } from "@/lib/crew-notify";
+import { smsFailText } from "@/lib/sms-error";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 import { cancelPayment } from "@/lib/tosspayments";
 
@@ -61,11 +62,16 @@ export async function POST(
       if (error) throw error;
       if (!pp) return fail("연락처가 있는 결제대기 링크만 문자로 보낼 수 있습니다.");
 
+      let failText = smsFailText(null);
       const sent = await sendSms(
         [pp.winner_phone],
         `[아임모델 라이브] ${pp.title}\n결제 금액: ${pp.amount.toLocaleString()}원\n아래 링크에서 결제해주세요.${pointRatio ? " 로그인하면 포인트도 쓸 수 있어요." : ""}\nhttps://www.modelbeauty.kr/pay/${id}`
-      );
-      if (!sent) return fail("문자를 보내지 못했습니다. 번호를 확인해주세요.", 502);
+      ).catch((e) => {
+        console.error("[POST /api/admin/personal-payments/[id]] 문자 실패", e);
+        failText = smsFailText(e);
+        return 0;
+      });
+      if (!sent) return fail(failText, 502);
       await supabase.from("personal_payments").update({ link_sent_at: new Date().toISOString() }).eq("id", id);
       return Response.json({ success: true });
     }

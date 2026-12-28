@@ -1,6 +1,7 @@
 // 실행: node scripts/check-live-form-orders.mjs
 import assert from "node:assert/strict";
 import { canStartLive, fixBroadcastDate, orderSlot, nowSlots, orderTimes, slotPhase, weekSlots, parseCover, parseReport, youtubeId } from "../src/lib/external-activity.ts";
+import { smsFailText } from "../src/lib/sms-error.ts";
 import { crewMonth, defaultPayDate, monthKey } from "../src/lib/crew-month.ts";
 import { depositUse, crewCustomer, needsShipAlert, settlementOf, shipBearers, suggestAmount, toSheetRows, withholdingOf } from "../src/lib/live-order-sheet.ts";
 
@@ -137,3 +138,13 @@ assert.equal(orderTimes(day[0]).time, "오후 5시~7시");
 const weekAt = (t) => weekSlots(day, Date.parse(t)).map((s) => s.id).join();
 assert.deepEqual(["2026-12-20T14:00:00Z", "2026-12-21T01:00:00Z", "2026-12-26T08:00:00Z", "2026-12-28T10:10:00Z", "2026-12-29T16:00:00Z"].map(weekAt), ["", "H,J", "H,J,HJ,N", "HJ,N", ""]);
 console.log("ok 통합 주문서");
+
+// 문자 실패 안내: 키·잔액 문제를 고객 번호 문제로 안내하지 않는다
+const smsText = (e, word) => assert.ok(smsFailText(e).includes(word), smsFailText(e));
+smsText({ _tag: "ClientError", errorCode: "SignatureDoesNotMatch", errorMessage: "생성한 signature를 확인하세요." }, "인증키");
+smsText(new Error("문자 발송 설정(SOLAPI_*)이 없습니다."), "인증키");
+smsText({ _tag: "ClientError", errorCode: "NotEnoughBalance", errorMessage: "잔액이 부족합니다." }, "잔액");
+smsText({ _tag: "MessageNotReceivedError", failedMessageList: [{ statusMessage: "수신번호 형식 오류" }] }, "수신번호 형식 오류");
+smsText({ _tag: "NetworkError" }, "잠시 후");
+smsText(null, "잠시 후");
+console.log("ok 문자 실패 안내");

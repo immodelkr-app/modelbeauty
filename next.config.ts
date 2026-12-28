@@ -15,6 +15,11 @@ const nextConfig: NextConfig = {
     ],
   },
 
+  // 세로 라이브는 링크가 눌리지 않아 고객이 직접 입력하는 짧은 주소
+  async redirects() {
+    return [{ source: `/${encodeURIComponent("주문")}`, destination: "/live-order", permanent: false }];
+  },
+
   async headers() {
     return [
       {

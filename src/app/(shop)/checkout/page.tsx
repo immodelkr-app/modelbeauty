@@ -208,7 +208,7 @@ export default function CheckoutPage() {
     if (!existingScript) {
       const script = document.createElement("script");
       script.id = scriptId;
-      script.src = "//t1.daumcdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js";
+      script.src = "//t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js";
       script.async = true;
       script.onload = () => setIsPostcodeOpen(true);
       document.head.appendChild(script);

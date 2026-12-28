@@ -192,7 +192,7 @@ export default function AdminUsersPage() {
     if (!document.getElementById(scriptId)) {
       const s = document.createElement("script");
       s.id = scriptId;
-      s.src = "//t1.daumcdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js";
+      s.src = "//t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js";
       s.async = true;
       s.onload = open;
       document.head.appendChild(s);

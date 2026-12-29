@@ -40,7 +40,7 @@ interface Broadcast {
   vendor: { name: string } | null;
   isLiveHost: boolean;
   channels: Channel[];
-  orders: { count: number; items: string[]; hasSales: boolean; crewSales: number | null; myFee: { amount: number; tax: number; joint: boolean; share: number | null } | null; unpaid: number; unshipped: number };
+  orders: { count: number; items: string[]; hasSales: boolean; crewSales: number | null; myFee: { amount: number; tax: number; joint: boolean; share: number | null; cardShare: number | null } | null; unpaid: number; unshipped: number };
 }
 
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
@@ -65,7 +65,8 @@ const when = (b: Broadcast) => {
 const feeText = (b: Broadcast) => {
   const f = b.orders.myFee;
   if (f?.share == null) return "";
-  const rate = `${Number(f.share.toFixed(1))}%`;
+  const pct = (n: number) => `${Number(n.toFixed(1))}%`;
+  const rate = f.cardShare == null ? pct(f.share) : `이체 ${pct(f.share)} · 카드 ${pct(f.cardShare)}`;
   return f.joint ? `${b.crew_label.replace(/\s*라이브$/, "")} 각 ${rate}` : rate;
 };
 

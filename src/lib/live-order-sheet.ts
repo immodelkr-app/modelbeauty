@@ -17,6 +17,9 @@ export type SheetOrderRow = {
   total: number | null;
   paid: boolean;
   shipped: boolean;
+  /** 앱 주문서만: 결제수단과 이 주문이 낸 택배비 (구글폼 주문은 금액 차이로 추정) */
+  card?: boolean;
+  ship?: number;
 };
 
 const str = (v: unknown, max = 300) => {
@@ -55,34 +58,75 @@ export function shipFeeOf(paidAmount: number | null, net: number | null): number
   return null;
 }
 
+export const shipOf = (o: Pick<SheetOrderRow, "unit_price" | "total" | "ship">) => o.ship ?? shipFeeOf(o.unit_price, o.total);
+
 /** 소득세 3%, 지방소득세는 소득세의 10%. 신고 기준대로 각각 10원 미만 버림 */
 export const incomeTaxOf = (fee: number) => Math.max(0, Math.floor((fee * 3) / 1000) * 10);
 export const localTaxOf = (fee: number) => Math.floor(incomeTaxOf(fee) / 100) * 10;
 /** 크루 수수료 원천징수 3.3% (소득세 + 지방소득세). 결제 방법·업체와 상관없이 모든 방송에 적용, 크루 1명·방송 1건 단위 */
 export const withholdingOf = (fee: number | null) => (fee ? incomeTaxOf(fee) + localTaxOf(fee) : 0);
 
-type Amounts = Pick<SheetOrderRow, "unit_price" | "total" | "paid">;
+type Amounts = Pick<SheetOrderRow, "unit_price" | "total" | "paid" | "card" | "ship">;
+
+// 계산서 미발급 업체 방송의 크루 수수료율 기본값 (판매가의 %, joint* = 공동 방송 1인당). 카드 비율은 startDate 방송부터
+export type CrewRates = { startDate: string; soloCash: number; soloCard: number; jointCash: number; jointCard: number; cardFee: number };
+export const CREW_RATES_KEY = "crew_rates"; // system_settings
+export const CREW_RATES_DEFAULT: CrewRates = { startDate: "2026-12-29", soloCash: 18, soloCard: 10, jointCash: 10, jointCard: 8, cardFee: 4.4 };
+
+/** 잘못된 값이 하나라도 있으면 null (금액이 걸린 설정이라 조용히 고치지 않는다) */
+export function parseRates(v: unknown): CrewRates | null {
+  const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+  const startDate = String(o.startDate ?? "");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || Number.isNaN(Date.parse(startDate))) return null;
+  const out = { startDate } as CrewRates;
+  for (const k of ["soloCash", "soloCard", "jointCash", "jointCard", "cardFee"] as const) {
+    const n = String(o[k] ?? "").trim() === "" ? NaN : Number(o[k]);
+    if (!(n >= 0 && n <= (k.startsWith("joint") ? 50 : 100))) return null;
+    out[k] = n;
+  }
+  return out;
+}
+
+/** 방송 한 건의 비율 기본값 (출연 크루 전체 몫). 계산서 발급 업체는 기존처럼 총 수수료의 65%(단독)·70%(2인) */
+export function defaultRates(r: CrewRates, b: { date: string; crewCount: number; invoice: boolean; feeTotal: number }) {
+  if (b.crewCount !== 1 && b.crewCount !== 2) return { crew: null, card: null, cardFee: null };
+  const solo = b.crewCount === 1;
+  if (b.invoice) return { crew: Number(((b.feeTotal * (solo ? 65 : 70)) / 100).toFixed(4)), card: null, cardFee: null };
+  const card = !!b.date && b.date >= r.startDate;
+  return { crew: solo ? r.soloCash : r.jointCash * 2, card: card ? (solo ? r.soloCard : r.jointCard * 2) : null, cardFee: card ? r.cardFee : null };
+}
 
 // 방송별 거래조건. 비율(%)은 총 판매가(입금금액 - 택배비) 기준, crewRate = 출연 크루 전체 몫
-export type Terms = { crewRate: number | null; houseRate: number | null; crewCount: number; payout: number | null };
+// cardCrewRate가 있으면 카드 주문은 그 비율로, 주문별로 계산해 더하고 예상 부가세까지 뺀다
+export type Terms = { crewRate: number | null; houseRate: number | null; crewCount: number; payout: number | null; cardCrewRate?: number | null };
 
 // 입금완료 주문 → 판매가·정산 금액. 조건이 입력되지 않아 계산할 수 없는 값은 null.
 export function settlementOf(orders: Amounts[], t: Terms) {
-  let gross = 0, ship = 0, net = 0;
+  let gross = 0, ship = 0, net = 0, eachSum = 0, vatSum = 0;
+  const split = t.cardCrewRate != null;
   for (const o of orders) {
     if (!o.paid || o.total == null) continue;
-    gross += o.unit_price ?? o.total;
-    ship += shipFeeOf(o.unit_price, o.total) ?? 0;
+    const paid = o.unit_price ?? o.total;
+    const fee = shipOf(o) ?? 0;
+    gross += paid;
+    ship += fee;
     net += o.total;
+    const rate = o.card ?? paid - fee > o.total ? t.cardCrewRate : t.crewRate;
+    if (t.crewCount > 0) eachSum += Math.round(((paid - fee) * Number(rate ?? 0)) / 100 / t.crewCount);
+    vatSum += Math.round(o.total / 11); // 판매가 ÷ 11 - 카드 수수료 ÷ 11
   }
   const sale = gross - ship;
   const cardFee = sale - net;
-  const each = t.crewRate != null && t.crewCount > 0 ? Math.round((sale * t.crewRate) / 100 / t.crewCount) : null;
+  const each = t.crewRate != null && t.crewCount > 0 ? (split ? eachSum : Math.round((sale * t.crewRate) / 100 / t.crewCount)) : null;
   const crewTotal = each != null ? each * t.crewCount : null;
   // 실제 지급액이 없으면 판매가에서 수수료를 뺀 나머지로 예상
-  const vendor = t.payout ?? (crewTotal != null && t.houseRate != null ? sale - crewTotal - Math.round((sale * t.houseRate) / 100) : null);
-  const house = crewTotal != null && vendor != null ? sale - vendor - crewTotal - cardFee : null; // 카드 수수료는 아임모델 부담
-  return { gross, ship, sale, cardFee, each, crewTotal, vendor, house };
+  const expected = crewTotal == null || t.houseRate == null ? null
+    : split ? sale - Math.round((sale * (Number(t.crewRate) + Number(t.houseRate))) / 100) // 카드 주문의 크루 몫이 줄어도 공급가는 그대로
+    : sale - crewTotal - Math.round((sale * t.houseRate) / 100);
+  const vendor = t.payout ?? expected;
+  const vat = split ? vatSum : 0;
+  const house = crewTotal != null && vendor != null ? sale - vendor - crewTotal - cardFee - vat : null; // 카드 수수료는 아임모델 부담
+  return { gross, ship, sale, cardFee, vat, each, crewTotal, vendor, house };
 }
 
 /** 방송 공급가에서 쓸 예치금: 공급가와 잔액 중 작은 금액까지만 */
@@ -165,10 +209,12 @@ export function shipBearers(orders: AppOrder[]): Set<string> {
 }
 
 /** orders에는 한 방송의 주문이 모두 들어 있어야 택배비가 한 번만 빠진다. 고객 정보는 내보내지 않는다 */
-export function toSheetRows(orders: (AppOrder & { activity: { crew_label: string; scheduled_at: string } })[]): (SheetOrderRow & { activity_id: string })[] {
+export function toSheetRows(orders: (AppOrder & { activity: { crew_label: string; scheduled_at: string; card_fee_rate?: number | null } })[]): (SheetOrderRow & { activity_id: string })[] {
   const bearers = shipBearers(orders);
   return orders.filter((o) => !o.canceled_at).map((o) => {
     const card = linkPaid(o) || o.paid_method === "card";
+    const ship = bearers.has(o.id) ? SHIP_FEE : 0;
+    const feeRate = o.activity.card_fee_rate; // 있으면 카드 수수료를 택배비 뺀 판매가 기준으로 계산
     return {
       activity_id: o.activity_id,
       submitted_at: o.created_at,
@@ -179,7 +225,11 @@ export function toSheetRows(orders: (AppOrder & { activity: { crew_label: string
       quantity: o.quantity,
       option_text: o.option_text,
       unit_price: o.amount,
-      total: o.amount == null ? null : Math.round(o.amount * (card ? CARD_NET_RATE : 1)) - (bearers.has(o.id) ? SHIP_FEE : 0),
+      total: o.amount == null ? null
+        : card && feeRate != null ? o.amount - ship - Math.round(((o.amount - ship) * Number(feeRate)) / 100)
+        : Math.round(o.amount * (card ? CARD_NET_RATE : 1)) - ship,
+      card,
+      ship,
       paid: isPaid(o),
       shipped: !!o.shipped_at,
     };

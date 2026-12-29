@@ -4,7 +4,7 @@ import { createSupabaseAdmin } from "@/lib/supabase/server";
 import { mobileOf } from "@/lib/crew-notify";
 import { depositBalances, depositError } from "@/lib/vendor-deposit";
 import { loadFormOrders } from "@/lib/live-form-orders";
-import { toSheetRows } from "@/lib/live-order-sheet";
+import { CREW_RATES_DEFAULT, CREW_RATES_KEY, parseRates, toSheetRows } from "@/lib/live-order-sheet";
 import { hasAppResult, loadLocationNames, matchAppStreams, parseActivity, parseTerms, saveChannels } from "@/lib/external-activity";
 
 /**
@@ -18,7 +18,7 @@ export async function GET() {
 
   try {
     const admin = createSupabaseAdmin();
-    const [acts, channels, orders, crews, vendors, streams, streamCrews, streamProducts, formOrders, deposits, locationNames] = await Promise.all([
+    const [acts, channels, orders, crews, vendors, streams, streamCrews, streamProducts, formOrders, deposits, locationNames, rates] = await Promise.all([
       admin.from("crew_external_activities").select("*").order("scheduled_at", { ascending: false }),
       admin.from("crew_external_activity_channels").select("*"),
       admin
@@ -34,8 +34,9 @@ export async function GET() {
       loadFormOrders(admin),
       depositBalances(admin),
       loadLocationNames(admin),
+      admin.from("system_settings").select("value").eq("key", CREW_RATES_KEY).maybeSingle(),
     ]);
-    const error = acts.error ?? channels.error ?? orders.error ?? crews.error ?? vendors.error ?? streams.error ?? streamCrews.error ?? streamProducts.error;
+    const error = acts.error ?? channels.error ?? orders.error ?? crews.error ?? vendors.error ?? streams.error ?? streamCrews.error ?? streamProducts.error ?? rates.error;
     if (error) throw error;
 
     // 아임모델 라이브 앱 방송: 결제완료 주문(배송비 제외)·시청자 수를 자동 계산
@@ -114,6 +115,7 @@ export async function GET() {
         vendors: (vendors.data ?? []).map(({ contact_phone, ...v }) => ({ ...v, can_sms: !!mobileOf(contact_phone) })),
         deposits,
         locationNames,
+        rates: parseRates(rates.data?.value) ?? CREW_RATES_DEFAULT,
         streams: (streams.data ?? []).map(({ id, title, scheduled_at }) => ({ id, title, scheduled_at })),
         lastSyncedAt: orders.data?.[0]?.synced_at ?? null,
       },

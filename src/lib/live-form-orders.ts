@@ -86,7 +86,7 @@ export type FormOrder = AppOrder & {
   payment_id: string | null;
   carrier_code: string | null;
   tracking_no: string | null;
-  activity: { crew_label: string; title: string; scheduled_at: string };
+  activity: { crew_label: string; title: string; scheduled_at: string; card_fee_rate: number | null };
 };
 
 /** 방송 단위로 전부 읽는다 (Supabase 1회 1000행 제한 때문에 나눠서). activityIds 없으면 전체 */
@@ -96,7 +96,7 @@ export async function loadFormOrders(admin: Admin, activityIds?: string[]): Prom
   for (let from = 0; ; from += 1000) {
     let q = admin
       .from("live_form_orders")
-      .select("*, payment:personal_payments(status, paid_at), activity:crew_external_activities(crew_label, title, scheduled_at)")
+      .select("*, payment:personal_payments(status, paid_at), activity:crew_external_activities(crew_label, title, scheduled_at, card_fee_rate)")
       .order("created_at", { ascending: false })
       .order("id")
       .range(from, from + 999);

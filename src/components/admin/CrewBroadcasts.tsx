@@ -4,7 +4,8 @@ import { feeOrPayRate } from "@/lib/vendor-settlement";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { LOCATIONS, LOCATION_LABEL, LOCATION_NAMES_KEY, isConfirmed, isOrderOf, locationText, overlaps, sameCrew, slotText } from "@/lib/external-activity";
 import { crewMonth, type Adjustment, type Closing, type MonthInput } from "@/lib/crew-month";
-import { depositUse, shipFeeOf, settlementOf, withholdingOf } from "@/lib/live-order-sheet";
+import CrewRates from "@/components/admin/CrewRates";
+import { CREW_RATES_DEFAULT, defaultRates, depositUse, shipOf, settlementOf, withholdingOf } from "@/lib/live-order-sheet";
 
 const PLATFORM_LABEL: Record<string, string> = {
   youtube: "유튜브",
@@ -53,6 +54,8 @@ interface Activity {
   deposit_used?: number;
   crew_rate?: number | null;
   house_rate?: number | null;
+  card_crew_rate?: number | null;
+  card_fee_rate?: number | null;
   location_type: string;
   location_detail: string | null;
   scheduled_at: string;
@@ -84,9 +87,11 @@ interface SheetOrder {
   total: number | null;
   paid: boolean;
   shipped: boolean;
+  card?: boolean;
+  ship?: number;
 }
 interface Crew { id: string; name: string; nickname: string | null; deleted_at: string | null }
-interface Vendor { id: string; name: string; is_active: boolean; default_cost_type: string; default_cost_rate: number; can_sms: boolean }
+interface Vendor { id: string; name: string; is_active: boolean; default_cost_type: string; default_cost_rate: number; issues_tax_invoice: boolean; can_sms: boolean }
 interface Stream { id: string; title: string; scheduled_at: string | null }
 type FormChannel = { platform: string; live_stream_id: string; sales: string; views: string };
 
@@ -126,7 +131,7 @@ function statsOf(orders: SheetOrder[]): Stats {
     if (o.paid && !o.shipped) s.unshipped++;
     // 택배는 입금완료 주문만, 같은 주소지(방송날짜+연락처) 묶음은 택배비가 붙은 첫 주문 1건으로 센다
     if (o.paid && o.total != null) {
-      const fee = shipFeeOf(o.unit_price, o.total);
+      const fee = shipOf(o);
       if (fee == null) s.shipUnknown++;
       else if (fee > 0) { s.shipCount++; s.shipFee += fee; }
     }
@@ -134,12 +139,10 @@ function statsOf(orders: SheetOrder[]): Stats {
   return s;
 }
 
-// 크루매출(= 총 판매가 × 총 수수료율) 중 출연 크루 전체 비율 기본값: 단독 65%, 2인 공동(핸썸한수다) 35%씩 70%
-const defaultShare = (crewCount: number) => (crewCount === 1 ? "65" : crewCount === 2 ? "70" : "");
 const pct = (n: number) => Number(n.toFixed(2)).toString();
 
 const EMPTY_FORM = {
-  crew_label: "", crew_ids: [] as string[], vendor_id: "", vendor_payout: "", use_deposit: true, fee_total: "", crew_share: "", location_type: "studio", location_detail: "",
+  crew_label: "", crew_ids: [] as string[], vendor_id: "", vendor_payout: "", use_deposit: true, fee_total: "", crew_rate: "", card_crew_rate: "", card_fee_rate: "", location_type: "studio", location_detail: "",
   scheduled_at: "", ended_at: "", title: "", url: "", status: "scheduled", memo: "",
   channels: [{ platform: "youtube", live_stream_id: "", sales: "", views: "" }] as FormChannel[],
 };
@@ -154,6 +157,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
   const [deposits, setDeposits] = useState<{ crew_id: string; vendor_id: string; amount: number }[]>([]);
   const [streams, setStreams] = useState<Stream[]>([]);
   const [locationNames, setLocationNames] = useState(LOCATION_LABEL);
+  const [rates, setRates] = useState(CREW_RATES_DEFAULT);
   const [groupBy, setGroupBy] = useState<GroupKey>("vendor");
   const [scope, setScope] = useState<Scope>("all");
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
@@ -194,6 +198,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
         setDeposits(result.data.deposits);
         setStreams(result.data.streams);
         setLocationNames(result.data.locationNames);
+        setRates(result.data.rates);
         setLastSyncedAt(result.data.lastSyncedAt);
       } else alert(result.error ?? "불러올 수 없습니다.");
     } catch {
@@ -308,9 +313,9 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
         const a = acts.find((x) => x.crew_rate != null) ?? acts[0];
         const deposit = acts.reduce((t, x) => t + (x.deposit_used ?? 0), 0); // 예치금으로 낸 만큼 실제 지출이 줄어 아임모델 수익이 된다
         const feeTotal = a?.crew_rate != null && a.house_rate != null ? Number(a.crew_rate) + Number(a.house_rate) : 0;
-        const s = settlementOf(list, { crewRate: a?.crew_rate ?? null, houseRate: a?.house_rate ?? null, crewCount: a?.crew_ids.length ?? 0, payout });
+        const s = settlementOf(list, { crewRate: a?.crew_rate ?? null, houseRate: a?.house_rate ?? null, crewCount: a?.crew_ids.length ?? 0, payout, cardCrewRate: a?.card_crew_rate });
         return {
-          key, date, label, payout, linked: !!a, crewNames: a ? crewNames(a) : "", crewRate: a?.crew_rate ?? null, houseRate: a?.house_rate ?? null,
+          key, date, label, payout, linked: !!a, crewNames: a ? crewNames(a) : "", crewRate: a?.crew_rate ?? null, houseRate: a?.house_rate ?? null, cardCrewRate: a?.card_crew_rate ?? null,
           ...s, deposit, house: s.house != null ? s.house + deposit : null,
           tax: withholdingOf(s.each), // 원천세는 1인당
           feeTotal,
@@ -399,11 +404,30 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
     const prev = vendorId ? activities.filter((x) => x.vendor_id === vendorId && x.crew_rate != null && x.house_rate != null).sort((x, y) => y.scheduled_at.localeCompare(x.scheduled_at))[0] : undefined;
     return prev ? pct(Number(prev.crew_rate) + Number(prev.house_rate)) : "";
   };
+  // 비율 기본값: 업체(계산서 발급 여부)·출연 인원·방송일로 정한다
+  const rateDefaults = (f: Pick<typeof EMPTY_FORM, "vendor_id" | "crew_ids" | "scheduled_at" | "fee_total">) => {
+    const r = f.vendor_id && f.fee_total
+      ? defaultRates(rates, { date: f.scheduled_at.slice(0, 10), crewCount: f.crew_ids.length, invoice: !!vendors.find((v) => v.id === f.vendor_id)?.issues_tax_invoice, feeTotal: Number(f.fee_total) })
+      : { crew: null, card: null, cardFee: null };
+    return { crew_rate: r.crew?.toString() ?? "", card_crew_rate: r.card?.toString() ?? "", card_fee_rate: r.cardFee?.toString() ?? "" };
+  };
+  const withRates = (f: typeof EMPTY_FORM) => ({ ...f, ...rateDefaults(f) });
+  // 방송일이 적용 시작일을 넘나들면 카드 비율도 다시 채운다 (직접 고친 값은 그대로)
+  const withDate = (f: typeof EMPTY_FORM, scheduled_at: string) => {
+    const next = { ...f, scheduled_at };
+    if (f.card_crew_rate !== rateDefaults(f).card_crew_rate) return next;
+    const { card_crew_rate, card_fee_rate } = rateDefaults(next);
+    return { ...next, card_crew_rate, card_fee_rate };
+  };
   const termsOf = (a: Activity) => {
     const total = a.crew_rate != null && a.house_rate != null ? Number(a.crew_rate) + Number(a.house_rate) : 0;
-    return total > 0
-      ? { fee_total: pct(total), crew_share: pct((Number(a.crew_rate) / total) * 100) }
-      : { fee_total: defaultTotal(a.vendor_id ?? ""), crew_share: defaultShare(a.crew_ids?.length ?? 0) };
+    const fee_total = total > 0 ? pct(total) : defaultTotal(a.vendor_id ?? "");
+    const base = rateDefaults({ vendor_id: a.vendor_id ?? "", crew_ids: a.crew_ids ?? [], scheduled_at: toDatetimeLocal(a.scheduled_at), fee_total });
+    return {
+      fee_total,
+      crew_rate: total > 0 ? String(Number(a.crew_rate)) : base.crew_rate,
+      ...(a.card_crew_rate != null ? { card_crew_rate: String(Number(a.card_crew_rate)), card_fee_rate: String(Number(a.card_fee_rate)) } : { card_crew_rate: base.card_crew_rate, card_fee_rate: base.card_fee_rate }),
+    };
   };
 
   const openForm = (a: Activity | "new") => {
@@ -485,14 +509,15 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
 
   const handleSave = async () => {
     if (!editing) return;
-    if (form.fee_total && !form.crew_share) return alert("크루 비율을 입력해주세요.");
+    if (form.fee_total && !form.crew_rate) return alert("크루 수수료율을 입력해주세요.");
+    if (Number(form.crew_rate) > Number(form.fee_total)) return alert("크루 수수료율은 총 수수료율보다 클 수 없습니다.");
     // 관리자는 겹쳐도 저장할 수 있되 알고 저장하도록 확인만 받는다
     if (form.status === "scheduled" && form.scheduled_at) {
       const slot = { scheduled_at: new Date(form.scheduled_at).toISOString(), ended_at: form.ended_at ? new Date(form.ended_at).toISOString() : null };
       const hit = confirmedOverlap(slot, editing === "new" ? "" : editing.id);
       if (hit && !confirm(`${slotText(hit)}에 확정된 방송(${hit.crew_label})과 시간이 겹칩니다. 그래도 저장할까요?`)) return;
     }
-    const crewRate = form.fee_total ? Number(((Number(form.fee_total) * Number(form.crew_share)) / 100).toFixed(4)) : null;
+    const crewRate = form.fee_total ? Number(form.crew_rate) : null;
     setSaving(true);
     try {
       const isNew = editing === "new";
@@ -638,7 +663,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
       "방송날짜": r.date, "방송": r.label, "입금총액": r.gross, "총판매가": r.sale,
       "크루매출": r.feeTotal > 0 ? Math.round((r.sale * r.feeTotal) / 100) : "", "업체공급가": r.vendor ?? "", "공급가구분": r.payout != null ? "입력" : r.vendor != null ? "예상" : "", "예치금사용": r.deposit,
       "크루 수수료지급": r.crewTotal ?? "", "크루비율(%)": r.feeTotal > 0 ? Number(pct((Number(r.crewRate) / r.feeTotal) * 100)) : "", "1인당": r.each ?? "",
-      "아임모델 수익": r.house ?? "", "카드수수료": r.cardFee, "택배비": r.ship,
+      "카드 크루수수료율(판매가의 %)": r.cardCrewRate != null ? Number(r.cardCrewRate) : "", "아임모델 수익": r.house ?? "", "카드수수료": r.cardFee, "부가세(예상)": r.cardCrewRate != null ? r.vat : "", "택배비": r.ship,
     }))), "정산종합");
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([...supplyRows, { name: "합계", ...supplyTotal }].map((r) => ({
       "업체": r.name, "방송수": r.count, "공급가합계": r.payout, "예치금사용": r.deposit, "실제보낸금액": r.payout - r.deposit, "공급가미입력": r.missing,
@@ -748,12 +773,13 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
       </div>
 
       {isSales && (<>
+      {!loading && <CrewRates key={JSON.stringify(rates)} rates={rates} onSaved={setRates} />}
       {(settleRows.length > 0 || shipRows.length > 0) && (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: "0.75rem", marginBottom: "1rem" }}>
           {[
             { label: "업체공급가", value: won(settleSum((r) => r.vendor ?? 0)), note: settleRows.some((r) => r.vendor != null && r.payout == null) ? "예상액 포함 · 공급가 입력 필요" : "" },
             { label: "크루 수수료지급", value: won(settleSum((r) => r.crewTotal ?? 0)), note: taxSum.tax ? `원천세 ${won(taxSum.tax)} 포함` : "" },
-            { label: "아임모델 수익", value: won(settleSum((r) => r.house ?? 0)), note: "카드 수수료 뺀 금액" },
+            { label: "아임모델 수익", value: won(settleSum((r) => r.house ?? 0)), note: settleSum((r) => r.vat) ? `카드 수수료, 예상 부가세 ${won(settleSum((r) => r.vat))} 뺀 금액` : "카드 수수료 뺀 금액" },
             { label: "택배", value: won(shipTotal.fee), note: `${num(shipTotal.count)}건` },
           ].map((t) => (
             <div key={t.label} className="admin-card" style={{ padding: "0.9rem 1rem" }}>
@@ -793,12 +819,13 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
                       {r.deposit > 0 && <div style={{ fontSize: "0.72rem", color: "#6b7280" }}>예치금 {won(r.deposit)} 사용</div>}
                     </td>
                     <td>
-                      {r.crewTotal != null ? `${won(r.crewTotal)}${r.feeTotal > 0 ? ` (${pct((Number(r.crewRate) / r.feeTotal) * 100)}%)` : ""}` : <span style={{ color: "#b45309" }}>{r.linked ? "수수료율 미입력" : "방송 일정 없음"}</span>}
+                      {r.crewTotal != null ? `${won(r.crewTotal)}${r.feeTotal > 0 && r.cardCrewRate == null ? ` (${pct((Number(r.crewRate) / r.feeTotal) * 100)}%)` : ""}` : <span style={{ color: "#b45309" }}>{r.linked ? "수수료율 미입력" : "방송 일정 없음"}</span>}
+                      {r.cardCrewRate != null && <div style={{ fontSize: "0.72rem", color: "#6b7280" }}>판매가의 이체 {pct(Number(r.crewRate))}% · 카드 {pct(Number(r.cardCrewRate))}%</div>}
                       {r.each != null && <div style={{ fontSize: "0.72rem", color: "#6b7280" }}>{r.crewNames.split(" + ").map((n) => `${n} ${won(r.each!)}`).join(" · ")}</div>}
                     </td>
                     <td style={{ color: "#15803d", fontWeight: 700 }}>
                       {r.house != null ? won(r.house) : "-"}
-                      <div style={{ fontSize: "0.72rem", fontWeight: 500, color: "#6b7280" }}>카드 수수료 {won(r.cardFee)} 뺀 금액</div>
+                      <div style={{ fontSize: "0.72rem", fontWeight: 500, color: "#6b7280" }}>카드 수수료 {won(r.cardFee)}{r.cardCrewRate != null && ` · 부가세(예상) ${won(r.vat)}`} 뺀 금액</div>
                     </td>
                     <td>{won(r.ship)}</td>
                   </tr>
@@ -817,7 +844,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
             </table>
           </div>
           <p style={{ margin: 0, padding: "0.5rem 1rem 0.75rem", fontSize: "0.75rem", color: "#6b7280" }}>
-            입금완료 주문 기준. 총 판매가 = 입금 총액 - 택배비. 크루매출 = 총 판매가 × 총 수수료율. 아임모델 수익 = 총 판매가 - 업체공급가 - 크루 수수료 - 카드 수수료 + 예치금 사용액. 수수료율과 업체공급가는 방송 수정에서 입력하며, 업체공급가를 비워두면 판매가에서 수수료를 뺀 금액으로 예상합니다.
+            입금완료 주문 기준. 총 판매가 = 입금 총액 - 택배비. 크루매출 = 총 판매가 × 총 수수료율. 아임모델 수익 = 총 판매가 - 업체공급가 - 크루 수수료 - 카드 수수료 + 예치금 사용액. 카드 비율이 따로 있는 방송은 주문별로 계산해 더하고, 아임모델 수익에서 부가세(예상)도 뺍니다. 수수료율과 업체공급가는 방송 수정에서 입력하며, 업체공급가를 비워두면 판매가에서 수수료를 뺀 금액으로 예상합니다.
           </p>
         </div>
       )}
@@ -1224,7 +1251,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
             <div className="admin-modal-body" style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
               <div className="admin-field">
                 <label className="admin-label admin-label-required" htmlFor="ea-label">방송 크루 이름</label>
-                <input id="ea-label" className="admin-input" list="ea-labels" value={form.crew_label} onChange={(e) => { const v = e.target.value; const prev = editing === "new" ? activities.find((x) => x.crew_label === v) : undefined; setForm((f) => ({ ...f, crew_label: v, ...(prev ? { crew_ids: prev.crew_ids, crew_share: defaultShare(prev.crew_ids.length) } : {}) })); }} placeholder="예: 핸썸언니 라이브" />
+                <input id="ea-label" className="admin-input" list="ea-labels" value={form.crew_label} onChange={(e) => { const v = e.target.value; const prev = editing === "new" ? activities.find((x) => x.crew_label === v) : undefined; setForm((f) => ({ ...f, crew_label: v, ...(prev ? { crew_ids: prev.crew_ids, } : {}) })); if (prev) setForm(withRates); }} placeholder="예: 핸썸언니 라이브" />
                 <datalist id="ea-labels">{crewLabels.map((l) => <option key={l} value={l} />)}</datalist>
                 <p className="admin-input-hint">크루 화면과 주문 내역에 보이는 이름입니다. 주문 링크로 받은 주문은 이 방송에 자동으로 연결됩니다.</p>
               </div>
@@ -1236,7 +1263,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
                       <input
                         type="checkbox"
                         checked={form.crew_ids.includes(c.id)}
-                        onChange={(e) => setForm((f) => { const crew_ids = e.target.checked ? [...f.crew_ids, c.id] : f.crew_ids.filter((x) => x !== c.id); return { ...f, crew_ids, crew_share: defaultShare(crew_ids.length) }; })}
+                        onChange={(e) => setForm((f) => { const crew_ids = e.target.checked ? [...f.crew_ids, c.id] : f.crew_ids.filter((x) => x !== c.id); return withRates({ ...f, crew_ids }); })}
                       />
                       {c.nickname || c.name} ({c.name})
                     </label>
@@ -1246,7 +1273,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.75rem" }}>
                 <div className="admin-field">
                   <label className="admin-label" htmlFor="ea-vendor">브랜드</label>
-                  <select id="ea-vendor" className="admin-select" value={form.vendor_id} onChange={(e) => { const v = e.target.value; setForm((f) => ({ ...f, vendor_id: v, fee_total: defaultTotal(v) })); }}>
+                  <select id="ea-vendor" className="admin-select" value={form.vendor_id} onChange={(e) => { const v = e.target.value; setForm((f) => withRates({ ...f, vendor_id: v, fee_total: defaultTotal(v) })); }}>
                     <option value="">(선택 안 함)</option>
                     {vendors.filter((v) => v.is_active || v.id === form.vendor_id).map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
                   </select>
@@ -1277,7 +1304,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.75rem" }}>
                 <div className="admin-field">
                   <label className="admin-label admin-label-required" htmlFor="ea-at">시작</label>
-                  <input id="ea-at" type="datetime-local" className="admin-input" value={form.scheduled_at} onChange={set("scheduled_at")} />
+                  <input id="ea-at" type="datetime-local" className="admin-input" value={form.scheduled_at} onChange={(e) => { const scheduled_at = e.target.value; setForm((f) => withDate(f, scheduled_at)); }} />
                 </div>
                 <div className="admin-field">
                   <label className="admin-label" htmlFor="ea-end">종료</label>
@@ -1334,9 +1361,19 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
                   <p className="admin-input-hint">브랜드를 고르면 업체 관리의 수수료율이 들어갑니다. 이 금액이 크루매출이 됩니다.</p>
                 </div>
                 <div className="admin-field">
-                  <label className="admin-label" htmlFor="ea-crew-share">크루 비율 (크루매출의 %)</label>
-                  <input id="ea-crew-share" className="admin-input" type="number" min={0} max={100} step="0.01" value={form.crew_share} onChange={set("crew_share")} placeholder="예: 65" />
-                  <p className="admin-input-hint">{form.crew_share ? `${form.crew_ids.length > 1 ? `${form.crew_ids.length}명 · 1인당 ${pct(Number(form.crew_share) / form.crew_ids.length)}% · ` : ""}아임모델 ${pct(100 - Number(form.crew_share))}%` : "출연 크루 전체 비율입니다."}</p>
+                  <label className="admin-label" htmlFor="ea-crew-rate">크루 수수료율 (판매가의 %)</label>
+                  <input id="ea-crew-rate" className="admin-input" type="number" min={0} max={100} step="any" value={form.crew_rate} onChange={set("crew_rate")} placeholder="예: 18" />
+                  <p className="admin-input-hint">{form.crew_rate ? `${form.crew_ids.length > 1 ? `${form.crew_ids.length}명 · 1인당 ${pct(Number(form.crew_rate) / form.crew_ids.length)}% · ` : ""}아임모델 ${pct(Number(form.fee_total) - Number(form.crew_rate))}%` : "출연 크루 전체 비율입니다."}</p>
+                </div>
+                <div className="admin-field">
+                  <label className="admin-label" htmlFor="ea-card-rate">카드결제 크루 수수료율 (판매가의 %)</label>
+                  <input id="ea-card-rate" className="admin-input" type="number" min={0} max={100} step="any" value={form.card_crew_rate} onChange={set("card_crew_rate")} placeholder="비우면 위와 같음" />
+                  <p className="admin-input-hint">{form.card_crew_rate && form.crew_ids.length > 1 ? `1인당 ${pct(Number(form.card_crew_rate) / form.crew_ids.length)}%` : "카드·개인결제창 주문에만 적용됩니다."}</p>
+                </div>
+                <div className="admin-field">
+                  <label className="admin-label" htmlFor="ea-card-fee">카드 수수료율 (%)</label>
+                  <input id="ea-card-fee" className="admin-input" type="number" min={0} max={100} step="0.01" value={form.card_fee_rate} onChange={set("card_fee_rate")} placeholder="예: 4.4" />
+                  <p className="admin-input-hint">카드결제 크루 수수료율과 함께 넣거나 함께 비워주세요.</p>
                 </div>
               </div>
               <p className="admin-input-hint">크루 정산금에서는 원천세 3.3%가 항상 빠지고, 크루 화면의 내 정산금도 뺀 금액으로 표시됩니다.</p>

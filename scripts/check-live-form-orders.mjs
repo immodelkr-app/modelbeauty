@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { canStartLive, fixBroadcastDate, orderSlot, nowSlots, orderTimes, slotPhase, weekSlots, parseCover, parseReport, youtubeId } from "../src/lib/external-activity.ts";
 import { smsFailText } from "../src/lib/sms-error.ts";
 import { crewMonth, defaultPayDate, monthKey } from "../src/lib/crew-month.ts";
-import { depositUse, crewCustomer, isFullAddress, needsShipAlert, orderAlertText, smsBytes, settlementOf, shipBearers, suggestAmount, taxReport, toSheetRows, withholdingOf } from "../src/lib/live-order-sheet.ts";
+import { depositUse, crewCustomer, isFullAddress, needsShipAlert, orderAlertText, paidText, smsBytes, settlementOf, shipBearers, suggestAmount, taxReport, toSheetRows, withholdingOf } from "../src/lib/live-order-sheet.ts";
 
 for (const a of ["(06236) 서울 강남구 테헤란로 152 (역삼동)", "경기 성남시 분당구 판교역로146번길 20 806동 503호", "서울 성동구 성수동2가 300-1", "충남 홍성군 홍북읍 신경리 12", "부산 중앙대로12번길 3"]) assert.ok(isFullAddress(a), a);
 for (const a of ["806동503호", "806동 503호", "101호", "서울", "힐스테이트806동 503호", "서울 강남구"]) assert.ok(!isFullAddress(a), a);
@@ -165,4 +165,5 @@ for (const paused of [false, true]) {
   const t = orderAlertText("라".repeat(50), longOrder, paused);
   assert.ok(smsBytes(t) <= 90 && t.includes("가") && t.includes(" 999개") && t.includes(paused ? "멈춤" : "카드"), t);
 }
+assert.ok(paidText(54000).includes("54,000원") && smsBytes(paidText(100_000_000)) <= 90);
 console.log("ok 주문 알림 문자");

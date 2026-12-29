@@ -223,7 +223,7 @@ export default function AdminLiveOrdersPage() {
             {open.length > 0 && (
               <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.5rem", borderTop: "1px solid #e5e7eb", paddingTop: "0.6rem" }}>
                 <b style={{ marginRight: "auto" }}>받을 금액 {won(total)}</b>
-                <button className={`admin-btn admin-btn-${cardOrder ? "ghost" : "primary"}`} disabled={busy || !ready} onClick={() => act(open, "pay", { method: "cash" }, `${cardOrder ? "카드 결제를 원한 고객입니다.\n계좌로 " : ""}${won(total)} 입금을 확인하셨나요?`)}>입금완료</button>
+                <button className={`admin-btn admin-btn-${cardOrder ? "ghost" : "primary"}`} disabled={busy || !ready} onClick={() => act(open, "pay", { method: "cash" }, `${cardOrder ? "카드 결제를 원한 고객입니다.\n계좌로 " : ""}${won(total)} 입금을 확인하셨나요?\n고객(${c.phone})에게 입금 확인 문자가 갑니다.`)}>입금완료</button>
                 <button className={`admin-btn admin-btn-${cardOrder ? "primary" : "secondary"}`} disabled={busy || !ready || total < CARD_MIN} title={total < CARD_MIN ? "10만원 이상부터 가능" : undefined} onClick={() => act(open, "send_card", {}, `${c.phone}로 ${won(total)} 카드 결제 링크를 문자로 보낼까요?`)}>카드 링크 보내기</button>
                 {!cardOrder && <button className="admin-btn admin-btn-secondary" disabled={busy || !ready} onClick={() => act(open, "send_cash", {}, `${c.phone}로 ${won(total)} 입금 안내를 문자로 보낼까요?`)}>입금 안내 보내기</button>}
                 <button className="admin-btn admin-btn-ghost" disabled={busy || !ready} onClick={() => act(open, "pay", { method: "card" }, `다른 방법으로 받은 카드결제 ${won(total)}을 완료 처리할까요?`)}>카드 결제완료</button>

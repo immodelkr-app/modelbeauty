@@ -217,6 +217,9 @@ const cutBytes = (s: string, max: number) => {
   return out;
 };
 
+/** 입금완료를 누르면 고객에게 가는 문자 (단문) */
+export const paidText = (total: number) => `[아임모델 라이브] ${total.toLocaleString("ko-KR")}원 입금이 확인되었습니다. 곧 발송해드릴게요. 감사합니다.`;
+
 /** 운영자 주문 알림: 항상 단문 요금이 되도록 상품명부터 자른다. paused = 이번 문자를 끝으로 잠시 멈춤 */
 export function orderAlertText(crew: string, o: { product_name: string; option_text: string | null; quantity: number; customer_name: string; wants_card: boolean }, paused = false) {
   const head = `[라이브주문] ${cutBytes(crew, 20)}\n`;

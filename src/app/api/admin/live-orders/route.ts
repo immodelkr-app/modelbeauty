@@ -2,7 +2,7 @@
 // GET   /api/admin/live-orders?month=YYYY-MM — 그 달 방송의 주문서 목록 (1년 지난 방송은 보여주지 않음)
 // POST  /api/admin/live-orders — 문자로 받은 주문 대신 입력 { activityId, ...주문 }
 // PATCH /api/admin/live-orders — { action, items: [{ id, amount? }] }
-//   pay(method) 입금·결제완료 / send_card 카드 링크 문자 / send_cash 입금 안내 문자 / ship(carrierCode, trackingNo, 없으면 직접 전달) / unship / undo_pay / cancel / move(activityId, 입금 전 다른 방송으로) / address(address, 발송 전 배송지 수정) / return(발송 후 반품)
+//   pay(method) 입금·결제완료 (cash면 고객에게 입금 확인 문자) / send_card 카드 링크 문자 / send_cash 입금 안내 문자 / ship(carrierCode, trackingNo, 없으면 직접 전달) / unship / undo_pay / cancel / move(activityId, 입금 전 다른 방송으로) / address(address, 발송 전 배송지 수정) / return(발송 후 반품)
 // ============================================================
 
 import { after } from "next/server";
@@ -11,7 +11,7 @@ import { sendSms } from "@/lib/crew-notify";
 import { smsFailText } from "@/lib/sms-error";
 import { CONFIRMED_STATUSES } from "@/lib/external-activity";
 import { CARD_MIN, crewSlug, loadFormOrders, orderNotice, parseOrder, type FormOrder } from "@/lib/live-form-orders";
-import { isPaid } from "@/lib/live-order-sheet";
+import { isPaid, paidText } from "@/lib/live-order-sheet";
 import { notifyCrewToShip, shipOrders } from "@/lib/live-order-ship";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 import { monthRange } from "@/lib/vendor-settlement";
@@ -199,7 +199,16 @@ export async function PATCH(request: Request) {
     }
     if (!sms) {
       after(() => notifyCrewToShip(admin, ids));
-      return Response.json({ success: true });
+      if (body.method !== "cash") return Response.json({ success: true });
+      // 문자가 실패해도 입금완료는 유지하고 화면에 알린다
+      const totals = new Map<string, number>();
+      for (const o of orders) totals.set(o.phone, (totals.get(o.phone) ?? 0) + amountOf.get(o.id)!);
+      let warning: string | undefined;
+      for (const [phone, sum] of totals) {
+        const sent = await sendSms([phone], paidText(sum)).catch((e) => { console.error("[PATCH /api/admin/live-orders] 입금 확인 문자 실패", e); return 0; });
+        if (!sent) warning = "입금완료로 처리했지만 고객에게 입금 확인 문자를 보내지 못했습니다. 필요하면 직접 알려주세요.";
+      }
+      return Response.json({ success: true, warning });
     }
 
     const text = action === "send_card"

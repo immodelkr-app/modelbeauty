@@ -4,14 +4,14 @@
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 import { adminPushTokens, crewPushTokens, pushTokens, reportRequestMessage, ADMIN_BROADCAST_URL } from "@/lib/crew-notify";
 import { signMocaTicket } from "@/lib/moca-ticket";
-import { CONFIRMED_STATUSES, dueAlerts, hasAppResult, locationText, matchAppStreams } from "@/lib/external-activity";
+import { CONFIRMED_STATUSES, dueAlerts, hasAppResult, loadLocationNames, locationText, matchAppStreams } from "@/lib/external-activity";
 
 const iso = (ms: number) => new Date(ms).toISOString();
 
 export async function sendBroadcastAlerts() {
   const admin = createSupabaseAdmin();
   const now = Date.now();
-  const [acts, streams, streamCrews] = await Promise.all([
+  const [acts, streams, streamCrews, locationNames] = await Promise.all([
     admin
       .from("crew_external_activities")
       .select("id, crew_label, crew_ids, title, status, scheduled_at, ended_at, location_type, location_detail, reported_at, channels:crew_external_activity_channels(platform, live_stream_id, sales, views)")
@@ -20,6 +20,7 @@ export async function sendBroadcastAlerts() {
       .lte("scheduled_at", iso(now + 3 * 3600_000)),
     admin.from("live_streams").select("id, title, status, scheduled_at, started_at, ended_at, created_at, viewer_count").order("created_at", { ascending: false }).limit(100),
     admin.from("live_stream_crews").select("stream_id, crew_id"),
+    loadLocationNames(admin),
   ]);
   const error = acts.error ?? streams.error ?? streamCrews.error;
   if (error) throw error;
@@ -45,7 +46,7 @@ export async function sendBroadcastAlerts() {
       const stream = streamOf.get(a.id);
       return stream ? [{
         key: `act:${a.id}`, label: a.crew_label, title: a.title, crew_ids: (a.crew_ids ?? []) as string[], registered: true, reported: !!a.reported_at,
-        place: locationText(a.location_type, a.location_detail), stream,
+        place: locationText(a.location_type, a.location_detail, locationNames), stream,
       }] : [];
     }),
     ...lives.filter((s) => !used.has(s.id)).map((s) => ({

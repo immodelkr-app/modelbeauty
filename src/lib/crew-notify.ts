@@ -3,7 +3,7 @@
 import type { createSupabaseAdmin } from "@/lib/supabase/server";
 import { sendPushToTokens } from "@/lib/fcm";
 import { normalizePhone, sendFriendTalkBulk } from "@/lib/kakao-friendtalk";
-import { vendorNotices, type VendorAct, type VendorNoticeMode } from "@/lib/external-activity";
+import { loadLocationNames, vendorNotices, type VendorAct, type VendorNoticeMode } from "@/lib/external-activity";
 import { smsFailText } from "@/lib/sms-error";
 
 type Admin = ReturnType<typeof createSupabaseAdmin>;
@@ -113,7 +113,9 @@ export type VendorNotifyResult = { sent: number; error?: string };
 /** 업체 담당자에게 방송 확정·변경·취소 문자. 실패해도 방송 처리는 유지되도록 예외를 던지지 않는다 */
 export async function sendVendorNotices(admin: Admin, act: VendorAct & { id: string }, mode: VendorNoticeMode): Promise<VendorNotifyResult> {
   const result: VendorNotifyResult = { sent: 0 };
-  for (const n of vendorNotices(act, mode)) {
+  const names = await loadLocationNames(admin).catch((e) => console.error("[sendVendorNotices] 장소 이름 조회 실패:", act.id, e));
+  if (!names) return { sent: 0, error: "장소 이름을 읽지 못해 업체 문자를 보내지 못했습니다." };
+  for (const n of vendorNotices(act, mode, names)) {
     try {
       const { data: vendor, error } = await admin.from("vendors").select("name, contact_phone").eq("id", n.vendor_id).maybeSingle();
       if (error) throw error;

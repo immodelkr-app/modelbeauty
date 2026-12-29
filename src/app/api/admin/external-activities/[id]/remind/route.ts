@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth-admin";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 import { CREW_NOTIFY_VIA, notifyCrews, notifyVendor, reportRequestMessage, upcomingMessage, type CrewNotifyVia } from "@/lib/crew-notify";
-import { locationText, slotText } from "@/lib/external-activity";
+import { loadLocationNames, locationText, slotText } from "@/lib/external-activity";
 
 /** POST /api/admin/external-activities/[id]/remind  body: { via: "push" | "kakao" | "sms" | "vendor" } - 출연 크루에게 시작 전이면 일정 안내, 지났으면 결과 기재 요청. vendor = 업체 담당자에게 일정 문자 */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -26,7 +26,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if (!act.crew_ids?.length) return NextResponse.json({ success: false, error: "연결된 크루가 없습니다. 수정에서 크루를 선택해주세요." }, { status: 400 });
 
     const msg = Date.parse(act.scheduled_at) > Date.now()
-      ? upcomingMessage(act.title, slotText(act).split("~")[0], locationText(act.location_type, act.location_detail))
+      ? upcomingMessage(act.title, slotText(act).split("~")[0], locationText(act.location_type, act.location_detail, await loadLocationNames(admin)))
       : reportRequestMessage(act.title);
     const data = await notifyCrews(admin, act.crew_ids, via, msg);
     return NextResponse.json({ success: true, data });

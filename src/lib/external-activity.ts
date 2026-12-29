@@ -99,6 +99,7 @@ export async function findConflict(admin: ReturnType<typeof createSupabaseAdmin>
 }
 // 방송실: studio(=당산, 초기값 호환) · jamsil · namdaemun, 그 외 장소는 onsite + location_detail 필수
 export const LOCATIONS = ["jamsil", "namdaemun", "studio", "onsite"] as const;
+// 기본 이름. 관리자가 바꾼 이름은 system_settings.broadcast_location_names에 저장된다
 export const LOCATION_LABEL: Record<string, string> = {
   jamsil: "잠실 스튜디오",
   namdaemun: "남대문 스튜디오",
@@ -107,8 +108,22 @@ export const LOCATION_LABEL: Record<string, string> = {
   app: "앱 라이브 (장소 미지정)",
 };
 // 화면 표시: 기타 장소는 입력한 장소명을 그대로
-export const locationText = (type: string, detail: string | null) =>
-  type === "onsite" ? detail || "기타 장소" : `${LOCATION_LABEL[type] ?? type}${detail ? ` · ${detail}` : ""}`;
+export const locationText = (type: string, detail: string | null, names: Record<string, string>) =>
+  type === "onsite" ? detail || "기타 장소" : `${names[type] ?? type}${detail ? ` · ${detail}` : ""}`;
+
+export const LOCATION_NAMES_KEY = "broadcast_location_names";
+/** 저장된 장소 이름 + 기본 이름. 빈칸이면 기본 이름을 쓴다 */
+export function parseLocationNames(v: unknown): Record<string, string> {
+  const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+  const names = { ...LOCATION_LABEL };
+  for (const key of LOCATIONS) if (key !== "onsite") names[key] = String(o[key] ?? "").trim().slice(0, 50) || LOCATION_LABEL[key];
+  return names;
+}
+export async function loadLocationNames(admin: ReturnType<typeof createSupabaseAdmin>) {
+  const { data, error } = await admin.from("system_settings").select("value").eq("key", LOCATION_NAMES_KEY).maybeSingle();
+  if (error) throw error;
+  return parseLocationNames(data?.value);
+}
 
 /** 업체에 마지막으로 안내한 일정 (crew_external_activities.vendor_notice) */
 export type VendorNotice = { vendor_id: string; scheduled_at: string; text: string };
@@ -116,12 +131,12 @@ export type VendorAct = Slot & { status: string; vendor_id: string | null; crew_
 /** approve = 승인(첫 안내 포함), update = 이미 안내한 방송의 변경·취소만, resend = 관리자가 직접 다시 보내기 */
 export type VendorNoticeMode = "approve" | "update" | "resend";
 /** 업체에 보낼 문자 목록. notice = 발송 성공 시 저장할 값. 이미 시작한 일정은 안내하지 않는다 */
-export function vendorNotices(a: VendorAct, mode: VendorNoticeMode, now = Date.now()): { kind: "확정" | "변경" | "취소"; vendor_id: string; text: string; notice: VendorNotice | null }[] {
+export function vendorNotices(a: VendorAct, mode: VendorNoticeMode, names: Record<string, string>, now = Date.now()): { kind: "확정" | "변경" | "취소"; vendor_id: string; text: string; notice: VendorNotice | null }[] {
   if (a.status === "requested" || a.status === "done") return []; // 변경 신청은 승인·반려될 때 안내
   const prev = a.vendor_notice;
   const time = a.ended_at ? slotText(a) : `${slotText(a).split("~")[0]} 시작`;
   const next: VendorNotice | null = a.status === "scheduled" && a.vendor_id
-    ? { vendor_id: a.vendor_id, scheduled_at: a.scheduled_at, text: `크루: ${a.crew_label}\n일시: ${time}\n장소: ${locationText(a.location_type, a.location_detail)}` }
+    ? { vendor_id: a.vendor_id, scheduled_at: a.scheduled_at, text: `크루: ${a.crew_label}\n일시: ${time}\n장소: ${locationText(a.location_type, a.location_detail, names)}` }
     : null;
   const out: ReturnType<typeof vendorNotices> = [];
   const same = prev && prev.vendor_id === next?.vendor_id;

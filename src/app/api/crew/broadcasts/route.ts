@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 import { getCrew, crewLabels } from "@/lib/auth-crew";
-import { CONFIRMED_STATUSES, crewScheduleInput, findConflict, parseCover, saveChannels, slotText } from "@/lib/external-activity";
+import { CONFIRMED_STATUSES, crewScheduleInput, findConflict, loadLocationNames, parseCover, saveChannels, slotText } from "@/lib/external-activity";
 import { notifyAdminsOfRequest } from "@/lib/crew-notify";
 import { depositBalances } from "@/lib/vendor-deposit";
 import { loadCrewBroadcasts } from "@/lib/crew-broadcasts";
@@ -19,13 +19,14 @@ export async function GET() {
   try {
     const admin = createSupabaseAdmin();
     const { broadcasts: data, adjustments, closings } = await loadCrewBroadcasts(admin, crew.id);
-    const [labelList, orderLinks, vendors, busy, balances] = await Promise.all([
+    const [labelList, orderLinks, vendors, busy, balances, locationNames] = await Promise.all([
       crewLabels(admin, crew),
       crewOrderLinks(admin, crew),
       admin.from("vendors").select("id, name").eq("is_active", true).order("name"),
       // 신청 화면에 보여줄 이미 찬 시간대 (전체 크루, 어제 이후)
       admin.from("crew_external_activities").select("id, crew_label, scheduled_at, ended_at, status").in("status", [...CONFIRMED_STATUSES, "requested"]).gte("scheduled_at", new Date(Date.now() - 86400_000).toISOString()).order("scheduled_at"),
       depositBalances(admin),
+      loadLocationNames(admin),
     ]);
     if (vendors.error) throw vendors.error;
     if (busy.error) throw busy.error;
@@ -34,7 +35,7 @@ export async function GET() {
     const { data: names, error: nErr } = mine.length ? await admin.from("vendors").select("id, name").in("id", mine.map((b) => b.vendor_id)) : { data: [], error: null };
     if (nErr) throw nErr;
     const deposits = mine.map((b) => ({ name: names?.find((v) => v.id === b.vendor_id)?.name ?? "", amount: b.amount }));
-    return NextResponse.json({ success: true, data: { crew: { name: crew.name, nickname: crew.nickname }, broadcasts: data, adjustments, closings, deposits, labels: labelList, orderLinks, vendors: vendors.data ?? [], busy: busy.data ?? [] } });
+    return NextResponse.json({ success: true, data: { crew: { name: crew.name, nickname: crew.nickname }, broadcasts: data, adjustments, closings, deposits, labels: labelList, orderLinks, vendors: vendors.data ?? [], busy: busy.data ?? [], locationNames } });
   } catch (error) {
     console.error("[GET /api/crew/broadcasts]", error);
     return NextResponse.json({ success: false, error: "방송 정보를 불러올 수 없습니다." }, { status: 500 });

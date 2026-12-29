@@ -2,7 +2,7 @@
 
 import { feeOrPayRate } from "@/lib/vendor-settlement";
 import { useState, useEffect, useCallback, useMemo } from "react";
-import { LOCATIONS, LOCATION_LABEL, isConfirmed, isOrderOf, locationText, overlaps, sameCrew, slotText } from "@/lib/external-activity";
+import { LOCATIONS, LOCATION_LABEL, LOCATION_NAMES_KEY, isConfirmed, isOrderOf, locationText, overlaps, sameCrew, slotText } from "@/lib/external-activity";
 import { crewMonth, type Adjustment, type Closing, type MonthInput } from "@/lib/crew-month";
 import { depositUse, shipFeeOf, settlementOf, withholdingOf } from "@/lib/live-order-sheet";
 
@@ -154,6 +154,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
   const [vendors, setVendors] = useState<Vendor[]>([]);
   const [deposits, setDeposits] = useState<{ crew_id: string; vendor_id: string; amount: number }[]>([]);
   const [streams, setStreams] = useState<Stream[]>([]);
+  const [locationNames, setLocationNames] = useState(LOCATION_LABEL);
   const [groupBy, setGroupBy] = useState<GroupKey>("vendor");
   const [scope, setScope] = useState<Scope>("all");
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
@@ -193,6 +194,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
         setVendors(result.data.vendors);
         setDeposits(result.data.deposits);
         setStreams(result.data.streams);
+        setLocationNames(result.data.locationNames);
         setLastSyncedAt(result.data.lastSyncedAt);
       } else alert(result.error ?? "불러올 수 없습니다.");
     } catch {
@@ -259,14 +261,14 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
       }
       const keys =
         groupBy === "vendor" ? [vendorName(a.vendor_id)]
-        : groupBy === "location" ? [locationText(a.location_type, a.location_detail)]
+        : groupBy === "location" ? [locationText(a.location_type, a.location_detail, locationNames)]
         : groupBy === "slot" ? [slotOf(a.scheduled_at)]
         : a.crew_ids.length ? crewNames(a).split(" + ") : [a.crew_label];
       // 공동 방송 매출은 출연 크루 수로 균등 분배 (핸썸한수다 = 5:5). 방송수·시간·조회수는 각자 그대로
       for (const k of keys) add(k, Math.round(m.sales / keys.length), m.views, m.minutes);
     }
     return [...rows.entries()].map(([label, r]) => ({ label, ...r })).sort((x, y) => y.sales - x.sales);
-  }, [monthActivities, monthOrders, groupBy, scope, vendors, crews]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [monthActivities, monthOrders, groupBy, scope, vendors, crews, locationNames]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const byCrew = useMemo(() => {
     const groups = new Map<string, SheetOrder[]>();
@@ -466,6 +468,23 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
     }
   };
 
+  const handleRenameLocation = async () => {
+    const key = form.location_type;
+    const name = prompt(`"${locationNames[key]}"의 새 이름을 적어주세요. (50자 이내)\n지난 방송과 크루 화면에도 새 이름으로 표시됩니다.`, locationNames[key])?.trim();
+    if (!name || name === locationNames[key]) return;
+    if (name.length > 50) return alert("장소 이름은 50자 이내로 입력해주세요.");
+    if (LOCATIONS.some((l) => l !== key && locationNames[l] === name)) return alert("이미 있는 장소 이름입니다.");
+    const value = { ...locationNames, [key]: name };
+    try {
+      const res = await fetch("/api/admin/settings", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: LOCATION_NAMES_KEY, value }) });
+      const result = await res.json();
+      if (result.success) setLocationNames(value);
+      else alert(result.error ?? "이름을 바꾸지 못했습니다.");
+    } catch {
+      alert("네트워크 오류가 발생했습니다.");
+    }
+  };
+
   const handleSave = async () => {
     if (!editing) return;
     if (form.fee_total && !form.crew_share) return alert("크루 비율을 입력해주세요.");
@@ -578,7 +597,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
         "크루": a.crew_label,
         "출연크루": crewNames(a),
         "브랜드": vendorName(a.vendor_id),
-        "장소": locationText(a.location_type, a.location_detail),
+        "장소": locationText(a.location_type, a.location_detail, locationNames),
         "채널": m.chs.map((c) => PLATFORM_LABEL[c.platform] ?? c.platform).join(", "),
         "총매출": m.sales,
         "조회수": m.views,
@@ -698,7 +717,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
                         )}
                       </td>
                       <td style={{ whiteSpace: "nowrap" }}>{a.crew_label}<div style={{ fontSize: "0.72rem", color: "#6b7280" }}>{crewNames(a)}</div></td>
-                      <td style={{ whiteSpace: "nowrap" }}>{vendorName(a.vendor_id)}<div style={{ fontSize: "0.72rem", color: "#6b7280" }}>{locationText(a.location_type, a.location_detail)}</div></td>
+                      <td style={{ whiteSpace: "nowrap" }}>{vendorName(a.vendor_id)}<div style={{ fontSize: "0.72rem", color: "#6b7280" }}>{locationText(a.location_type, a.location_detail, locationNames)}</div></td>
                       <td style={{ fontSize: "0.78rem" }}>{a.channels.map((c) => <div key={c.platform} style={{ whiteSpace: "nowrap" }}>{PLATFORM_LABEL[c.platform] ?? c.platform}</div>)}</td>
                       <td>{a.title}{a.memo && <div style={{ fontSize: "0.72rem", color: "#6b7280", whiteSpace: "pre-wrap" }}>{a.memo}</div>}{a.cover_image_url && <a href={a.cover_image_url} target="_blank" rel="noreferrer" style={{ display: "block", fontSize: "0.72rem", color: "#2563eb" }}>커버 사진 보기</a>}</td>
                       <td style={{ fontSize: "0.78rem" }}>
@@ -1113,7 +1132,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
                       </td>
                       <td style={{ fontSize: "0.8rem", whiteSpace: "nowrap" }}>
                         <div style={{ fontWeight: 700 }}>{vendorName(a.vendor_id)}</div>
-                        <div style={{ fontSize: "0.72rem", color: "#6b7280" }}>{locationText(a.location_type, a.location_detail)}</div>
+                        <div style={{ fontSize: "0.72rem", color: "#6b7280" }}>{locationText(a.location_type, a.location_detail, locationNames)}</div>
                       </td>
                       <td style={{ fontSize: "0.78rem", whiteSpace: "nowrap" }}>
                         {m.chs.map((c) => (
@@ -1246,8 +1265,9 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
                 <div className="admin-field">
                   <label className="admin-label admin-label-required" htmlFor="ea-loc">장소</label>
                   <select id="ea-loc" className="admin-select" value={form.location_type} onChange={set("location_type")}>
-                    {LOCATIONS.map((v) => <option key={v} value={v}>{v === "onsite" ? "기타 장소 (직접 입력)" : LOCATION_LABEL[v]}</option>)}
+                    {LOCATIONS.map((v) => <option key={v} value={v}>{v === "onsite" ? "기타 장소 (직접 입력)" : locationNames[v]}</option>)}
                   </select>
+                  {form.location_type !== "onsite" && <button type="button" className="admin-btn admin-btn-secondary admin-btn-sm" style={{ marginTop: 6 }} onClick={handleRenameLocation}>✏️ 장소 이름 변경</button>}
                 </div>
                 {form.location_type === "onsite" && (
                   <div className="admin-field">

@@ -107,6 +107,7 @@ export default function CrewHomePage() {
   const [copied, setCopied] = useState<string | null>(null);
   const [vendors, setVendors] = useState<{ id: string; name: string }[]>([]);
   const [busy, setBusy] = useState<Busy[]>([]);
+  const [locationNames, setLocationNames] = useState(LOCATION_LABEL);
   const [schedule, setSchedule] = useState<Broadcast | "new" | null>(null);
   const [sForm, setSForm] = useState(EMPTY_SCHEDULE);
 
@@ -125,6 +126,7 @@ export default function CrewHomePage() {
         setOrderLinks(result.data.orderLinks);
         setVendors(result.data.vendors);
         setBusy(result.data.busy);
+        setLocationNames(result.data.locationNames);
         setError(null);
       } else setError(result.error ?? "불러올 수 없습니다.");
     } catch {
@@ -437,7 +439,7 @@ export default function CrewHomePage() {
                   <dl style={{ display: "grid", gridTemplateColumns: "5.75rem 1fr", gap: "0.3rem 0.5rem", margin: "0.5rem 0", fontSize: "0.92rem" }}>
                     <dt style={{ color: "#6b7280" }}>방송</dt><dd style={{ margin: 0, fontWeight: 600 }}>{b.crew_label}</dd>
                     <dt style={{ color: "#6b7280" }}>브랜드</dt><dd style={{ margin: 0, fontWeight: 600 }}>{b.vendor?.name ?? "-"}</dd>
-                    <dt style={{ color: "#6b7280" }}>장소</dt><dd style={{ margin: 0 }}>{locationText(b.location_type, b.location_detail)}</dd>
+                    <dt style={{ color: "#6b7280" }}>장소</dt><dd style={{ margin: 0 }}>{locationText(b.location_type, b.location_detail, locationNames)}</dd>
                     <dt style={{ color: "#6b7280" }}>채널</dt>
                     <dd style={{ margin: 0 }}>
                       {b.channels.map((c) => (
@@ -621,7 +623,7 @@ export default function CrewHomePage() {
                       onClick={() => setSForm((f) => ({ ...f, location_type: v }))}
                       style={{ padding: "0.7rem 0.5rem", borderRadius: 12, fontSize: "0.92rem", border: on ? "2px solid #db2777" : "1px solid #d1d5db", background: on ? "#fdf2f8" : "#fff", color: on ? "#be185d" : "#374151", fontWeight: on ? 700 : 500 }}
                     >
-                      {v === "onsite" ? "기타 (직접 입력)" : LOCATION_LABEL[v]}
+                      {v === "onsite" ? "기타 (직접 입력)" : locationNames[v]}
                     </button>
                   );
                 })}

@@ -1,10 +1,10 @@
 // 실행: node scripts/check-vendor-notice.mjs
 import assert from "node:assert/strict";
-import { vendorNotices } from "../src/lib/external-activity.ts";
+import { LOCATION_LABEL, parseLocationNames, vendorNotices } from "../src/lib/external-activity.ts";
 
 const now = Date.parse("2026-12-29T00:00:00Z");
 const base = { status: "scheduled", vendor_id: "A", crew_label: "핸썸언니", scheduled_at: "2027-01-05T10:00:00Z", ended_at: "2027-01-05T12:00:00Z", location_type: "studio", location_detail: null, vendor_notice: null };
-const run = (over, mode) => vendorNotices({ ...base, ...over }, mode, now);
+const run = (over, mode) => vendorNotices({ ...base, ...over }, mode, LOCATION_LABEL, now);
 const kinds = (over, mode) => run(over, mode).map((n) => `${n.kind}:${n.vendor_id}`);
 
 const [first] = run({}, "approve");
@@ -25,6 +25,9 @@ assert.deepEqual([gone.kind, gone.text, gone.notice], ["취소", first.text, nul
 assert.deepEqual(kinds({ ...told, status: "canceled" }, "update"), ["취소:A"]);
 assert.deepEqual(kinds({ ...told, vendor_id: "B" }, "update"), ["취소:A", "확정:B"]);
 assert.deepEqual(kinds({ ...told, status: "done" }, "update"), []);
-assert.deepEqual(vendorNotices({ ...base, ...told, status: "canceled" }, "update", Date.parse("2027-01-06T00:00:00Z")), []); // 지난 방송
+assert.deepEqual(vendorNotices({ ...base, ...told, status: "canceled" }, "update", LOCATION_LABEL, Date.parse("2027-01-06T00:00:00Z")), []); // 지난 방송
 assert.match(run({ ended_at: null }, "approve")[0].text, /19:00 시작/);
+const names = parseLocationNames({ studio: " 당산 본점 ", jamsil: "", hacked: "x" }); // 장소 이름 변경
+assert.deepEqual(names, { ...LOCATION_LABEL, studio: "당산 본점" });
+assert.match(vendorNotices(base, "approve", names, now)[0].text, /장소: 당산 본점/);
 console.log("ok");

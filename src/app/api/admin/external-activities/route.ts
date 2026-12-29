@@ -5,7 +5,7 @@ import { mobileOf } from "@/lib/crew-notify";
 import { depositBalances, depositError } from "@/lib/vendor-deposit";
 import { loadFormOrders } from "@/lib/live-form-orders";
 import { toSheetRows } from "@/lib/live-order-sheet";
-import { hasAppResult, matchAppStreams, parseActivity, parseTerms, saveChannels } from "@/lib/external-activity";
+import { hasAppResult, loadLocationNames, matchAppStreams, parseActivity, parseTerms, saveChannels } from "@/lib/external-activity";
 
 /**
  * GET /api/admin/external-activities
@@ -18,7 +18,7 @@ export async function GET() {
 
   try {
     const admin = createSupabaseAdmin();
-    const [acts, channels, orders, crews, vendors, streams, streamCrews, streamProducts, formOrders, deposits] = await Promise.all([
+    const [acts, channels, orders, crews, vendors, streams, streamCrews, streamProducts, formOrders, deposits, locationNames] = await Promise.all([
       admin.from("crew_external_activities").select("*").order("scheduled_at", { ascending: false }),
       admin.from("crew_external_activity_channels").select("*"),
       admin
@@ -33,6 +33,7 @@ export async function GET() {
       admin.from("live_stream_products").select("stream_id, product:products(vendor_id)"),
       loadFormOrders(admin),
       depositBalances(admin),
+      loadLocationNames(admin),
     ]);
     const error = acts.error ?? channels.error ?? orders.error ?? crews.error ?? vendors.error ?? streams.error ?? streamCrews.error ?? streamProducts.error;
     if (error) throw error;
@@ -112,6 +113,7 @@ export async function GET() {
         crews: crews.data ?? [],
         vendors: (vendors.data ?? []).map(({ contact_phone, ...v }) => ({ ...v, can_sms: !!mobileOf(contact_phone) })),
         deposits,
+        locationNames,
         streams: (streams.data ?? []).map(({ id, title, scheduled_at }) => ({ id, title, scheduled_at })),
         lastSyncedAt: orders.data?.[0]?.synced_at ?? null,
       },

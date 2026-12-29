@@ -44,11 +44,10 @@ export async function loadCrewBroadcasts(admin: ReturnType<typeof createSupabase
 
   const data = (acts ?? []).map(({ crew_ids, crew_rate, house_rate, card_crew_rate, ...a }) => {
     const mine = allOrders.filter((o) => isOrderOf(o, a, kstDate(a.scheduled_at)));
-    // 총 판매가·입금 총액·업체 지급액·아임모델 수익은 크루에게 내려주지 않는다
+    // 총 판매가·입금 총액·업체 지급액·아임모델 수익·수수료율은 크루에게 내려주지 않는다
     // 크루매출 = 판매가 × 총 수수료율(크루+아임모델). 아임모델 비율이 미입력이면 총율을 몰라 null
     const feeRate = crew_rate != null && house_rate != null ? Number(crew_rate) + Number(house_rate) : 0;
     const { sale, each } = settlementOf(mine, { crewRate: crew_rate, houseRate: null, crewCount: crew_ids.length, payout: null, cardCrewRate: card_crew_rate });
-    const shareOf = (rate: number | null) => (rate != null && feeRate > 0 ? (rate / crew_ids.length / feeRate) * 100 : null);
     return {
       ...a,
       isLiveHost: liveHost(crew_ids) === crewId,
@@ -57,7 +56,7 @@ export async function loadCrewBroadcasts(admin: ReturnType<typeof createSupabase
         items: mine.filter((o) => o.paid).map((o) => [o.product_name, o.option_text].filter(Boolean).join(" ")), // 마감 뒤 어떤 상품이 반품됐는지 비교용
         hasSales: sale > 0,
         crewSales: feeRate > 0 ? Math.round((sale * feeRate) / 100) : null,
-        myFee: each != null ? { amount: each, tax: withholdingOf(each), joint: crew_ids.length > 1, share: shareOf(crew_rate), cardShare: shareOf(card_crew_rate) } : null,
+        myFee: each != null ? { amount: each, tax: withholdingOf(each) } : null,
         unpaid: mine.filter((o) => !o.paid).length,
         unshipped: mine.filter((o) => o.paid && !o.shipped).length,
       },

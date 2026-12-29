@@ -361,7 +361,15 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
       .map(([name, rows]) => ({ name, rows, total: rows.reduce((t, r) => t + (r.each ?? 0), 0), tax: rows.reduce((t, r) => t + r.tax, 0), missing: rows.filter((r) => r.each == null).length }))
       .sort((x, y) => y.total - x.total);
   }, [settleRows]);
-  const eachShare = (r: (typeof settleRows)[number]) => (r.each != null && r.feeTotal > 0 ? Number(pct((Number(r.crewRate) / r.feeTotal / r.crewNames.split(" + ").length) * 100)) : null);
+  // 크루 1인당 수수료율 (판매가의 %). 카드 비율이 따로 없는 방송은 card = null
+  const eachRate = (r: (typeof settleRows)[number]) => {
+    const per = (rate: number | string | null) => (r.each != null && rate != null ? Number(pct(Number(rate) / r.crewNames.split(" + ").length)) : null);
+    return { cash: per(r.crewRate), card: per(r.cardCrewRate) };
+  };
+  const eachRateText = (r: (typeof settleRows)[number]) => {
+    const { cash, card } = eachRate(r);
+    return cash == null ? "-" : card == null ? `${cash}%` : `이체 ${cash}% · 카드 ${card}%`;
+  };
   // 크루별 원천징수 (수수료율이 입력된 방송). 신고용이라 본명을 함께 보여준다
   const taxRows = crewPay
     .map((c) => {
@@ -662,7 +670,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(settleRows.map((r) => ({
       "방송날짜": r.date, "방송": r.label, "입금총액": r.gross, "총판매가": r.sale,
       "크루매출": r.feeTotal > 0 ? Math.round((r.sale * r.feeTotal) / 100) : "", "업체공급가": r.vendor ?? "", "공급가구분": r.payout != null ? "입력" : r.vendor != null ? "예상" : "", "예치금사용": r.deposit,
-      "크루 수수료지급": r.crewTotal ?? "", "크루비율(%)": r.feeTotal > 0 ? Number(pct((Number(r.crewRate) / r.feeTotal) * 100)) : "", "1인당": r.each ?? "",
+      "크루 수수료지급": r.crewTotal ?? "", "이체 판매가": r.sale - r.cardSale, "카드 판매가": r.cardSale, "크루수수료율(판매가의 %)": r.crewRate != null ? Number(r.crewRate) : "", "1인당": r.each ?? "",
       "카드 크루수수료율(판매가의 %)": r.cardCrewRate != null ? Number(r.cardCrewRate) : "", "아임모델 수익": r.house ?? "", "카드수수료": r.cardFee, "부가세(예상)": r.cardCrewRate != null ? r.vat : "", "택배비": r.ship,
     }))), "정산종합");
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([...supplyRows, { name: "합계", ...supplyTotal }].map((r) => ({
@@ -672,7 +680,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
       "브랜드": b.name, "방송날짜": localDate(a.scheduled_at), "방송": a.title, "크루": a.crew_label, "채널매출": m.sales - m.form.paidTotal, "주문서매출": m.form.paidTotal, "총매출": m.sales, "조회수": m.views,
     })))), "브랜드별매출");
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(crewPay.flatMap((c) => c.rows.map((r) => ({
-      "크루": c.name, "방송날짜": r.date, "방송": r.label, "총판매가": r.sale, "크루매출": r.feeTotal > 0 ? Math.round((r.sale * r.feeTotal) / 100) : "", "크루비율(%)": eachShare(r) ?? "", "세전정산금": r.each ?? "", "원천세(3.3%)": r.tax, "실지급액": r.each != null ? r.each - r.tax : "",
+      "크루": c.name, "방송날짜": r.date, "방송": r.label, "총판매가": r.sale, "크루매출": r.feeTotal > 0 ? Math.round((r.sale * r.feeTotal) / 100) : "", "크루수수료율(판매가의 %)": eachRate(r).cash ?? "", "카드 크루수수료율(판매가의 %)": eachRate(r).card ?? "", "세전정산금": r.each ?? "", "원천세(3.3%)": r.tax, "실지급액": r.each != null ? r.each - r.tax : "",
     })))), "크루별지급");
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(taxRows.map((r) => ({
       "크루": r.name, "이름": r.realName, "대상방송": r.count, "대상금액(세전)": r.fee, "원천세(3.3%)": r.tax, "실지급액": r.fee - r.tax,
@@ -819,8 +827,9 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
                       {r.deposit > 0 && <div style={{ fontSize: "0.72rem", color: "#6b7280" }}>예치금 {won(r.deposit)} 사용</div>}
                     </td>
                     <td>
-                      {r.crewTotal != null ? `${won(r.crewTotal)}${r.feeTotal > 0 && r.cardCrewRate == null ? ` (${pct((Number(r.crewRate) / r.feeTotal) * 100)}%)` : ""}` : <span style={{ color: "#b45309" }}>{r.linked ? "수수료율 미입력" : "방송 일정 없음"}</span>}
-                      {r.cardCrewRate != null && <div style={{ fontSize: "0.72rem", color: "#6b7280" }}>판매가의 이체 {pct(Number(r.crewRate))}% · 카드 {pct(Number(r.cardCrewRate))}%</div>}
+                      {r.crewTotal != null ? `${won(r.crewTotal)}${r.cardCrewRate == null ? ` (판매가의 ${pct(Number(r.crewRate))}%)` : ""}` : <span style={{ color: "#b45309" }}>{r.linked ? "수수료율 미입력" : "방송 일정 없음"}</span>}
+                      {r.cardCrewRate != null && r.sale > r.cardSale && <div style={{ fontSize: "0.72rem", color: "#6b7280" }}>이체 {won(r.sale - r.cardSale)} × {pct(Number(r.crewRate))}%</div>}
+                      {r.cardCrewRate != null && r.cardSale > 0 && <div style={{ fontSize: "0.72rem", color: "#6b7280" }}>카드 {won(r.cardSale)} × {pct(Number(r.cardCrewRate))}%</div>}
                       {r.each != null && <div style={{ fontSize: "0.72rem", color: "#6b7280" }}>{r.crewNames.split(" + ").map((n) => `${n} ${won(r.each!)}`).join(" · ")}</div>}
                     </td>
                     <td style={{ color: "#15803d", fontWeight: 700 }}>
@@ -1052,7 +1061,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
           <div className="admin-table-wrap">
             <table className="admin-table">
               <thead>
-                <tr style={{ whiteSpace: "nowrap" }}><th>크루</th><th>방송날짜</th><th>방송</th><th>총 판매가</th><th>크루매출</th><th>크루 비율</th><th>세전 정산금</th><th>원천세 3.3%</th><th>실지급액</th></tr>
+                <tr style={{ whiteSpace: "nowrap" }}><th>크루</th><th>방송날짜</th><th>방송</th><th>총 판매가</th><th>크루매출</th><th>1인 수수료율 (판매가의 %)</th><th>세전 정산금</th><th>원천세 3.3%</th><th>실지급액</th></tr>
               </thead>
               {crewPay.map((c) => (
                 <tbody key={c.name}>
@@ -1063,7 +1072,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
                       <td>{r.label}</td>
                       <td>{won(r.sale)}</td>
                       <td>{r.feeTotal > 0 ? won(Math.round((r.sale * r.feeTotal) / 100)) : "-"}</td>
-                      <td>{eachShare(r) != null ? `${eachShare(r)}%` : "-"}</td>
+                      <td>{eachRateText(r)}</td>
                       <td>{r.each != null ? won(r.each) : <span style={{ color: "#b45309" }}>수수료율 미입력</span>}</td>
                       <td>{r.each != null ? `-${won(r.tax)}` : "-"}</td>
                       <td style={{ fontWeight: 700 }}>{r.each != null ? won(r.each - r.tax) : "-"}</td>

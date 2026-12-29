@@ -26,6 +26,8 @@ assert.deepEqual(v("핸썸한수다 카드"), [70000, 16000, 15480, 4400, 8691, 
 assert.deepEqual(v("핸썸한수다 이체"), [70000, 20000, 19340, 0, 9091, 909]);
 assert.deepEqual([0, 1, 3, 4, 5].map((i) => v("혼합(카드+이체)")[i]), [0, 1, 3, 4, 5].map((i) => v("단독 카드")[i] + v("단독 이체")[i]));
 assert.equal(results["여러 금액 혼합"].크루, 69260);
+// 관리자 정산표의 이체·카드 판매가 구분
+assert.equal(settlementOf(toSheetRows([order(356000, true), order(187000, false)]), { crewRate: 18, houseRate: 12, crewCount: 1, payout: null, cardCrewRate: 12 }).cardSale, 356000);
 
 // 요청서의 이체 12.5%도 설정만 바꾸면 그대로 나온다
 assert.deepEqual(Object.values(run([order(100000, false)], { crewRate: 12.5, houseRate: 17.5 })), [70000, 12500, 12100, 0, 9091, 8409]);

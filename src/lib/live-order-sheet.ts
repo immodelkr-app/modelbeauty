@@ -102,7 +102,7 @@ export type Terms = { crewRate: number | null; houseRate: number | null; crewCou
 
 // 입금완료 주문 → 판매가·정산 금액. 조건이 입력되지 않아 계산할 수 없는 값은 null.
 export function settlementOf(orders: Amounts[], t: Terms) {
-  let gross = 0, ship = 0, net = 0, eachSum = 0, vatSum = 0;
+  let gross = 0, ship = 0, net = 0, eachSum = 0, vatSum = 0, cardSale = 0;
   const split = t.cardCrewRate != null;
   for (const o of orders) {
     if (!o.paid || o.total == null) continue;
@@ -111,7 +111,9 @@ export function settlementOf(orders: Amounts[], t: Terms) {
     gross += paid;
     ship += fee;
     net += o.total;
-    const rate = o.card ?? paid - fee > o.total ? t.cardCrewRate : t.crewRate;
+    const card = o.card ?? paid - fee > o.total;
+    if (card) cardSale += paid - fee;
+    const rate = card ? t.cardCrewRate : t.crewRate;
     if (t.crewCount > 0) eachSum += Math.round(((paid - fee) * Number(rate ?? 0)) / 100 / t.crewCount);
     vatSum += Math.round(o.total / 11); // 판매가 ÷ 11 - 카드 수수료 ÷ 11
   }
@@ -126,7 +128,7 @@ export function settlementOf(orders: Amounts[], t: Terms) {
   const vendor = t.payout ?? expected;
   const vat = split ? vatSum : 0;
   const house = crewTotal != null && vendor != null ? sale - vendor - crewTotal - cardFee - vat : null; // 카드 수수료는 아임모델 부담
-  return { gross, ship, sale, cardFee, vat, each, crewTotal, vendor, house };
+  return { gross, ship, sale, cardSale, cardFee, vat, each, crewTotal, vendor, house };
 }
 
 /** 방송 공급가에서 쓸 예치금: 공급가와 잔액 중 작은 금액까지만 */

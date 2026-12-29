@@ -40,7 +40,7 @@ interface Broadcast {
   vendor: { name: string } | null;
   isLiveHost: boolean;
   channels: Channel[];
-  orders: { count: number; items: string[]; hasSales: boolean; crewSales: number | null; myFee: { amount: number; tax: number; joint: boolean; share: number | null; cardShare: number | null } | null; unpaid: number; unshipped: number };
+  orders: { count: number; items: string[]; hasSales: boolean; crewSales: number | null; myFee: { amount: number; tax: number } | null; unpaid: number; unshipped: number };
 }
 
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
@@ -61,25 +61,15 @@ const when = (b: Broadcast) => {
   return `${day} ${t(d)}${b.ended_at ? ` ~ ${t(new Date(b.ended_at))}` : ""}`;
 };
 
-// 크루매출 기준 내 비율: 공동 방송 "핸썸한수다 각 35%", 단독 방송 "65%"
-const feeText = (b: Broadcast) => {
-  const f = b.orders.myFee;
-  if (f?.share == null) return "";
-  const pct = (n: number) => `${Number(n.toFixed(1))}%`;
-  const rate = f.cardShare == null ? pct(f.share) : `이체 ${pct(f.share)} · 카드 ${pct(f.cardShare)}`;
-  return f.joint ? `${b.crew_label.replace(/\s*라이브$/, "")} 각 ${rate}` : rate;
-};
-
 // 내 정산금은 원천세 3.3%를 뺀 실제 입금액 (공제 내역은 관리자 화면에만 표시)
 function FeeReceipt({ b }: { b: Broadcast }) {
   const f = b.orders.myFee;
   if (!f) return null;
   const row: React.CSSProperties = { display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 };
-  const share = feeText(b);
   return (
     <div style={{ margin: "0.75rem 0", padding: "0.8rem 0.9rem", borderRadius: 12, background: "#fdf2f8", color: "#374151", fontSize: "0.9rem", fontVariantNumeric: "tabular-nums" }}>
       <div style={{ ...row, fontWeight: 700, color: "#111827" }}>
-        <span>내 정산금{share && <span style={{ fontWeight: 400 }}> ({share})</span>}</span>
+        <span>내 정산금</span>
         <span style={{ fontSize: "1.2rem", fontWeight: 800, color: "#be185d", whiteSpace: "nowrap" }}>{won(f.amount - f.tax)}</span>
       </div>
     </div>

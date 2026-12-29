@@ -3,6 +3,7 @@ import { requireAdmin } from "@/lib/auth-admin";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 import { decryptText, maskAccountNumber } from "@/lib/encryption";
 import { referralAmount } from "@/lib/crew-referral";
+import { withholdingOf } from "@/lib/live-order-sheet";
 
 /**
  * GET /api/admin/settlements - 정산 내역 및 통계/추이 조회
@@ -255,8 +256,8 @@ export async function POST(request: NextRequest) {
         const totalSales = calcData.totalSales;
         const totalSettlement = calcData.totalSettlement;
         
-        // 3.3% 원천세 계산 (소수점 버림)
-        const taxAmount = Math.floor(totalSettlement * 0.033);
+        // 3.3% 원천세 계산
+        const taxAmount = withholdingOf(totalSettlement);
         const netPayout = totalSettlement - taxAmount;
 
         return {
@@ -319,8 +320,9 @@ export async function PUT(request: NextRequest) {
     const admin = createSupabaseAdmin();
     const { error } = await admin
       .from("crew_settlement_history")
-      .update({ payout_status: status })
-      .in("id", ids);
+      .update({ payout_status: status, updated_at: new Date().toISOString() }) // 지급완료로 바꾼 날 = 원천세 신고의 지급일
+      .in("id", ids)
+      .neq("payout_status", status);
 
     if (error) {
       console.error("[PUT /api/admin/settlements] DB Update Error:", error);

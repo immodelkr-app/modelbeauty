@@ -55,8 +55,11 @@ export function shipFeeOf(paidAmount: number | null, net: number | null): number
   return null;
 }
 
-/** 크루 수수료 원천징수 3.3% (소득세 3% + 지방소득세 0.3%, 원 미만 버림). 결제 방법·업체와 상관없이 모든 방송에 적용, 크루 1명·방송 1건 단위 */
-export const withholdingOf = (fee: number | null) => (fee ? Math.floor((fee * 33) / 1000) : 0);
+/** 소득세 3%, 지방소득세는 소득세의 10%. 신고 기준대로 각각 10원 미만 버림 */
+export const incomeTaxOf = (fee: number) => Math.max(0, Math.floor((fee * 3) / 1000) * 10);
+export const localTaxOf = (fee: number) => Math.floor(incomeTaxOf(fee) / 100) * 10;
+/** 크루 수수료 원천징수 3.3% (소득세 + 지방소득세). 결제 방법·업체와 상관없이 모든 방송에 적용, 크루 1명·방송 1건 단위 */
+export const withholdingOf = (fee: number | null) => (fee ? incomeTaxOf(fee) + localTaxOf(fee) : 0);
 
 type Amounts = Pick<SheetOrderRow, "unit_price" | "total" | "paid">;
 
@@ -220,4 +223,25 @@ export function orderAlertText(crew: string, o: { product_name: string; option_t
   const option = o.option_text ? `/${cutBytes(o.option_text, 14)}` : "";
   const tail = `${option} ${o.quantity}개\n${paused ? "※문자 잠시 멈춤" : `${cutBytes(o.customer_name, 12)} ${o.wants_card ? "카드" : "입금"}`}`;
   return head + cutBytes(o.product_name, SMS_BYTES - smsBytes(head + tail)) + tail;
+}
+
+// 크루 원천세(사업소득 3.3%) 신고 자료: 방송한 달이 아니라 돈을 지급한 달 기준
+
+/** paid_at = 지급완료로 표시한 시각. net이 0 이하면 보낸 돈은 없지만 환불·차감과 상계한 것이라 지급 예정일에 지급한 것으로 본다 */
+export type Payout = { crew_id: string; fee: number; tax: number; net: number; pay_date: string; paid_at: string | null };
+
+/** 그 달에 지급한 크루별 합계. unpaid = 지급 예정일이 됐는데 지급완료 표시가 없는 크루, minus = 정정이 더 커서 신고 금액이 0 이하인 크루 */
+export function taxReport(payouts: Payout[], month: string) {
+  const byCrew = new Map<string, { fee: number; withheld: number }>();
+  const unpaid = new Set<string>();
+  for (const p of payouts) {
+    if (!p.fee) continue;
+    const paidOn = p.paid_at ? kstDate(p.paid_at) : p.net <= 0 ? p.pay_date : null;
+    if (!paidOn && p.pay_date.slice(0, 7) <= month) unpaid.add(p.crew_id);
+    if (paidOn?.slice(0, 7) !== month) continue;
+    const cur = byCrew.get(p.crew_id) ?? { fee: 0, withheld: 0 };
+    byCrew.set(p.crew_id, { fee: cur.fee + p.fee, withheld: cur.withheld + p.tax });
+  }
+  const all = [...byCrew].map(([crew_id, r]) => ({ crew_id, ...r, income: incomeTaxOf(r.fee), local: localTaxOf(r.fee) }));
+  return { rows: all.filter((r) => r.fee > 0), minus: all.filter((r) => r.fee <= 0).map((r) => r.crew_id), unpaid: [...unpaid] };
 }

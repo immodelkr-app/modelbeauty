@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { canStartLive, fixBroadcastDate, orderSlot, nowSlots, orderTimes, slotPhase, weekSlots, parseCover, parseReport, youtubeId } from "../src/lib/external-activity.ts";
 import { smsFailText } from "../src/lib/sms-error.ts";
 import { crewMonth, defaultPayDate, monthKey } from "../src/lib/crew-month.ts";
-import { depositUse, crewCustomer, isFullAddress, needsShipAlert, orderAlertText, smsBytes, settlementOf, shipBearers, suggestAmount, toSheetRows, withholdingOf } from "../src/lib/live-order-sheet.ts";
+import { depositUse, crewCustomer, isFullAddress, needsShipAlert, orderAlertText, smsBytes, settlementOf, shipBearers, suggestAmount, taxReport, toSheetRows, withholdingOf } from "../src/lib/live-order-sheet.ts";
 
 for (const a of ["(06236) 서울 강남구 테헤란로 152 (역삼동)", "경기 성남시 분당구 판교역로146번길 20 806동 503호", "서울 성동구 성수동2가 300-1", "충남 홍성군 홍북읍 신경리 12", "부산 중앙대로12번길 3"]) assert.ok(isFullAddress(a), a);
 for (const a of ["806동503호", "806동 503호", "101호", "서울", "힐스테이트806동 503호", "서울 강남구"]) assert.ok(!isFullAddress(a), a);
@@ -77,8 +77,13 @@ assert.deepEqual(nums(mon("2027-02", after, [c01, c12])), [Math.min(0, c01.net),
 // 마감한 방송을 다음 달로 옮겨도 이중 지급되지 않는다
 assert.equal(mon("2027-01", dec.map((x) => (x.id === "a" ? f("a", "2027-01-05T09:00:00Z", 43890) : x)), [c12]).fee, 50000);
 assert.deepEqual([defaultPayDate("2026-12"), defaultPayDate("2027-01"), monthKey(1, new Date("2026-12-31T15:30:00Z"))], ["2027-01-08", "2027-02-10", "2026-12"]);
-// 원천징수 3.3%: 플리츠 13,455원 → 444원, 미입력은 0원
-assert.deepEqual([withholdingOf(13455), withholdingOf(null), withholdingOf(1000)], [444, 0, 33]);
+// 원천징수: 소득세 3% + 지방소득세 0.3%, 각각 10원 미만 버림
+assert.deepEqual([withholdingOf(13455), withholdingOf(null), withholdingOf(1000), withholdingOf(1_000_000)], [440, 0, 30, 33000]);
+// 원천세 신고: 지급한 달(한국 시간) 기준, 상계는 지급 예정일, 미지급은 빠지고 경고
+const pay = (crew_id, fee, paid_at, x = {}) => ({ crew_id, fee, tax: withholdingOf(fee), net: fee, pay_date: "2027-01-08", paid_at, ...x });
+const tr = taxReport([pay("a", 43890, "2027-01-08T03:00:00Z"), pay("a", 11505, "2027-01-31T14:59:00Z"), pay("a", 9000, "2027-01-31T15:01:00Z"), pay("b", 50000, null, { net: -100 }), pay("c", 7000, null), pay("d", 0, null), pay("e", -500, "2027-01-08T03:00:00Z")], "2027-01");
+assert.deepEqual(tr.rows, [{ crew_id: "a", fee: 55395, withheld: 1810, income: 1660, local: 160 }, { crew_id: "b", fee: 50000, withheld: 1650, income: 1500, local: 150 }]);
+assert.deepEqual([tr.unpaid, tr.minus], [["c"], ["e"]]);
 console.log("ok 배송·월매출");
 
 // 주문서에 띄울 방송: 종료 2시간 뒤까지, 이후 다음 방송

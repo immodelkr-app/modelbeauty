@@ -202,3 +202,22 @@ export function crewCustomer(o: { customer_name: string; phone: string; address:
   if (!o.shipped_at || now - Date.parse(o.shipped_at) < CREW_PII_DAYS * 86400_000) return { name: o.customer_name, phone: o.phone, address: o.address };
   return { name: `${o.customer_name.slice(0, 1)}**`, phone: `***-****-${o.phone.slice(-4)}`, address: "발송 30일이 지나 가려졌습니다" };
 }
+
+export const SMS_BYTES = 90; // 넘으면 장문 요금 (한글 2바이트, 영문·숫자 1바이트)
+export const smsBytes = (s: string) => [...s].reduce((n, c) => n + (c.charCodeAt(0) < 128 ? 1 : 2), 0);
+const cutBytes = (s: string, max: number) => {
+  let out = "";
+  for (const c of s.replace(/\s+/g, " ")) {
+    if (smsBytes(out + c) > max) break;
+    out += c;
+  }
+  return out;
+};
+
+/** 운영자 주문 알림: 항상 단문 요금이 되도록 상품명부터 자른다. paused = 이번 문자를 끝으로 잠시 멈춤 */
+export function orderAlertText(crew: string, o: { product_name: string; option_text: string | null; quantity: number; customer_name: string; wants_card: boolean }, paused = false) {
+  const head = `[라이브주문] ${cutBytes(crew, 20)}\n`;
+  const option = o.option_text ? `/${cutBytes(o.option_text, 14)}` : "";
+  const tail = `${option} ${o.quantity}개\n${paused ? "※문자 잠시 멈춤" : `${cutBytes(o.customer_name, 12)} ${o.wants_card ? "카드" : "입금"}`}`;
+  return head + cutBytes(o.product_name, SMS_BYTES - smsBytes(head + tail)) + tail;
+}

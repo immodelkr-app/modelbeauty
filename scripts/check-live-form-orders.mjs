@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { canStartLive, fixBroadcastDate, orderSlot, nowSlots, orderTimes, slotPhase, weekSlots, parseCover, parseReport, youtubeId } from "../src/lib/external-activity.ts";
 import { smsFailText } from "../src/lib/sms-error.ts";
 import { crewMonth, defaultPayDate, monthKey } from "../src/lib/crew-month.ts";
-import { depositUse, crewCustomer, isFullAddress, needsShipAlert, settlementOf, shipBearers, suggestAmount, toSheetRows, withholdingOf } from "../src/lib/live-order-sheet.ts";
+import { depositUse, crewCustomer, isFullAddress, needsShipAlert, orderAlertText, smsBytes, settlementOf, shipBearers, suggestAmount, toSheetRows, withholdingOf } from "../src/lib/live-order-sheet.ts";
 
 for (const a of ["(06236) 서울 강남구 테헤란로 152 (역삼동)", "경기 성남시 분당구 판교역로146번길 20 806동 503호", "서울 성동구 성수동2가 300-1", "충남 홍성군 홍북읍 신경리 12", "부산 중앙대로12번길 3"]) assert.ok(isFullAddress(a), a);
 for (const a of ["806동503호", "806동 503호", "101호", "서울", "힐스테이트806동 503호", "서울 강남구"]) assert.ok(!isFullAddress(a), a);
@@ -151,3 +151,13 @@ smsText({ _tag: "MessageNotReceivedError", failedMessageList: [{ statusMessage: 
 smsText({ _tag: "NetworkError" }, "잠시 후");
 smsText(null, "잠시 후");
 console.log("ok 문자 실패 안내");
+
+// 주문 알림 문자: 아무리 길어도 단문(90바이트) 안에, 수량은 남는다
+const alertOrder = { product_name: "12번 니트", option_text: "블랙", quantity: 1, customer_name: "홍길동", wants_card: false };
+assert.equal(orderAlertText("핸썸언니", alertOrder), "[라이브주문] 핸썸언니\n12번 니트/블랙 1개\n홍길동 입금");
+const longOrder = { product_name: "가".repeat(200), option_text: "나".repeat(200), quantity: 999, customer_name: "다".repeat(50), wants_card: true };
+for (const paused of [false, true]) {
+  const t = orderAlertText("라".repeat(50), longOrder, paused);
+  assert.ok(smsBytes(t) <= 90 && t.includes("가") && t.includes(" 999개") && t.includes(paused ? "멈춤" : "카드"), t);
+}
+console.log("ok 주문 알림 문자");

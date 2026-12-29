@@ -2,16 +2,12 @@ import crypto from "crypto";
 
 const ALGORITHM = "aes-256-gcm";
 const IV_LENGTH = 12; // GCM standard IV length is 12 bytes
-const SALT_OR_KEY = process.env.SETTLEMENT_ENCRYPTION_KEY || "modelbeauty_default_secret_key_32"; // must be 32 bytes
 
-// Ensure the key is exactly 32 bytes for aes-256
+// aes-256 키는 앞 32자를 쓴다. 공개 저장소라 기본 키를 두지 않고, 없으면 예외를 던진다
 function getEncryptionKey(override?: string): Buffer {
-  const key = override ?? SALT_OR_KEY;
-  if (key.length >= 32) {
-    return Buffer.from(key.substring(0, 32), "utf-8");
-  }
-  // Pad with zeroes if too short
-  return Buffer.alloc(32, key, "utf-8");
+  const key = override ?? process.env.SETTLEMENT_ENCRYPTION_KEY ?? "";
+  if (key.length < 32) throw new Error("SETTLEMENT_ENCRYPTION_KEY 환경변수(32자 이상)가 설정되지 않았습니다.");
+  return Buffer.from(key.substring(0, 32), "utf-8");
 }
 
 /**

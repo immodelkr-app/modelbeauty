@@ -25,7 +25,7 @@ export async function loadCrewBroadcasts(admin: ReturnType<typeof createSupabase
   const since = new Date(Math.min(Date.now() - 63 * 86400_000, first ? Date.parse(`${first.slice(0, 7)}-01T00:00:00+09:00`) : Infinity)).toISOString();
   const { data: acts, error } = await admin
     .from("crew_external_activities")
-    .select("id, crew_label, crew_ids, crew_rate, house_rate, withhold_tax, title, url, status, reject_reason, memo, report_note, reported_at, scheduled_at, ended_at, location_type, location_detail, vendor_id, cover_image_url, vendor:vendors(name), channels:crew_external_activity_channels(platform, live_stream_id, views, live_stream:live_streams(status))")
+    .select("id, crew_label, crew_ids, crew_rate, house_rate, title, url, status, reject_reason, memo, report_note, reported_at, scheduled_at, ended_at, location_type, location_detail, vendor_id, cover_image_url, vendor:vendors(name), channels:crew_external_activity_channels(platform, live_stream_id, views, live_stream:live_streams(status))")
     .contains("crew_ids", [crewId])
     .gte("scheduled_at", since)
     .order("scheduled_at", { ascending: true });
@@ -42,7 +42,7 @@ export async function loadCrewBroadcasts(admin: ReturnType<typeof createSupabase
   }
   const allOrders = [...orders, ...toSheetRows(await loadFormOrders(admin, (acts ?? []).map((a) => a.id)))];
 
-  const data = (acts ?? []).map(({ crew_ids, crew_rate, house_rate, withhold_tax, ...a }) => {
+  const data = (acts ?? []).map(({ crew_ids, crew_rate, house_rate, ...a }) => {
     const mine = allOrders.filter((o) => isOrderOf(o, a, kstDate(a.scheduled_at)));
     // 총 판매가·입금 총액·업체 지급액·아임모델 수익은 크루에게 내려주지 않는다
     // 크루매출 = 판매가 × 총 수수료율(크루+아임모델). 아임모델 비율이 미입력이면 총율을 몰라 null
@@ -56,7 +56,7 @@ export async function loadCrewBroadcasts(admin: ReturnType<typeof createSupabase
         items: mine.filter((o) => o.paid).map((o) => [o.product_name, o.option_text].filter(Boolean).join(" ")), // 마감 뒤 어떤 상품이 반품됐는지 비교용
         hasSales: sale > 0,
         crewSales: feeRate > 0 ? Math.round((sale * feeRate) / 100) : null,
-        myFee: each != null ? { amount: each, tax: withholdingOf(each, withhold_tax), joint: crew_ids.length > 1, share: feeRate > 0 ? (crew_rate / crew_ids.length / feeRate) * 100 : null } : null,
+        myFee: each != null ? { amount: each, tax: withholdingOf(each), joint: crew_ids.length > 1, share: feeRate > 0 ? (crew_rate / crew_ids.length / feeRate) * 100 : null } : null,
         unpaid: mine.filter((o) => !o.paid).length,
         unshipped: mine.filter((o) => o.paid && !o.shipped).length,
       },

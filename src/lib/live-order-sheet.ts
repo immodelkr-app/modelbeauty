@@ -55,8 +55,8 @@ export function shipFeeOf(paidAmount: number | null, net: number | null): number
   return null;
 }
 
-/** 크루 수수료 원천징수 3.3% (소득세 3% + 지방소득세 0.3%, 원 미만 버림). 크루 1명·방송 1건 단위 */
-export const withholdingOf = (fee: number | null, on: boolean | null | undefined) => (on && fee ? Math.floor((fee * 33) / 1000) : 0);
+/** 크루 수수료 원천징수 3.3% (소득세 3% + 지방소득세 0.3%, 원 미만 버림). 결제 방법·업체와 상관없이 모든 방송에 적용, 크루 1명·방송 1건 단위 */
+export const withholdingOf = (fee: number | null) => (fee ? Math.floor((fee * 33) / 1000) : 0);
 
 type Amounts = Pick<SheetOrderRow, "unit_price" | "total" | "paid">;
 

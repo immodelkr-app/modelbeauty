@@ -77,8 +77,8 @@ assert.deepEqual(nums(mon("2027-02", after, [c01, c12])), [Math.min(0, c01.net),
 // 마감한 방송을 다음 달로 옮겨도 이중 지급되지 않는다
 assert.equal(mon("2027-01", dec.map((x) => (x.id === "a" ? f("a", "2027-01-05T09:00:00Z", 43890) : x)), [c12]).fee, 50000);
 assert.deepEqual([defaultPayDate("2026-12"), defaultPayDate("2027-01"), monthKey(1, new Date("2026-12-31T15:30:00Z"))], ["2027-01-08", "2027-02-10", "2026-12"]);
-// 원천징수 3.3%: 플리츠 13,455원 → 444원, 체크 안 한 방송·미입력은 0원
-assert.deepEqual([withholdingOf(13455, true), withholdingOf(13455, false), withholdingOf(null, true), withholdingOf(1000, true)], [444, 0, 0, 33]);
+// 원천징수 3.3%: 플리츠 13,455원 → 444원, 미입력은 0원
+assert.deepEqual([withholdingOf(13455), withholdingOf(null), withholdingOf(1000)], [444, 0, 33]);
 console.log("ok 배송·월매출");
 
 // 주문서에 띄울 방송: 종료 2시간 뒤까지, 이후 다음 방송

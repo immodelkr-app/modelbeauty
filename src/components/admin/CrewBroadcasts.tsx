@@ -53,7 +53,6 @@ interface Activity {
   deposit_used?: number;
   crew_rate?: number | null;
   house_rate?: number | null;
-  withhold_tax?: boolean;
   location_type: string;
   location_detail: string | null;
   scheduled_at: string;
@@ -87,7 +86,7 @@ interface SheetOrder {
   shipped: boolean;
 }
 interface Crew { id: string; name: string; nickname: string | null; deleted_at: string | null }
-interface Vendor { id: string; name: string; is_active: boolean; default_cost_type: string; default_cost_rate: number; issues_tax_invoice: boolean; can_sms: boolean }
+interface Vendor { id: string; name: string; is_active: boolean; default_cost_type: string; default_cost_rate: number; can_sms: boolean }
 interface Stream { id: string; title: string; scheduled_at: string | null }
 type FormChannel = { platform: string; live_stream_id: string; sales: string; views: string };
 
@@ -140,7 +139,7 @@ const defaultShare = (crewCount: number) => (crewCount === 1 ? "65" : crewCount 
 const pct = (n: number) => Number(n.toFixed(2)).toString();
 
 const EMPTY_FORM = {
-  crew_label: "", crew_ids: [] as string[], vendor_id: "", vendor_payout: "", use_deposit: true, fee_total: "", crew_share: "", withhold_tax: false, location_type: "studio", location_detail: "",
+  crew_label: "", crew_ids: [] as string[], vendor_id: "", vendor_payout: "", use_deposit: true, fee_total: "", crew_share: "", location_type: "studio", location_detail: "",
   scheduled_at: "", ended_at: "", title: "", url: "", status: "scheduled", memo: "",
   channels: [{ platform: "youtube", live_stream_id: "", sales: "", views: "" }] as FormChannel[],
 };
@@ -313,7 +312,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
         return {
           key, date, label, payout, linked: !!a, crewNames: a ? crewNames(a) : "", crewRate: a?.crew_rate ?? null, houseRate: a?.house_rate ?? null,
           ...s, deposit, house: s.house != null ? s.house + deposit : null,
-          withhold: !!a?.withhold_tax, tax: withholdingOf(s.each, a?.withhold_tax), // 원천세는 1인당
+          tax: withholdingOf(s.each), // 원천세는 1인당
           feeTotal,
         };
       })
@@ -358,10 +357,10 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
       .sort((x, y) => y.total - x.total);
   }, [settleRows]);
   const eachShare = (r: (typeof settleRows)[number]) => (r.each != null && r.feeTotal > 0 ? Number(pct((Number(r.crewRate) / r.feeTotal / r.crewNames.split(" + ").length) * 100)) : null);
-  // 크루별 원천징수 (3.3% 체크된 방송만). 신고용이라 본명을 함께 보여준다
+  // 크루별 원천징수 (수수료율이 입력된 방송). 신고용이라 본명을 함께 보여준다
   const taxRows = crewPay
     .map((c) => {
-      const rows = c.rows.filter((r) => r.withhold && r.each != null);
+      const rows = c.rows.filter((r) => r.each != null);
       return { name: c.name, realName: crews.find((x) => (x.nickname || x.name) === c.name)?.name ?? "", count: rows.length, fee: rows.reduce((t, r) => t + r.each!, 0), tax: c.tax };
     })
     .filter((r) => r.count > 0);
@@ -400,12 +399,11 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
     const prev = vendorId ? activities.filter((x) => x.vendor_id === vendorId && x.crew_rate != null && x.house_rate != null).sort((x, y) => y.scheduled_at.localeCompare(x.scheduled_at))[0] : undefined;
     return prev ? pct(Number(prev.crew_rate) + Number(prev.house_rate)) : "";
   };
-  const taxVendor = (vendorId: string) => !!vendors.find((x) => x.id === vendorId)?.issues_tax_invoice;
   const termsOf = (a: Activity) => {
     const total = a.crew_rate != null && a.house_rate != null ? Number(a.crew_rate) + Number(a.house_rate) : 0;
     return total > 0
-      ? { fee_total: pct(total), crew_share: pct((Number(a.crew_rate) / total) * 100), withhold_tax: !!a.withhold_tax }
-      : { fee_total: defaultTotal(a.vendor_id ?? ""), crew_share: defaultShare(a.crew_ids?.length ?? 0), withhold_tax: taxVendor(a.vendor_id ?? "") };
+      ? { fee_total: pct(total), crew_share: pct((Number(a.crew_rate) / total) * 100) }
+      : { fee_total: defaultTotal(a.vendor_id ?? ""), crew_share: defaultShare(a.crew_ids?.length ?? 0) };
   };
 
   const openForm = (a: Activity | "new") => {
@@ -662,7 +660,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
     XLSX.writeFile(wb, `크루방송_${crewFilter === "all" ? "전체" : crewFilter}_${month}.xlsx`);
   };
 
-  const set = (k: Exclude<keyof typeof EMPTY_FORM, "crew_ids" | "channels" | "withhold_tax" | "use_deposit">) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
+  const set = (k: Exclude<keyof typeof EMPTY_FORM, "crew_ids" | "channels" | "use_deposit">) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
     setForm((f) => ({ ...f, [k]: e.target.value }));
   const setChannel = (platform: string, patch: Partial<FormChannel>) =>
     setForm((f) => ({ ...f, channels: f.channels.map((c) => (c.platform === platform ? { ...c, ...patch } : c)) }));
@@ -1016,7 +1014,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
             </table>
           </div>
           <p style={{ margin: 0, padding: "0.5rem 1rem 0.75rem", fontSize: "0.75rem", color: "#6b7280" }}>
-            방송 수정에서 3.3%를 체크한 방송만 모았습니다. 앱 방송 주문의 원천세는 &quot;크루 정산&quot; 메뉴에 따로 있습니다.
+            2026년 12월 방송부터 모든 방송의 크루 정산금에서 3.3%를 뺍니다. 수수료율을 입력한 방송만 나옵니다. 앱 방송 주문의 원천세는 &quot;크루 정산&quot; 메뉴에 따로 있습니다.
           </p>
         </div>
       )}
@@ -1040,7 +1038,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
                       <td>{r.feeTotal > 0 ? won(Math.round((r.sale * r.feeTotal) / 100)) : "-"}</td>
                       <td>{eachShare(r) != null ? `${eachShare(r)}%` : "-"}</td>
                       <td>{r.each != null ? won(r.each) : <span style={{ color: "#b45309" }}>수수료율 미입력</span>}</td>
-                      <td>{r.withhold && r.each != null ? `-${won(r.tax)}` : "-"}</td>
+                      <td>{r.each != null ? `-${won(r.tax)}` : "-"}</td>
                       <td style={{ fontWeight: 700 }}>{r.each != null ? won(r.each - r.tax) : "-"}</td>
                     </tr>
                   ))}
@@ -1248,7 +1246,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.75rem" }}>
                 <div className="admin-field">
                   <label className="admin-label" htmlFor="ea-vendor">브랜드</label>
-                  <select id="ea-vendor" className="admin-select" value={form.vendor_id} onChange={(e) => { const v = e.target.value; setForm((f) => ({ ...f, vendor_id: v, fee_total: defaultTotal(v), withhold_tax: taxVendor(v) })); }}>
+                  <select id="ea-vendor" className="admin-select" value={form.vendor_id} onChange={(e) => { const v = e.target.value; setForm((f) => ({ ...f, vendor_id: v, fee_total: defaultTotal(v) })); }}>
                     <option value="">(선택 안 함)</option>
                     {vendors.filter((v) => v.is_active || v.id === form.vendor_id).map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
                   </select>
@@ -1341,13 +1339,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
                   <p className="admin-input-hint">{form.crew_share ? `${form.crew_ids.length > 1 ? `${form.crew_ids.length}명 · 1인당 ${pct(Number(form.crew_share) / form.crew_ids.length)}% · ` : ""}아임모델 ${pct(100 - Number(form.crew_share))}%` : "출연 크루 전체 비율입니다."}</p>
                 </div>
               </div>
-              <label style={{ display: "flex", alignItems: "flex-start", gap: "0.5rem", cursor: "pointer" }}>
-                <input type="checkbox" checked={form.withhold_tax} onChange={(e) => setForm((f) => ({ ...f, withhold_tax: e.target.checked }))} style={{ marginTop: 3 }} />
-                <span>
-                  <span style={{ fontWeight: 600, fontSize: "0.875rem" }}>크루 수수료 3.3% 원천징수</span>
-                  <span className="admin-input-hint" style={{ display: "block" }}>세금계산서 발급 업체를 고르면 자동으로 체크됩니다. 크루 화면의 내 정산금은 3.3%를 뺀 금액으로 표시됩니다.</span>
-                </span>
-              </label>
+              <p className="admin-input-hint">크루 정산금에서는 원천세 3.3%가 항상 빠지고, 크루 화면의 내 정산금도 뺀 금액으로 표시됩니다.</p>
               <div className="admin-field">
                 <label className="admin-label" htmlFor="ea-payout">업체공급가 (총액, 원)</label>
                 <input id="ea-payout" className="admin-input" inputMode="numeric" value={form.vendor_payout} onChange={set("vendor_payout")} placeholder="예: 292600" />

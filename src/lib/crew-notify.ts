@@ -158,7 +158,7 @@ export async function notifyVendorOfCrewChange(admin: Admin, activityId: string,
 }
 
 /**
- * 결제 완료 시 운영자에게 일반 문자 (친구톡은 대체 문자까지 "(광고)"로 표시되어 쓰지 않는다).
+ * 결제 완료·라이브 주문 접수 시 운영자에게 일반 문자 (친구톡은 대체 문자까지 "(광고)"로 표시되어 쓰지 않는다).
  * 수신번호는 ADMIN_NOTIFY_PHONE 환경변수 — 공개 저장소라 코드에 번호를 적지 않는다.
  * 실패해도 결제 흐름을 막지 않도록 예외를 삼킨다.
  */

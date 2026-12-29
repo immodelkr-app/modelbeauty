@@ -3,9 +3,13 @@
 // 금액은 받지 않는다. 방송 후 관리자가 /admin/live-orders 에서 입력
 // ============================================================
 
+import { after } from "next/server";
+import { notifyAdminPayment } from "@/lib/crew-notify";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 import { openActivities, parseOrder } from "@/lib/live-form-orders";
 import { isFullAddress } from "@/lib/live-order-sheet";
+
+const ALERT_MAX = 30; // 누구나 쓸 수 있는 주문서라, 대량 등록 때 문자 요금이 쌓이지 않게 방송별 10분당 문자 수를 막는다
 
 const fail = (error: string, status = 400) => Response.json({ success: false, error }, { status });
 
@@ -32,6 +36,14 @@ export async function POST(request: Request) {
 
     const { error } = await admin.from("live_form_orders").insert({ ...data, activity_id: activity.id, consented_at: new Date().toISOString() });
     if (error) throw error;
+
+    // 운영자 주문 알림 문자 (실패해도 주문은 유지)
+    const before = total.count ?? 0;
+    if (before < ALERT_MAX) {
+      after(() => notifyAdminPayment(
+        `[아임모델 라이브] 새 라이브 주문\n- 방송: ${activity.crew_label}\n- 상품: ${data.product_name}${data.option_text ? ` / ${data.option_text}` : ""}\n- 수량: ${data.quantity}개\n- 주문자: ${data.customer_name} (${data.wants_card ? "카드" : "입금"})${before === ALERT_MAX - 1 ? "\n※ 주문이 몰려 문자를 잠시 멈춥니다. 라이브 주문서에서 확인해주세요." : ""}`
+      ));
+    }
     return Response.json({ success: true });
   } catch (err) {
     console.error("[POST /api/live-order]", err);

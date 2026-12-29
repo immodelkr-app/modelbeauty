@@ -67,6 +67,7 @@ interface Activity {
   requested_at?: string | null;
   cover_image_url?: string | null;
   memo: string | null;
+  vendor_notice?: { vendor_id: string } | null; // 업체에 안내한 일정이 있으면 변경·취소 때 문자가 간다
   report_note?: string | null;
   reported_at?: string | null;
   report_checked_at?: string | null;
@@ -86,12 +87,13 @@ interface SheetOrder {
   shipped: boolean;
 }
 interface Crew { id: string; name: string; nickname: string | null; deleted_at: string | null }
-interface Vendor { id: string; name: string; is_active: boolean; default_cost_type: string; default_cost_rate: number; issues_tax_invoice: boolean }
+interface Vendor { id: string; name: string; is_active: boolean; default_cost_type: string; default_cost_rate: number; issues_tax_invoice: boolean; can_sms: boolean }
 interface Stream { id: string; title: string; scheduled_at: string | null }
 type FormChannel = { platform: string; live_stream_id: string; sales: string; views: string };
 
 type Stats = { count: number; total: number; paidTotal: number; unpaid: number; unshipped: number; noPrice: number; shipCount: number; shipFee: number; shipUnknown: number };
 
+const vendorResult = (v?: { sent: number; error?: string }) => `${v?.sent ? "\n업체에 문자를 보냈습니다." : ""}${v?.error ? `\n⚠️ ${v.error}` : ""}`;
 const pad = (n: number) => String(n).padStart(2, "0");
 const localDate = (iso: string) => {
   const d = new Date(iso);
@@ -439,7 +441,9 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
   const handleReview = async (a: Activity, approve: boolean) => {
     let reason = "";
     if (approve) {
-      if (!confirm(`${a.crew_label} · ${slotText(a)}\n"${a.title}" 방송을 승인할까요?${a.channels.some((c) => c.platform === "modelbeauty") ? "\n승인하면 앱 라이브도 자동으로 만들어집니다." : ""}`)) return;
+      const v = vendors.find((x) => x.id === a.vendor_id);
+      const sms = !v ? "" : v.can_sms ? `\n${v.name} 담당자에게 일정 문자가 갑니다.` : `\n⚠️ ${v.name} 담당자 휴대폰 번호가 없어 업체 문자는 가지 않습니다.`;
+      if (!confirm(`${a.crew_label} · ${slotText(a)}\n"${a.title}" 방송을 승인할까요?${a.channels.some((c) => c.platform === "modelbeauty") ? "\n승인하면 앱 라이브도 자동으로 만들어집니다." : ""}${sms}`)) return;
     } else {
       reason = prompt(`"${a.title}" 신청을 반려합니다. 크루에게 보낼 사유를 적어주세요.`)?.trim() ?? "";
       if (!reason) return;
@@ -453,7 +457,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
       });
       const result = await res.json();
       if (!result.success) alert(result.error ?? "처리에 실패했습니다.");
-      else alert(`${approve ? "승인" : "반려"}했습니다. 앱 알림 ${result.data.sent}/${result.data.total}명${result.data.sent < result.data.total ? "\n알림을 받지 못한 크루에게는 직접 알려주세요." : ""}${result.data.live === "ready" ? "\n앱 라이브가 준비되었습니다." : result.data.live === "failed" ? "\n⚠️ 앱 라이브를 만들지 못했습니다. 라이브 관리에서 직접 만들어주세요." : ""}`);
+      else alert(`${approve ? "승인" : "반려"}했습니다. 앱 알림 ${result.data.sent}/${result.data.total}명${result.data.sent < result.data.total ? "\n알림을 받지 못한 크루에게는 직접 알려주세요." : ""}${result.data.live === "ready" ? "\n앱 라이브가 준비되었습니다." : result.data.live === "failed" ? "\n⚠️ 앱 라이브를 만들지 못했습니다. 라이브 관리에서 직접 만들어주세요." : ""}${vendorResult(result.data.vendor)}`);
       fetchAll();
     } catch {
       alert("네트워크 오류가 발생했습니다.");
@@ -491,6 +495,8 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
       if (result.success) {
         setEditing(null);
         fetchAll();
+        const note = vendorResult(result.data?.vendor);
+        if (note) alert(`저장했습니다.${note}`);
       } else alert(result.error ?? "저장에 실패했습니다.");
     } catch {
       alert("네트워크 오류가 발생했습니다.");
@@ -507,8 +513,8 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
   const isUpcoming = (a: Activity) => a.source !== "internal" && a.status === "scheduled" && Date.parse(a.scheduled_at) > Date.now();
   const [reminding, setReminding] = useState<string | null>(null);
   const handleRemind = async (a: Activity, via: string) => {
-    const label = { push: "앱 알림", kakao: "카카오톡", sms: "문자" }[via];
-    if (!label || !confirm(`출연 크루에게 ${label}로 ${isUpcoming(a) ? "방송 일정을 안내할까요" : "방송 결과 기재를 요청할까요"}?`)) return;
+    const label = { push: "앱 알림", kakao: "카카오톡", sms: "문자", vendor: "문자" }[via];
+    if (!label || !confirm(via === "vendor" ? `${vendorName(a.vendor_id)} 담당자에게 방송 일정 문자를 보낼까요?` : `출연 크루에게 ${label}로 ${isUpcoming(a) ? "방송 일정을 안내할까요" : "방송 결과 기재를 요청할까요"}?`)) return;
     setReminding(a.id);
     try {
       const res = await fetch(`/api/admin/external-activities/${a.id}/remind`, {
@@ -520,7 +526,10 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
       if (!result.success) alert(result.error ?? "발송에 실패했습니다.");
       else if (result.data.sent === 0)
         alert(via === "push" ? "받은 크루가 없습니다. (앱 미설치 또는 크루 계정 미연결)" : via === "kakao" ? "받은 크루가 없습니다. (카카오 채널 친구가 아니면 도착하지 않아요 — 문자를 이용하세요)" : "발송된 문자가 없습니다. 크루 연락처를 확인해주세요.");
-      else alert(`${label} 발송 완료 (${result.data.sent}/${result.data.total}명)`);
+      else if (via === "vendor") {
+        alert("업체에 문자를 보냈습니다.");
+        fetchAll();
+      } else alert(`${label} 발송 완료 (${result.data.sent}/${result.data.total}명)`);
     } catch {
       alert("네트워크 오류가 발생했습니다.");
     } finally {
@@ -539,12 +548,15 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
   };
 
   const handleDelete = async (a: Activity) => {
-    if (!confirm(`"${a.title}" 활동을 삭제하시겠습니까?`)) return;
+    if (!confirm(`"${a.title}" 활동을 삭제하시겠습니까?${a.vendor_notice && Date.parse(a.scheduled_at) > Date.now() ? "\n업체에 취소 문자가 갑니다." : ""}`)) return;
     try {
       const res = await fetch(`/api/admin/external-activities/${a.id}`, { method: "DELETE" });
       const result = await res.json();
-      if (result.success) fetchAll();
-      else alert(result.error ?? "삭제에 실패했습니다.");
+      if (result.success) {
+        fetchAll();
+        const note = vendorResult(result.data?.vendor);
+        if (note) alert(`삭제했습니다.${note}`);
+      } else alert(result.error ?? "삭제에 실패했습니다.");
     } catch {
       alert("네트워크 오류가 발생했습니다.");
     }
@@ -1147,6 +1159,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
                               <option value="push">앱 알림</option>
                               <option value="kakao">카카오톡</option>
                               <option value="sms">문자</option>
+                              {isUpcoming(a) && a.vendor_id && <option value="vendor">업체 문자</option>}
                             </select>
                           </div>
                         )}

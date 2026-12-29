@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth-admin";
 import { ensureAppLive } from "@/lib/app-live";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
-import { notifyCrews, CREW_HOME_URL } from "@/lib/crew-notify";
+import { notifyCrews, notifyVendor, CREW_HOME_URL } from "@/lib/crew-notify";
 import { findConflict, slotText } from "@/lib/external-activity";
 
 /**
@@ -63,7 +63,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     } catch (e) {
       console.error("[review] 크루 알림 실패:", e);
     }
-    return NextResponse.json({ success: true, data: { ...notified, live } });
+    // 반려면 이미 확정 안내를 받은 업체에만 취소 문자가 간다
+    const vendor = await notifyVendor(admin, id, approve ? "approve" : "update");
+    return NextResponse.json({ success: true, data: { ...notified, live, vendor } });
   } catch (error) {
     console.error("[POST /api/admin/external-activities/[id]/review]", error);
     return NextResponse.json({ success: false, error: "처리에 실패했습니다." }, { status: 500 });

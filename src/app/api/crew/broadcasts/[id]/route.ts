@@ -3,7 +3,7 @@ import { createSupabaseAdmin } from "@/lib/supabase/server";
 import { syncAppLive } from "@/lib/app-live";
 import { getCrew } from "@/lib/auth-crew";
 import { parseReport, crewScheduleInput, findConflict, isConfirmed, parseCover, saveChannels, slotText } from "@/lib/external-activity";
-import { notifyAdminsOfRequest } from "@/lib/crew-notify";
+import { notifyAdminsOfRequest, notifyVendorOfCrewChange } from "@/lib/crew-notify";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -89,6 +89,7 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
       const { error: cErr } = await admin.from("crew_external_activities").update({ status: "canceled" }).eq("id", id).eq("status", act.status);
       if (cErr) throw cErr;
       await syncAppLive(admin, id, { status: "ended" }); // 취소한 방송이 앱에 예정으로 남지 않게
+      await notifyVendorOfCrewChange(admin, id, act.crew_label);
       return NextResponse.json({ success: true });
     }
 
@@ -115,7 +116,10 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
     if (uErr) throw uErr;
     if (!rows?.length) return NextResponse.json({ success: false, error: "그 사이 방송 상태가 바뀌었습니다. 새로고침 후 다시 시도해주세요." }, { status: 409 });
     await saveChannels(admin, id, channels);
-    if (status === "scheduled") await syncAppLive(admin, id, { title: data.title, cover_image_url });
+    if (status === "scheduled") {
+      await syncAppLive(admin, id, { title: data.title, cover_image_url });
+      await notifyVendorOfCrewChange(admin, id, act.crew_label); // 장소·브랜드만 바꾼 경우
+    }
     if (renewed) await notifyAdminsOfRequest(admin, act.crew_label, data.title, slotText(data));
     return NextResponse.json({ success: true });
   } catch (error) {

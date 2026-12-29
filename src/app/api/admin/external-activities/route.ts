@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth-admin";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
+import { mobileOf } from "@/lib/crew-notify";
 import { depositBalances, depositError } from "@/lib/vendor-deposit";
 import { loadFormOrders } from "@/lib/live-form-orders";
 import { toSheetRows } from "@/lib/live-order-sheet";
@@ -26,7 +27,7 @@ export async function GET() {
         .order("submitted_at", { ascending: true })
         .limit(20000),
       admin.from("live_crews").select("id, name, nickname, deleted_at").order("created_at"),
-      admin.from("vendors").select("id, name, is_active, default_cost_type, default_cost_rate, issues_tax_invoice").order("name"),
+      admin.from("vendors").select("id, name, is_active, default_cost_type, default_cost_rate, issues_tax_invoice, contact_phone").order("name"),
       admin.from("live_streams").select("id, title, status, scheduled_at, started_at, ended_at, created_at, viewer_count").order("created_at", { ascending: false }).limit(500),
       admin.from("live_stream_crews").select("stream_id, crew_id"),
       admin.from("live_stream_products").select("stream_id, product:products(vendor_id)"),
@@ -109,7 +110,7 @@ export async function GET() {
         activities: [...(acts.data ?? []).map((a) => ({ ...a, source: "registered", channels: channelRows.filter((c) => c.activity_id === a.id) })), ...internal],
         orders: [...(orders.data ?? []), ...toSheetRows(formOrders)],
         crews: crews.data ?? [],
-        vendors: vendors.data ?? [],
+        vendors: (vendors.data ?? []).map(({ contact_phone, ...v }) => ({ ...v, can_sms: !!mobileOf(contact_phone) })),
         deposits,
         streams: (streams.data ?? []).map(({ id, title, scheduled_at }) => ({ id, title, scheduled_at })),
         lastSyncedAt: orders.data?.[0]?.synced_at ?? null,

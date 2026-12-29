@@ -3,6 +3,7 @@ import { requireAdmin } from "@/lib/auth-admin";
 import { syncAppLive } from "@/lib/app-live";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 import { depositError } from "@/lib/vendor-deposit";
+import { notifyVendor, sendVendorNotices, VENDOR_ACT_COLUMNS } from "@/lib/crew-notify";
 import { parseActivity, parseTerms, saveChannels } from "@/lib/external-activity";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -28,7 +29,7 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
     if (!rows?.length) return NextResponse.json({ success: false, error: "방송을 찾을 수 없습니다." }, { status: 404 });
     await saveChannels(admin, id, channels);
     await syncAppLive(admin, id, { scheduled_at: data.scheduled_at }); // 고객에게 보이는 시작 시각도 맞춘다
-    return NextResponse.json({ success: true });
+    return NextResponse.json({ success: true, data: { vendor: await notifyVendor(admin, id, "update") } });
   } catch (error) {
     console.error("[PATCH /api/admin/external-activities/[id]]", error);
     return NextResponse.json({ success: false, error: "수정에 실패했습니다." }, { status: 500 });
@@ -43,9 +44,12 @@ export async function DELETE(_request: NextRequest, { params }: Ctx) {
   try {
     const { id } = await params;
     const admin = createSupabaseAdmin();
+    const { data: act, error: aErr } = await admin.from("crew_external_activities").select(VENDOR_ACT_COLUMNS).eq("id", id).maybeSingle();
+    if (aErr) throw aErr;
     const { error } = await admin.from("crew_external_activities").delete().eq("id", id);
     if (error) throw error;
-    return NextResponse.json({ success: true });
+    const vendor = act ? await sendVendorNotices(admin, { ...act, status: "canceled" }, "update") : { sent: 0 };
+    return NextResponse.json({ success: true, data: { vendor } });
   } catch (error) {
     console.error("[DELETE /api/admin/external-activities/[id]]", error);
     return NextResponse.json({ success: false, error: "삭제에 실패했습니다." }, { status: 500 });

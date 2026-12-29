@@ -110,6 +110,28 @@ export const LOCATION_LABEL: Record<string, string> = {
 export const locationText = (type: string, detail: string | null) =>
   type === "onsite" ? detail || "기타 장소" : `${LOCATION_LABEL[type] ?? type}${detail ? ` · ${detail}` : ""}`;
 
+/** 업체에 마지막으로 안내한 일정 (crew_external_activities.vendor_notice) */
+export type VendorNotice = { vendor_id: string; scheduled_at: string; text: string };
+export type VendorAct = Slot & { status: string; vendor_id: string | null; crew_label: string; location_type: string; location_detail: string | null; vendor_notice: VendorNotice | null };
+/** approve = 승인(첫 안내 포함), update = 이미 안내한 방송의 변경·취소만, resend = 관리자가 직접 다시 보내기 */
+export type VendorNoticeMode = "approve" | "update" | "resend";
+/** 업체에 보낼 문자 목록. notice = 발송 성공 시 저장할 값. 이미 시작한 일정은 안내하지 않는다 */
+export function vendorNotices(a: VendorAct, mode: VendorNoticeMode, now = Date.now()): { kind: "확정" | "변경" | "취소"; vendor_id: string; text: string; notice: VendorNotice | null }[] {
+  if (a.status === "requested" || a.status === "done") return []; // 변경 신청은 승인·반려될 때 안내
+  const prev = a.vendor_notice;
+  const time = a.ended_at ? slotText(a) : `${slotText(a).split("~")[0]} 시작`;
+  const next: VendorNotice | null = a.status === "scheduled" && a.vendor_id
+    ? { vendor_id: a.vendor_id, scheduled_at: a.scheduled_at, text: `크루: ${a.crew_label}\n일시: ${time}\n장소: ${locationText(a.location_type, a.location_detail)}` }
+    : null;
+  const out: ReturnType<typeof vendorNotices> = [];
+  const same = prev && prev.vendor_id === next?.vendor_id;
+  if (prev && !same && Date.parse(prev.scheduled_at) > now) out.push({ kind: "취소", vendor_id: prev.vendor_id, text: prev.text, notice: null });
+  if (next && Date.parse(next.scheduled_at) > now && (prev || mode !== "update") && (!same || prev.text !== next.text || mode === "resend")) {
+    out.push({ kind: same && prev.text !== next.text ? "변경" : "확정", vendor_id: next.vendor_id, text: next.text, notice: next });
+  }
+  return out;
+}
+
 export type ChannelInput = { platform: string; live_stream_id: string | null; sales: number | null; views: number | null };
 
 export type ActivityInput = {

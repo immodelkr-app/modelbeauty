@@ -3,6 +3,8 @@
 import type { createSupabaseAdmin } from "@/lib/supabase/server";
 import { sendPushToTokens } from "@/lib/fcm";
 import { normalizePhone, sendFriendTalkBulk } from "@/lib/kakao-friendtalk";
+import { vendorNotices, type VendorAct, type VendorNoticeMode } from "@/lib/external-activity";
+import { smsFailText } from "@/lib/sms-error";
 
 type Admin = ReturnType<typeof createSupabaseAdmin>;
 export type CrewNotifyVia = "push" | "kakao" | "sms";
@@ -96,6 +98,61 @@ export async function sendSms(phones: string[], text: string): Promise<number> {
   const { SolapiMessageService } = await import("solapi");
   const res = await new SolapiMessageService(apiKey, apiSecret).send(phones.map((to) => ({ to, from, text })));
   return phones.length - (res.failedMessageList?.length ?? 0);
+}
+
+/** 문자를 받을 수 있는 휴대폰 번호면 정리해서, 아니면 null */
+export const mobileOf = (raw: string | null | undefined) => {
+  const phone = normalizePhone(raw ?? "");
+  return /^01\d{8,9}$/.test(phone) ? phone : null;
+};
+
+export const VENDOR_ACT_COLUMNS = "id, status, vendor_id, crew_label, scheduled_at, ended_at, location_type, location_detail, vendor_notice";
+/** sent = 업체에 보낸 문자 수, error = 못 보낸 이유 (둘 다 비면 보낼 내용이 없었음) */
+export type VendorNotifyResult = { sent: number; error?: string };
+
+/** 업체 담당자에게 방송 확정·변경·취소 문자. 실패해도 방송 처리는 유지되도록 예외를 던지지 않는다 */
+export async function sendVendorNotices(admin: Admin, act: VendorAct & { id: string }, mode: VendorNoticeMode): Promise<VendorNotifyResult> {
+  const result: VendorNotifyResult = { sent: 0 };
+  for (const n of vendorNotices(act, mode)) {
+    try {
+      const { data: vendor, error } = await admin.from("vendors").select("name, contact_phone").eq("id", n.vendor_id).maybeSingle();
+      if (error) throw error;
+      const phone = mobileOf(vendor?.contact_phone);
+      if (!vendor || !phone) {
+        result.error = `${vendor?.name ?? "삭제된 업체"}의 담당자 휴대폰 번호가 없어 ${n.kind} 문자를 보내지 못했습니다. 업체 관리에서 번호를 확인해주세요.`;
+        continue;
+      }
+      if (!(await sendSms([phone], `[아임모델 라이브] 방송 ${n.kind} 안내\n브랜드: ${vendor.name}\n${n.text}`))) throw new Error("접수된 문자가 없습니다.");
+      result.sent++;
+    } catch (e) {
+      console.error("[sendVendorNotices]", act.id, n.kind, e);
+      result.error = smsFailText(e);
+      continue;
+    }
+    const { error: uErr } = await admin.from("crew_external_activities").update({ vendor_notice: n.notice }).eq("id", act.id);
+    if (uErr) console.error("[sendVendorNotices] 안내 기록 실패:", act.id, uErr);
+  }
+  return result;
+}
+
+export async function notifyVendor(admin: Admin, activityId: string, mode: VendorNoticeMode): Promise<VendorNotifyResult> {
+  const { data, error } = await admin.from("crew_external_activities").select(VENDOR_ACT_COLUMNS).eq("id", activityId).maybeSingle();
+  if (error || !data) {
+    console.error("[notifyVendor]", activityId, error);
+    return { sent: 0, error: "방송 정보를 읽지 못해 업체 문자를 보내지 못했습니다." };
+  }
+  return sendVendorNotices(admin, data, mode);
+}
+
+/** 크루가 직접 수정·취소한 경우: 업체에 못 알렸으면 관리자에게 푸시로 알린다 */
+export async function notifyVendorOfCrewChange(admin: Admin, activityId: string, crewName: string) {
+  const { error } = await notifyVendor(admin, activityId, "update");
+  if (!error) return;
+  try {
+    await pushTokens(admin, await adminPushTokens(admin), { title: "업체에 직접 알려주세요", body: `${crewName} 방송 변경·취소: ${error}`, linkUrl: ADMIN_BROADCAST_URL });
+  } catch (e) {
+    console.error("[notifyVendorOfCrewChange]", e);
+  }
 }
 
 /**

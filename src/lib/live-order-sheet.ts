@@ -201,6 +201,7 @@ export type AppOrder = {
   shipped_at: string | null;
   canceled_at: string | null;
   created_at: string;
+  free_ship?: boolean;
   payment: { status: string; paid_at?: string | null } | null;
 };
 
@@ -224,16 +225,18 @@ export function needsShipAlert(orders: AppOrder[], newIds: string[], now = Date.
 /** 반품 = 발송한 뒤 취소된 주문. 매출에서는 빠지고 송장·입금 기록은 남는다 */
 export const isReturned = (o: Pick<AppOrder, "canceled_at" | "shipped_at">) => !!o.canceled_at && !!o.shipped_at;
 
-/** 택배비를 부담하는 주문: 같은 방송 + 같은 연락처에서 1건 (입금된 첫 주문, 없으면 첫 주문). 반품된 주문이 냈던 택배비를 남은 묶음 주문에 다시 물리지 않는다 */
+/** 택배비를 부담하는 주문: 같은 방송 + 같은 연락처에서 1건 (입금된 첫 주문, 없으면 첫 주문). 반품된 주문이 냈던 택배비를 남은 묶음 주문에 다시 물리지 않는다. 무료배송(크루 부담)으로 표시한 고객은 없다 */
 export function shipBearers(orders: AppOrder[]): Set<string> {
   const first = new Map<string, AppOrder>();
+  const free = new Set<string>();
   for (const o of [...orders].sort((a, b) => a.created_at.localeCompare(b.created_at))) {
     if (o.canceled_at && !isReturned(o)) continue;
     const key = `${o.activity_id}|${o.phone}`;
+    if (o.free_ship) free.add(key);
     const cur = first.get(key);
     if (!cur || (!isPaid(cur) && !isReturned(cur) && (isPaid(o) || isReturned(o)))) first.set(key, o);
   }
-  return new Set([...first.values()].map((o) => o.id));
+  return new Set([...first].filter(([key]) => !free.has(key)).map(([, o]) => o.id));
 }
 
 /** orders에는 한 방송의 주문이 모두 들어 있어야 택배비가 한 번만 빠진다. 고객 정보는 내보내지 않는다 */

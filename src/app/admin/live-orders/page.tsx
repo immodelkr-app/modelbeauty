@@ -69,7 +69,7 @@ export default function AdminLiveOrdersPage() {
     groups.set(key, [...(groups.get(key) ?? []), o]);
   }
 
-  async function act(list: FormOrder[], action: string, extra: { method?: "cash" | "card"; activityId?: string; address?: string; carrierCode?: string; trackingNo?: string; reason?: string } = {}, question?: string) {
+  async function act(list: FormOrder[], action: string, extra: { method?: "cash" | "card"; activityId?: string; address?: string; carrierCode?: string; trackingNo?: string; reason?: string; free?: boolean } = {}, question?: string) {
     if (question && !confirm(question)) return;
     setBusy(true);
     try {
@@ -121,7 +121,7 @@ export default function AdminLiveOrdersPage() {
     const rows = scoped.filter((o) => inTab(o, tab)).map((o) => ({
       방송날짜: kstDate(o.activity.scheduled_at), 크루: o.activity.crew_label, 상품: o.product_name, 옵션: o.option_text ?? "", 수량: o.quantity,
       이름: o.customer_name, 입금자명: o.depositor_name ?? "", 연락처: o.phone, 주소: o.address,
-      결제방법: o.wants_card ? "카드 희망" : "현금", 금액: o.amount ?? "", 입금: isPaid(o) ? "완료" : "", 발송: o.shipped_at ? "완료" : "", 택배사: CARRIER_CODES[o.carrier_code ?? ""] ?? "", 송장번호: o.tracking_no ?? "",
+      결제방법: o.wants_card ? "카드 희망" : "현금", 금액: o.amount ?? "", 입금: isPaid(o) ? "완료" : "", 발송: o.shipped_at ? "완료" : "", 택배사: CARRIER_CODES[o.carrier_code ?? ""] ?? "", 송장번호: o.tracking_no ?? "", 무료배송: o.free_ship ? "크루 부담" : "",
     }));
     if (!rows.length) return alert("내려받을 주문이 없습니다.");
     const wb = XLSX.utils.book_new();
@@ -189,6 +189,7 @@ export default function AdminLiveOrdersPage() {
         const toShip = list.filter((o) => !o.canceled_at && isPaid(o) && !o.shipped_at);
         const editable = list.filter((o) => !o.canceled_at && !o.shipped_at);
         const wantsCard = open.some((o) => o.wants_card);
+        const free = orders.some((o) => o.free_ship && o.activity_id === c.activity_id && o.phone === c.phone);
         const cardOrder = wantsCard && total >= CARD_MIN; // 카드로 받을 주문: 입금 안내를 보내면 현금을 내라는 뜻으로 오해한다
         return (
           <div key={key} className="admin-card" style={{ padding: "1rem", marginBottom: "0.75rem" }}>
@@ -202,6 +203,14 @@ export default function AdminLiveOrdersPage() {
               {editable.length > 0 && <button className="admin-btn admin-btn-ghost admin-btn-sm" disabled={busy} onClick={() => editAddress(editable)}>주소 수정</button>}<br />
               {kstDate(c.activity.scheduled_at)} {c.activity.crew_label} · {c.activity.title}
             </div>
+            {list.some((o) => !o.canceled_at) && (
+              <label style={{ display: "inline-flex", alignItems: "center", gap: 6, marginTop: 6, fontSize: "0.85rem", fontWeight: free ? 700 : 400 }}>
+                <input type="checkbox" checked={free} disabled={busy} onChange={() => act(list, "free_ship", { free: !free }, free
+                  ? "무료배송 표시를 지울까요?\n받은 금액에 택배비 4,000원이 들어 있는 것으로 계산합니다."
+                  : "무료배송으로 표시할까요?\n고객에게 택배비를 받지 않고 크루가 택배비를 낸 주문입니다.\n주문 금액은 바뀌지 않고, 그 금액 전부를 판매가로 계산합니다.")} />
+                무료배송 (크루 부담)
+              </label>
+            )}
             {list.map((o) => (
               <div key={o.id} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.5rem", borderTop: "1px solid #e5e7eb", padding: "0.6rem 0", marginTop: "0.6rem" }}>
                 <span style={{ flex: "1 1 200px" }}><b>{o.product_name}</b> {o.option_text} × {o.quantity}</span>
@@ -223,7 +232,7 @@ export default function AdminLiveOrdersPage() {
                       value={o.id in drafts ? drafts[o.id] : amountOf(o)?.toLocaleString("ko-KR") ?? ""}
                       onChange={(e) => setDrafts({ ...drafts, [o.id]: parse(e.target.value)?.toLocaleString("ko-KR") ?? "" })}
                     />
-                    <span style={{ fontSize: "0.8rem", color: "#6b7280" }}>{bearers.has(o.id) ? `택배비 ${SHIP_FEE.toLocaleString()} 포함` : "묶음배송 (택배비 없음)"}</span>
+                    <span style={{ fontSize: "0.8rem", color: "#6b7280" }}>{bearers.has(o.id) ? `택배비 ${SHIP_FEE.toLocaleString()} 포함` : free ? "무료배송 (택배비 없음)" : "묶음배송 (택배비 없음)"}</span>
                     {o.payment?.status === "pending" && <span className="admin-badge admin-badge-yellow">카드 링크 보냄</span>}
                     <button className="admin-btn admin-btn-ghost admin-btn-sm" disabled={busy} onClick={() => act([o], "cancel", {}, "이 주문을 취소할까요?")}>주문 취소</button>
                     <select className="admin-input" style={{ width: "auto", maxWidth: 170, fontSize: "0.8rem" }} aria-label={`${o.product_name} 다른 방송으로 옮기기`} disabled={busy} value=""

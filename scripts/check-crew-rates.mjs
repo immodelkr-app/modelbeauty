@@ -64,6 +64,12 @@ assert.deepEqual(Object.values(run([order(100000, true)], pleats)), [77000, 1300
 assert.deepEqual(Object.values(run([order(90000, false)], { ...pleats, payout: 69300 })), [69300, 13500, 13060, 0, 1882, 5318]);
 const extra = (x) => { const r = defaultRates(CREW_RATES_DEFAULT, { date: "2026-12-31", crewCount: 1, invoice: true, feeTotal: 23, soloCash: 15, soloCard: 13, ...x }); return [r.crew, r.card, r.cardFee]; };
 assert.deepEqual([extra(), extra({ soloCash: null }), extra({ crewCount: 2 })], [[15, 13, 4.4], [14.95, null, null], [16.1, null, null]]);
+// 무료배송(크루 부담): 받은 금액 전부가 판매가, 같은 고객의 묶음 주문에도 택배비가 옮겨 붙지 않는다
+const freeShip = (x = {}) => order(356000, true, { phone: "7", free_ship: true, ...x });
+const sogo16 = { crewRate: 18, houseRate: 12, crewCount: 1, payout: null, cardCrewRate: 16, invoice: true };
+assert.deepEqual([[freeShip()], [freeShip({ free_ship: false })]].map((l) => { const r = settlementOf(toSheetRows(l), sogo16); return [r.sale, r.ship, r.each, r.cardFee]; }), [[360000, 0, 57600, 15840], [356000, 4000, 56960, 15664]]);
+assert.deepEqual(toSheetRows([freeShip(), freeShip({ free_ship: false })]).map(shipOf), [0, 0]);
+assert.deepEqual(toSheetRows([freeShip({ canceled_at: "2026-12-30T01:00:00Z" }), freeShip({ free_ship: false })]).map(shipOf), [4000]);
 // 수량 보너스: 반품·취소·미입금은 빼고 센다
 const bonus = (orders, cash = 10, card = 8) => { const r = bonusCheck({ vendorId: "V", keyword: "진주", min: 5, add: 1 }, toSheetRows(orders), { cash: 10, card: 8 }, { cash, card }); return [r.qty, r.other, r.cash, r.card, r.ok]; };
 const item = (quantity, x) => order(10000, false, { product_name: "진 주 1호", quantity, ...x });

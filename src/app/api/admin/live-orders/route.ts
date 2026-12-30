@@ -133,6 +133,13 @@ export async function PATCH(request: Request) {
       if (sErr) throw sErr;
       return saved.length === ids.length ? Response.json({ success: true }) : fail("이미 발송했거나 취소된 주문이 있습니다. 새로고침해주세요.", 409);
     }
+    if (action === "free_ship") {
+      // 택배비는 같은 방송·같은 고객에게 한 번이라 그 고객 주문 전체에 표시한다
+      if (typeof body.free !== "boolean" || new Set(orders.map((o) => `${o.activity_id}|${o.phone}`)).size > 1) return fail("잘못된 요청입니다.");
+      const { error: fErr } = await admin.from("live_form_orders").update({ free_ship: body.free }).eq("activity_id", orders[0].activity_id).eq("phone", orders[0].phone);
+      if (fErr) throw fErr;
+      return Response.json({ success: true });
+    }
     if (action === "undo_pay") {
       if (orders.some((o) => o.payment?.status === "paid")) return fail("카드 링크로 결제된 주문은 개인결제 메뉴에서 환불해주세요.");
       if (orders.some((o) => o.shipped_at)) return fail("발송완료를 먼저 취소해주세요.");

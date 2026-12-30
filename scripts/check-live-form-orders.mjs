@@ -1,6 +1,6 @@
 // 실행: node scripts/check-live-form-orders.mjs
 import assert from "node:assert/strict";
-import { canStartLive, fixBroadcastDate, orderSlot, nowSlots, orderTimes, slotPhase, weekSlots, parseCover, parseReport, youtubeId } from "../src/lib/external-activity.ts";
+import { canStartLive, fixBroadcastDate, orderSlot, nowSlots, orderTimes, pastSlots, slotPhase, weekSlots, parseCover, parseReport, youtubeId } from "../src/lib/external-activity.ts";
 import { smsFailText } from "../src/lib/sms-error.ts";
 import { crewMonth, defaultPayDate, monthKey } from "../src/lib/crew-month.ts";
 import { depositUse, crewCustomer, isFullAddress, maskName, returnState, needsShipAlert, orderAlertText, paidText, smsBytes, settlementOf, shipBearers, suggestAmount, taxReport, toSheetRows, withholdingOf } from "../src/lib/live-order-sheet.ts";
@@ -147,6 +147,9 @@ assert.equal(orderTimes(day[0]).time, "오후 5시~7시");
 // 예정 방송 안내: 시작한 방송은 빼고, 7일 뒤 날짜까지만
 const weekAt = (t) => weekSlots(day, Date.parse(t)).map((s) => s.id).join();
 assert.deepEqual(["2026-12-20T14:00:00Z", "2026-12-21T01:00:00Z", "2026-12-26T08:00:00Z", "2026-12-28T10:10:00Z", "2026-12-29T16:00:00Z"].map(weekAt), ["", "H,J", "H,J,HJ,N", "HJ,N", ""]);
+// 지난 방송 주문: 끝난 직후부터 7일 뒤까지, 최근 방송부터
+const pastAt = (t) => pastSlots(day, Date.parse(t)).map((s) => s.id).join();
+assert.deepEqual(["2026-12-28T09:59:00Z", "2026-12-28T10:00:00Z", "2026-12-29T16:00:00Z", "2027-01-04T10:00:00Z", "2027-01-04T10:01:00Z"].map(pastAt), ["", "H", "N,HJ,J,H", "N,HJ,J,H", "N,HJ,J"]);
 console.log("ok 통합 주문서");
 
 // 문자 실패 안내: 키·잔액 문제를 고객 번호 문제로 안내하지 않는다

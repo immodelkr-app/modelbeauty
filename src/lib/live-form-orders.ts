@@ -2,7 +2,7 @@
 
 import type { createSupabaseAdmin } from "@/lib/supabase/server";
 import { isPaid, type AppOrder } from "@/lib/live-order-sheet";
-import { CONFIRMED_STATUSES, takesOrders } from "@/lib/external-activity";
+import { CONFIRMED_STATUSES, takesLateOrders } from "@/lib/external-activity";
 
 type Admin = ReturnType<typeof createSupabaseAdmin>;
 
@@ -37,16 +37,16 @@ export async function crewOrderLinks(admin: Admin, crew: { id: string; nickname:
   return links;
 }
 
-/** 주문을 받는 방송: 방송 종료 2시간 뒤까지 (다음 방송들도 포함) */
+/** 주문을 받는 방송: 방송 종료 7일 뒤까지 (다음 방송들도 포함). 크루별 링크는 orderSlot이 2시간 뒤까지로 좁힌다 */
 export async function openActivities(admin: Admin) {
   const { data, error } = await admin
     .from("crew_external_activities")
     .select("id, crew_label, crew_ids, title, scheduled_at, ended_at")
     .in("status", CONFIRMED_STATUSES)
-    .gt("scheduled_at", new Date(Date.now() - 2 * 86400_000).toISOString()) // 방송은 최대 24시간
+    .gt("scheduled_at", new Date(Date.now() - 8 * 86400_000).toISOString()) // 방송은 최대 24시간
     .order("scheduled_at");
   if (error) throw error;
-  return (data as { id: string; crew_label: string; crew_ids: string[]; title: string; scheduled_at: string; ended_at: string | null }[]).filter((a) => takesOrders(a));
+  return (data as { id: string; crew_label: string; crew_ids: string[]; title: string; scheduled_at: string; ended_at: string | null }[]).filter((a) => takesLateOrders(a));
 }
 
 export async function orderNotice(admin: Admin): Promise<string> {

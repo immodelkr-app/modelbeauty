@@ -389,7 +389,7 @@ export default function CrewHomePage() {
                 <button onClick={() => copyLink(l.slug)} style={{ flexShrink: 0, padding: "0.5rem 0.9rem", border: 0, borderRadius: 10, background: "var(--mb-gradient)", color: "#fff", fontWeight: 700, cursor: "pointer" }}>{copied === l.slug ? "복사됨 ✓" : "복사"}</button>
               </div>
             ))}
-            <p style={{ margin: "0.6rem 0 0", fontSize: "0.78rem", color: "#6b7280" }}>방송 종료 2시간 뒤까지 주문을 받고, 이후 다음 방송으로 자동으로 바뀝니다. 링크는 그대로입니다. 방송 중에는 고객이 크루를 잘못 고르지 않게 내 링크를 알려주세요.</p>
+            <p style={{ margin: "0.6rem 0 0", fontSize: "0.78rem", color: "#6b7280" }}>방송 종료 2시간 뒤까지 주문을 받고, 이후 다음 방송으로 자동으로 바뀝니다. 링크는 그대로입니다. 2시간이 지난 주문은 통합 주문서의 지난 방송에서 7일 뒤까지 넣을 수 있습니다. 방송 중에는 고객이 크루를 잘못 고르지 않게 내 링크를 알려주세요.</p>
           </section>
           <button
             onClick={() => openSchedule("new")}

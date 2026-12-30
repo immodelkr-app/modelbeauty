@@ -25,7 +25,7 @@ export async function POST(request: Request) {
 
     const admin = createSupabaseAdmin();
     const activity = (await openActivities(admin)).find((a) => a.id === body.activityId);
-    if (!activity) return fail("이 방송의 주문이 마감되었습니다. 주문은 방송 종료 2시간 뒤까지 받습니다.");
+    if (!activity) return fail("이 방송의 주문이 마감되었습니다. 주문은 방송 종료 7일 뒤까지 받습니다.");
 
     // 자동 프로그램 대량 등록 방지 (10분 기준). 고객의 추가 주문은 막지 않는다
     const since = new Date(Date.now() - 600_000).toISOString();

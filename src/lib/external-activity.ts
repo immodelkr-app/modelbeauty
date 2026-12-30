@@ -22,6 +22,8 @@ const slotEnd = (s: Slot) => (s.ended_at ? Date.parse(s.ended_at) : Date.parse(s
 export const overlaps = (a: Slot, b: Slot) => Date.parse(a.scheduled_at) < slotEnd(b) && Date.parse(b.scheduled_at) < slotEnd(a);
 /** 라이브 주문서: 방송 종료 2시간 뒤까지 주문을 받는다 */
 export const takesOrders = (s: Slot, now = Date.now()) => now <= slotEnd(s) + 2 * 3600_000;
+/** 통합 주문서의 지난 방송 주문: 방송 종료 7일 뒤까지 (방송이 끝난 뒤 구매를 결심한 고객, 크루 대신 입력) */
+export const takesLateOrders = (s: Slot, now = Date.now()) => now <= slotEnd(s) + 7 * DAY_MS;
 const seoulDate = (iso: string) => new Date(iso).toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" }); // YYYY-MM-DD
 /** 고객이 폼에서 방송날짜를 잘못 고른 주문: 그 날짜에 크루 방송이 없으면, 주문한 시각에 주문을 받던 같은 크루 방송의 날짜로 바로잡는다 (activities = 확정 방송) */
 export function fixBroadcastDate<T extends { crew_label: string; broadcast_date: string | null; submitted_at: string | null }>(o: T, activities: (Slot & { crew_label: string })[]): T {
@@ -62,6 +64,11 @@ export const weekSlots = <T extends Slot>(slots: T[], now = Date.now()): T[] =>
   slots
     .filter((s) => Date.parse(s.scheduled_at) > now && seoulDate(s.scheduled_at) <= seoulDate(new Date(now + 7 * DAY_MS).toISOString()))
     .sort((a, b) => Date.parse(a.scheduled_at) - Date.parse(b.scheduled_at));
+/** 통합 주문서의 지난 방송: 종료 7일 뒤까지, 최근 방송부터 */
+export const pastSlots = <T extends Slot>(slots: T[], now = Date.now()): T[] =>
+  slots
+    .filter((s) => slotPhase(s, now) === "ended" && takesLateOrders(s, now))
+    .sort((a, b) => Date.parse(b.scheduled_at) - Date.parse(a.scheduled_at));
 /** 고객에게 보여줄 방송 시간과 주문 마감 시각 */
 export const orderTimes = (s: Slot) => {
   const t = (ms: number) => new Date(ms).toLocaleTimeString("ko-KR", { timeZone: "Asia/Seoul", hour: "numeric", minute: "2-digit" }).replace(":00", "시").replace(/:(\d\d)/, "시 $1분");

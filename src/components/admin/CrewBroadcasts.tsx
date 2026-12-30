@@ -3,7 +3,7 @@
 import { feeOrPayRate } from "@/lib/vendor-settlement";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { LOCATIONS, LOCATION_LABEL, LOCATION_NAMES_KEY, isConfirmed, isOrderOf, locationText, overlaps, sameCrew, slotText } from "@/lib/external-activity";
-import { crewMonth, type Adjustment, type Closing, type MonthInput } from "@/lib/crew-month";
+import { SHIP_ENTRY, crewMonth, type Adjustment, type Closing, type MonthInput } from "@/lib/crew-month";
 import CrewRates from "@/components/admin/CrewRates";
 import { bonusCheck, CREW_RATES_DEFAULT, type BonusRule, defaultRates, depositUse, shipOf, settlementOf, withholdingOf } from "@/lib/live-order-sheet";
 
@@ -183,8 +183,16 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
     const c = adjusted.find((x) => x.name === name);
     if (!c || !month) return null;
     const r = crewMonth(c.broadcasts, month, c.adjustments, c.closings);
-    return r.adjust || r.carry || r.closing || r.lines.some((l) => l.late) ? r : null;
+    return r.entries.length || r.carry || r.closing || r.lines.some((l) => l.late) ? r : null;
   };
+  // 방송 정산금 밖에서 더하고 빼는 항목 (정산표와 엑셀에 한 줄씩 보여준다)
+  const extrasOf = (r: ReturnType<typeof crewMonth>) => [
+    ...(r.carry ? [{ date: "", text: "지난달 이월", amount: r.carry }] : []),
+    ...r.lines.filter((l) => l.late).map((l) => ({ date: l.date, text: `${l.label} 지난 정산 정정 (${l.note})`, amount: l.amount - l.tax })),
+    ...r.entries.map((e) => ({ date: e.entry_date, text: e.reason, amount: e.amount })),
+  ];
+  /** 이 방송들에서 크루 정산금으로 돌려받는 무료배송 택배비 (출연 크루 합계) */
+  const freeShipOf = (ids: string[]) => -adjusted.flatMap((c) => [...c.closings.flatMap((x) => x.entries), ...c.adjustments]).filter((e) => ids.some((id) => e.id === SHIP_ENTRY + id)).reduce((t, e) => t + e.amount, 0);
 
   const fetchAll = useCallback(async () => {
     setLoading(true);
@@ -326,7 +334,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
           return [{ id: x.id, rule, ...bonusCheck(rule, list.filter((o) => isOrderOf(o, x, date)), { cash: Number(v.solo_cash_rate), card: Number(v.solo_card_rate) }, saved) }];
         });
         return {
-          bonuses,
+          bonuses, actIds: acts.map((x) => x.id),
           key, date, label, payout, linked: !!a, crewNames: a ? crewNames(a) : "", crewRate: a?.crew_rate ?? null, houseRate: a?.house_rate ?? null, cardCrewRate: a?.card_crew_rate ?? null,
           ...s, deposit, hasVat: invoice || a?.card_crew_rate != null, invoice, house: s.house != null ? s.house + deposit : null,
           tax: withholdingOf(s.each), // 원천세는 1인당
@@ -684,7 +692,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
       "방송날짜": r.date, "방송": r.label, "입금총액": r.gross, "총판매가": r.sale,
       "크루매출": r.feeTotal > 0 ? Math.round((r.sale * r.feeTotal) / 100) : "", "업체공급가": r.vendor ?? "", "공급가구분": r.payout != null ? "입력" : r.vendor != null ? "예상" : "", "예치금사용": r.deposit,
       "크루 수수료지급": r.crewTotal ?? "", "이체 판매가": r.sale - r.cardSale, "카드 판매가": r.cardSale, "크루수수료율(판매가의 %)": r.crewRate != null ? Number(r.crewRate) : "", "1인당": r.each ?? "",
-      "카드 크루수수료율(판매가의 %)": r.cardCrewRate != null ? Number(r.cardCrewRate) : "", "아임모델 수익": r.house ?? "", "카드수수료": r.cardFee, "부가세(예상)": r.hasVat ? r.vat : "", "택배비": r.ship,
+      "카드 크루수수료율(판매가의 %)": r.cardCrewRate != null ? Number(r.cardCrewRate) : "", "아임모델 수익": r.house ?? "", "카드수수료": r.cardFee, "부가세(예상)": r.hasVat ? r.vat : "", "택배비": r.ship, "무료배송 택배비(크루 차감)": freeShipOf(r.actIds),
     }))), "정산종합");
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([...supplyRows, { name: "합계", ...supplyTotal }].map((r) => ({
       "업체": r.name, "방송수": r.count, "공급가합계": r.payout, "예치금사용": r.deposit, "실제보낸금액": r.payout - r.deposit, "공급가미입력": r.missing,
@@ -694,7 +702,9 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
     })))), "브랜드별매출");
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(crewPay.flatMap((c) => c.rows.map((r) => ({
       "크루": c.name, "방송날짜": r.date, "방송": r.label, "총판매가": r.sale, "크루매출": r.feeTotal > 0 ? Math.round((r.sale * r.feeTotal) / 100) : "", "크루수수료율(판매가의 %)": eachRate(r).cash ?? "", "카드 크루수수료율(판매가의 %)": eachRate(r).card ?? "", "세전정산금": r.each ?? "", "원천세(3.3%)": r.tax, "실지급액": r.each != null ? r.each - r.tax : "",
-    })))), "크루별지급");
+    })).concat(((r) => (r ? [...extrasOf(r), { date: "", text: r.closing ? "마감 금액" : "최종 지급 예정", amount: r.net }] : []))(adjustOf(c.name)).map((x) => ({
+      "크루": c.name, "방송날짜": x.date, "방송": x.text, "총판매가": "", "크루매출": "", "크루수수료율(판매가의 %)": "", "카드 크루수수료율(판매가의 %)": "", "세전정산금": "", "원천세(3.3%)": "", "실지급액": x.amount,
+    } as never))))), "크루별지급");
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(taxRows.map((r) => ({
       "크루": r.name, "이름": r.realName, "대상방송": r.count, "대상금액(세전)": r.fee, "원천세(3.3%)": r.tax, "실지급액": r.fee - r.tax,
     }))), "크루별원천징수");
@@ -855,7 +865,10 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
                       {r.house != null ? won(r.house) : "-"}
                       <div style={{ fontSize: "0.72rem", fontWeight: 500, color: "#6b7280" }}>카드 수수료 {won(r.cardFee)}{r.hasVat && ` · 부가세(예상) ${won(r.vat)}${r.invoice ? " (계산서 공제 후)" : ""}`} 뺀 금액</div>
                     </td>
-                    <td>{won(r.ship)}</td>
+                    <td>
+                      {won(r.ship)}
+                      {freeShipOf(r.actIds) > 0 && <div style={{ fontSize: "0.72rem", color: "#dc2626" }}>무료배송 {won(freeShipOf(r.actIds))} 크루 차감</div>}
+                    </td>
                   </tr>
                 ))}
                 <tr style={{ whiteSpace: "nowrap", fontWeight: 700, background: "#f9fafb" }}>
@@ -1104,10 +1117,20 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
                     <td style={{ color: "#15803d" }}>{won(c.total - c.tax)}</td>
                   </tr>
                   {((r) => r && (
-                    <tr style={{ whiteSpace: "nowrap", fontWeight: 700, background: "#fef2f2" }}>
-                      <td colSpan={8}>{c.name} {r.closing ? "마감 금액" : "최종 지급 예정"} · 환불·차감 {won(r.adjust)}{r.lines.some((l) => l.late) && ` · 지난 정산 정정 ${won(r.lines.filter((l) => l.late).reduce((t, l) => t + l.amount - l.tax, 0))}`}{r.carry !== 0 && ` · 지난달 이월 ${won(r.carry)}`}{r.net < 0 && " · 지급 없음, 다음 달로 이월"}</td>
-                      <td style={{ color: "#dc2626" }}>{won(r.net)}</td>
-                    </tr>
+                    <>
+                      {extrasOf(r).map((x, i) => (
+                        <tr key={i} style={{ background: "#fffbeb" }}>
+                          <td style={{ fontWeight: 700, whiteSpace: "nowrap" }}>{c.name}</td>
+                          <td style={{ whiteSpace: "nowrap" }}>{x.date || "-"}</td>
+                          <td colSpan={6}>{x.text}</td>
+                          <td style={{ whiteSpace: "nowrap", fontWeight: 700, color: x.amount < 0 ? "#dc2626" : "#111827" }}>{won(x.amount)}</td>
+                        </tr>
+                      ))}
+                      <tr style={{ whiteSpace: "nowrap", fontWeight: 700, background: "#fef2f2" }}>
+                        <td colSpan={8}>{c.name} {r.closing ? "마감 금액" : "최종 지급 예정"}{r.net < 0 && " · 지급 없음, 다음 달로 이월"}</td>
+                        <td style={{ color: "#dc2626" }}>{won(r.net)}</td>
+                      </tr>
+                    </>
                   ))(adjustOf(c.name))}
                 </tbody>
               ))}

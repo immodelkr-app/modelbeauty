@@ -33,6 +33,25 @@ export function defaultPayDate(key: string) {
   return d.toISOString().slice(0, 10);
 }
 
+/** 무료배송 택배비 차감 기록의 id 앞부분. DB에 저장하지 않고 주문서에서 계산한다 (직접 넣은 기록과 구분) */
+export const SHIP_ENTRY = "ship:";
+/** 방송별 무료배송 택배비 → 환불·차감 기록과 같은 모양 (음수). 마감한 달의 방송은 마감 때와 달라진 금액만 바로 다음 달에 넣는다 */
+export function shipEntries(broadcasts: { id: string; scheduled_at: string; status: string; charge: number; items: string[] }[], closings: Closing[]): Adjustment[] {
+  const last = closings.map((c) => c.year_month).sort().at(-1) ?? "";
+  const settled = closings.flatMap((c) => c.entries).filter((e) => e.id.startsWith(SHIP_ENTRY));
+  const ids = new Set([...broadcasts.map((b) => b.id), ...settled.map((e) => e.id.slice(SHIP_ENTRY.length))]); // 삭제된 방송은 마감 내역에만 있다
+  return [...ids].flatMap((id) => {
+    const b = broadcasts.find((x) => x.id === id);
+    const done = settled.filter((e) => e.id === SHIP_ENTRY + id);
+    const amount = (b && ["scheduled", "done"].includes(b.status) ? -b.charge : 0) - done.reduce((t, e) => t + e.amount, 0);
+    if (!amount) return [];
+    const day = b && kstDay(b.scheduled_at);
+    const text = b && day ? `[${Number(day.slice(5, 7))}/${Number(day.slice(8))} 방송${b.items.length ? ` · ${b.items.join(", ")}` : ""}] 무료배송 택배비 (크루 부담)${b.items.length > 1 ? ` ${b.items.length}건` : ""}` : done[0].reason;
+    const late = !day || day.slice(0, 7) <= last;
+    return [{ id: SHIP_ENTRY + id, entry_date: late ? `${addMonth(last, 1)}-01` : day, amount, reason: `${text}${late ? " · 지난 정산 정정" : ""}` }];
+  });
+}
+
 /**
  * net = 이월 + 정산금 - 원천세 + 환불·차감. 마감한 달은 저장된 금액 그대로.
  * 마이너스로 끝난 달만 다음 달로 이월한다 (플러스는 그 달 몫으로 따로 지급). 마감 후 바뀐 방송 금액은 마지막 마감 바로 다음 달에 차액으로 들어간다.

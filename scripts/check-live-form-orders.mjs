@@ -2,8 +2,8 @@
 import assert from "node:assert/strict";
 import { canStartLive, fixBroadcastDate, orderSlot, nowSlots, orderTimes, pastSlots, slotPhase, weekSlots, parseCover, parseReport, youtubeId } from "../src/lib/external-activity.ts";
 import { smsFailText } from "../src/lib/sms-error.ts";
-import { crewMonth, defaultPayDate, monthKey } from "../src/lib/crew-month.ts";
-import { depositUse, crewCustomer, isFullAddress, maskName, returnState, needsShipAlert, orderAlertText, paidText, smsBytes, settlementOf, shipBearers, suggestAmount, taxReport, toSheetRows, withholdingOf } from "../src/lib/live-order-sheet.ts";
+import { crewMonth, defaultPayDate, monthKey, shipEntries } from "../src/lib/crew-month.ts";
+import { depositUse, freeShipItems, crewCustomer, isFullAddress, maskName, returnState, needsShipAlert, orderAlertText, paidText, smsBytes, settlementOf, shipBearers, suggestAmount, taxReport, toSheetRows, withholdingOf } from "../src/lib/live-order-sheet.ts";
 
 for (const a of ["(06236) 서울 강남구 테헤란로 152 (역삼동)", "경기 성남시 분당구 판교역로146번길 20 806동 503호", "서울 성동구 성수동2가 300-1", "충남 홍성군 홍북읍 신경리 12", "부산 중앙대로12번길 3"]) assert.ok(isFullAddress(a), a);
 for (const a of ["806동503호", "806동 503호", "101호", "서울", "힐스테이트806동 503호", "서울 강남구"]) assert.ok(!isFullAddress(a), a);
@@ -79,6 +79,22 @@ assert.deepEqual(nums(mon("2027-02", after, [c01, c12])), [Math.min(0, c01.net),
 // 마감한 방송을 다음 달로 옮겨도 이중 지급되지 않는다
 assert.equal(mon("2027-01", dec.map((x) => (x.id === "a" ? f("a", "2027-01-05T09:00:00Z", 43890) : x)), [c12]).fee, 50000);
 assert.deepEqual([defaultPayDate("2026-12"), defaultPayDate("2027-01"), monthKey(1, new Date("2026-12-31T15:30:00Z"))], ["2027-01-08", "2027-02-10", "2026-12"]);
+// 무료배송 택배비: 고객당 1건, 미입금·발송 전 취소는 빼고 발송 뒤 반품은 남긴다
+const fs = { ...cash, free_ship: true };
+const freeList = [fs, { ...fs, id: "f2" }, { ...fs, id: "f3", phone: "3", paid_at: null }, { ...fs, id: "f4", phone: "4", canceled_at: at(9) }, { ...fs, id: "f5", phone: "5", canceled_at: at(9), shipped_at: at(8), product_name: "반품" }, { ...cash, id: "f6", phone: "6" }];
+assert.deepEqual([...freeShipItems(freeList)], [["A", ["12번", "반품"]]]);
+// 마감 전에는 방송 달에서 빼고, 마감 뒤에는 달라진 금액만 다음 달에 한 번 정정한다
+const sb = (charge, x = {}) => ({ id: "a", scheduled_at: "2026-12-14T09:00:00Z", status: "done", charge, items: charge ? ["7번"] : [], ...x });
+const e12 = shipEntries([sb(4000)], []);
+assert.deepEqual(e12, [{ id: "ship:a", entry_date: "2026-12-14", amount: -4000, reason: "[12/14 방송 · 7번] 무료배송 택배비 (크루 부담)" }]);
+const shipM = (key, entries, closings = []) => crewMonth(fees, key, entries, closings, at3);
+const s12 = { ...shipM("2026-12", e12), id: "c", year_month: "2026-12" };
+assert.equal(s12.net, 43890 - 4000);
+assert.deepEqual([shipEntries([sb(4000)], [s12]), shipEntries([sb(0, { status: "canceled" })], []), shipEntries([sb(0)], [])], [[], [], []]);
+for (const now of [[sb(0)], [sb(4000, { status: "canceled" })], []]) assert.deepEqual(shipEntries(now, [s12]).map((e) => [e.entry_date, e.amount]), [["2027-01-01", 4000]]);
+const s01 = { ...shipM("2027-01", shipEntries([sb(0)], [s12]), [s12]), id: "d", year_month: "2027-01" };
+assert.equal(s01.net, 50000 + 4000);
+assert.deepEqual(shipEntries([sb(0)], [s01, s12]), [], "정정은 두 번 들어가지 않는다");
 // 원천징수: 소득세 3% + 지방소득세 0.3%, 각각 10원 미만 버림
 assert.deepEqual([withholdingOf(13455), withholdingOf(null), withholdingOf(1000), withholdingOf(1_000_000)], [440, 0, 30, 33000]);
 // 원천세 신고: 지급한 달(한국 시간) 기준, 상계는 지급 예정일, 미지급은 빠지고 경고

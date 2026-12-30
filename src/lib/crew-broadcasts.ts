@@ -1,7 +1,7 @@
 import type { createSupabaseAdmin } from "@/lib/supabase/server";
-import type { Closing } from "@/lib/crew-month";
+import { shipEntries, type Closing } from "@/lib/crew-month";
 import { isOrderOf } from "@/lib/external-activity";
-import { kstDate, settlementOf, toSheetRows, withholdingOf } from "@/lib/live-order-sheet";
+import { SHIP_FEE, freeShipItems, kstDate, settlementOf, toSheetRows, withholdingOf } from "@/lib/live-order-sheet";
 import { liveHost, loadFormOrders } from "@/lib/live-form-orders";
 
 /** 크루 한 명의 방송별 정산금 + 환불·차감 기록. 크루 화면과 관리자 환불·차감 기록이 같은 값을 쓴다 (최근 63일 + 예정) */
@@ -40,7 +40,11 @@ export async function loadCrewBroadcasts(admin: ReturnType<typeof createSupabase
     orders.push(...page);
     if (page.length < 1000) break;
   }
-  const allOrders = [...orders, ...toSheetRows(await loadFormOrders(admin, (acts ?? []).map((a) => a.id)))];
+  const formOrders = await loadFormOrders(admin, (acts ?? []).map((a) => a.id));
+  const allOrders = [...orders, ...toSheetRows(formOrders)];
+  // 무료배송 택배비는 출연 크루가 똑같이 나눠 낸다
+  const free = freeShipItems(formOrders);
+  const ships = shipEntries((acts ?? []).map((a) => { const items = free.get(a.id) ?? []; return { ...a, items, charge: Math.round((items.length * SHIP_FEE) / a.crew_ids.length) }; }), closings as Closing[]);
 
   const data = (acts ?? []).map(({ crew_ids, crew_rate, house_rate, card_crew_rate, ...a }) => {
     const mine = allOrders.filter((o) => isOrderOf(o, a, kstDate(a.scheduled_at)));
@@ -62,5 +66,5 @@ export async function loadCrewBroadcasts(admin: ReturnType<typeof createSupabase
       },
     };
   });
-  return { broadcasts: data, adjustments, closings: closings as Closing[] };
+  return { broadcasts: data, adjustments: [...adjustments, ...ships].sort((a, b) => b.entry_date.localeCompare(a.entry_date)), closings: closings as Closing[] };
 }

@@ -239,6 +239,19 @@ export function shipBearers(orders: AppOrder[]): Set<string> {
   return new Set([...first].filter(([key]) => !free.has(key)).map(([, o]) => o.id));
 }
 
+/** 무료배송(크루 부담) 택배: 방송별 상품명, 고객 1명 = 1건. 입금완료 주문만 세고, 이미 발송했으면 반품돼도 택배비는 든 것이라 남긴다 */
+export function freeShipItems(orders: AppOrder[]): Map<string, string[]> {
+  const parcels = new Map<string, { activity: string; name: string }>();
+  for (const o of orders) {
+    const key = `${o.activity_id}|${o.phone}`;
+    if (!o.free_ship || !(o.shipped_at || (isPaid(o) && !o.canceled_at)) || parcels.has(key)) continue;
+    parcels.set(key, { activity: o.activity_id, name: o.product_name.slice(0, 30) });
+  }
+  const out = new Map<string, string[]>();
+  for (const p of parcels.values()) out.set(p.activity, [...(out.get(p.activity) ?? []), p.name]);
+  return out;
+}
+
 /** 고객 문자의 금액 뒤에 붙는 말. list = 한 고객에게 보낼 주문, all = 그 방송의 전체 주문. 묶음배송으로 택배비가 없으면 빈 문자열 */
 export function shipNote(list: AppOrder[], all: AppOrder[]): string {
   const bearers = shipBearers(all);

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth-admin";
 import { loadCrewBroadcasts } from "@/lib/crew-broadcasts";
+import { SHIP_ENTRY } from "@/lib/crew-month";
 import { UUID_RE } from "@/lib/crew-referral";
 import { toDate } from "@/lib/live-order-sheet";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
@@ -38,10 +39,12 @@ export async function GET() {
         return { id: c.id, name: nameOf(c), deleted: !!c.deleted_at, adjustments, closings, broadcasts: broadcasts.map(({ id, crew_label, status, scheduled_at, orders }) => ({ id, crew_label, status, scheduled_at, orders })) };
       })
     );
+    // 무료배송 택배비는 저장된 기록이 아니라 주문서에서 계산한 값 (마감한 것은 정산서에 있다)
+    const ships = balances.flatMap((b) => [...b.closings.flatMap((c) => c.entries), ...b.adjustments].filter((e) => e.id.startsWith(SHIP_ENTRY)).map((e) => ({ ...e, crew_id: b.id, vendor_id: null, canceled_at: null })));
     return NextResponse.json({
       success: true,
       data: {
-        entries: [...(entries.data ?? []), ...uses].sort((a, b) => b.entry_date.localeCompare(a.entry_date)), // 방송에서 쓴 예치금도 함께 보여준다
+        entries: [...(entries.data ?? []), ...uses, ...ships].sort((a, b) => b.entry_date.localeCompare(a.entry_date)), // 방송에서 쓴 예치금, 무료배송 택배비도 함께 보여준다
         crews: balances,
         crewOptions: (crews.data ?? []).map((c) => ({ id: c.id, name: nameOf(c), active: !c.deleted_at })),
         vendorOptions: (vendors.data ?? []).map((v) => ({ id: v.id, name: v.name, active: v.is_active })),

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { crewMonth, monthKey, type Adjustment, type Closing, type MonthInput } from "@/lib/crew-month";
+import { SHIP_ENTRY, crewMonth, monthKey, type Adjustment, type Closing, type MonthInput } from "@/lib/crew-month";
 
 type Entry = Adjustment & { crew_id: string | null; vendor_id: string | null; canceled_at: string | null };
 type Option = { id: string; name: string; active: boolean };
@@ -114,7 +114,7 @@ export default function CrewAdjustments() {
         <div className="admin-field" style={{ gridColumn: "1 / -1" }}>
           <label className="admin-label" htmlFor="adj-reason">사유</label>
           <input id="adj-reason" className="admin-input" required maxLength={150} value={form.reason} onChange={set("reason")} placeholder="예: 반품 (공급가 + 왕복 택배비)" />
-          <p className="admin-input-hint">크루 기록은 저장하면 바로 그 크루의 내 정산금에 반영되고 사유도 그대로 보입니다. 고객 이름·연락처는 적지 마세요.</p>
+          <p className="admin-input-hint">크루 기록은 저장하면 바로 그 크루의 내 정산금에 반영되고 사유도 그대로 보입니다. 고객 이름·연락처는 적지 마세요. 라이브 주문서에서 무료배송으로 체크한 택배비 4,000원은 자동으로 빠지니 여기에 또 적지 마세요 (반품이면 돌아오는 택배비만 적기).</p>
         </div>
         <button type="submit" className="admin-btn admin-btn-primary" disabled={saving}>{saving ? "저장 중..." : "기록 추가"}</button>
       </form>
@@ -168,13 +168,13 @@ export default function CrewAdjustments() {
               <thead><tr style={{ whiteSpace: "nowrap" }}><th>날짜</th><th>크루 / 업체</th><th>금액</th><th>사유</th><th>관리</th></tr></thead>
               <tbody>
                 {data.entries.map((e) => (
-                  <tr key={e.id} style={e.canceled_at ? { opacity: 0.6, textDecoration: "line-through" } : undefined}>
+                  <tr key={`${e.id}${e.crew_id}${e.entry_date}`} style={e.canceled_at ? { opacity: 0.6, textDecoration: "line-through" } : undefined}>
                     <td style={{ whiteSpace: "nowrap" }}>{e.entry_date}</td>
                     <td style={{ whiteSpace: "nowrap", fontWeight: 700 }}>{nameOf(e)}</td>
                     <td style={{ whiteSpace: "nowrap", fontWeight: 700, color: red(e.amount) }}>{won(e.amount)}</td>
                     <td>{e.reason}</td>
                     <td style={{ whiteSpace: "nowrap" }}>
-                      {e.id.startsWith("use:") ? <span style={{ fontSize: "0.75rem", color: "#6b7280" }}>방송 수정에서 변경</span> : e.canceled_at ? "취소됨" : (
+                      {e.id.startsWith(SHIP_ENTRY) ? <span style={{ fontSize: "0.75rem", color: "#6b7280" }}>자동 · 라이브 주문서에서 변경</span> : e.id.startsWith("use:") ? <span style={{ fontSize: "0.75rem", color: "#6b7280" }}>방송 수정에서 변경</span> : e.canceled_at ? "취소됨" : (
                         <button className="admin-btn admin-btn-secondary admin-btn-sm" disabled={saving} onClick={() => confirm(`${nameOf(e)} ${won(e.amount)} 기록을 취소할까요?\n기록은 남고 정산 계산에서만 빠집니다.`) && send("PATCH", { id: e.id })}>기록 취소</button>
                       )}
                     </td>

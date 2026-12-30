@@ -251,11 +251,14 @@ export function suggestAmount(order: AppOrder, orders: AppOrder[], bearers: Set<
   return null;
 }
 
+/** 방송 화면에 비쳐도 되도록 성만 남긴 이름 */
+export const maskName = (name: string) => `${name.slice(0, 1)}**`;
+
 const CREW_PII_DAYS = 30;
 /** 크루에게 보이는 고객 정보: 발송 30일 뒤에는 가린다 (교환·반품 연락 기간만 노출) */
 export function crewCustomer(o: { customer_name: string; phone: string; address: string; shipped_at: string | null }, now = Date.now()) {
   if (!o.shipped_at || now - Date.parse(o.shipped_at) < CREW_PII_DAYS * 86400_000) return { name: o.customer_name, phone: o.phone, address: o.address };
-  return { name: `${o.customer_name.slice(0, 1)}**`, phone: `***-****-${o.phone.slice(-4)}`, address: "발송 30일이 지나 가려졌습니다" };
+  return { name: maskName(o.customer_name), phone: `***-****-${o.phone.slice(-4)}`, address: "발송 30일이 지나 가려졌습니다" };
 }
 
 export const SMS_BYTES = 90; // 넘으면 장문 요금 (한글 2바이트, 영문·숫자 1바이트)

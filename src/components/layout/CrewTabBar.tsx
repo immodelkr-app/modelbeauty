@@ -9,7 +9,7 @@ import { useAuthStore } from "@/store/auth.store";
 
 const TABS = [
   { href: "/crew", icon: "🎬", label: "크루 홈" },
-  { href: "/crew/orders", icon: "📝", label: "주문" },
+  { href: "/crew/orders", icon: "📝", label: "주문내역" },
   { href: "/crew/shipping", icon: "📦", label: "배송" },
   { href: "/mypage", icon: "👤", label: "마이페이지" },
   { href: "/", icon: "🛍️", label: "쇼핑몰" },

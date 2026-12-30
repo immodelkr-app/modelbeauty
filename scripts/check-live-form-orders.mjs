@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { canStartLive, fixBroadcastDate, orderSlot, nowSlots, orderTimes, slotPhase, weekSlots, parseCover, parseReport, youtubeId } from "../src/lib/external-activity.ts";
 import { smsFailText } from "../src/lib/sms-error.ts";
 import { crewMonth, defaultPayDate, monthKey } from "../src/lib/crew-month.ts";
-import { depositUse, crewCustomer, isFullAddress, needsShipAlert, orderAlertText, paidText, smsBytes, settlementOf, shipBearers, suggestAmount, taxReport, toSheetRows, withholdingOf } from "../src/lib/live-order-sheet.ts";
+import { depositUse, crewCustomer, isFullAddress, maskName, needsShipAlert, orderAlertText, paidText, smsBytes, settlementOf, shipBearers, suggestAmount, taxReport, toSheetRows, withholdingOf } from "../src/lib/live-order-sheet.ts";
 
 for (const a of ["(06236) 서울 강남구 테헤란로 152 (역삼동)", "경기 성남시 분당구 판교역로146번길 20 806동 503호", "서울 성동구 성수동2가 300-1", "충남 홍성군 홍북읍 신경리 12", "부산 중앙대로12번길 3"]) assert.ok(isFullAddress(a), a);
 for (const a of ["806동503호", "806동 503호", "101호", "서울", "힐스테이트806동 503호", "서울 강남구"]) assert.ok(!isFullAddress(a), a);
@@ -46,6 +46,7 @@ const who = { customer_name: "홍길동", phone: "01012345678", address: "서울
 const now = Date.parse("2026-12-31T00:00:00Z");
 assert.equal(crewCustomer({ ...who, shipped_at: null }, now).phone, "01012345678");
 assert.equal(crewCustomer({ ...who, shipped_at: "2026-12-02T00:00:00Z" }, now).address, "서울");
+assert.equal(maskName("홍길동"), "홍**");
 const hidden = JSON.stringify(crewCustomer({ ...who, shipped_at: "2026-12-01T00:00:00Z" }, now));
 assert.ok(!/길동|1234|서울/.test(hidden) && hidden.includes("5678"));
 

@@ -1,12 +1,12 @@
 "use client";
 
 // ============================================================
-// /crew/orders — 내 방송 주문 현황 (방송 중 확인용, 20초마다 자동 갱신)
+// /crew/orders — 내 방송 주문내역 (방송 중 확인용, 20초마다 자동 갱신)
 // ============================================================
 
 import { useCallback, useEffect, useState } from "react";
 
-interface Order { submitted_at: string | null; product_name: string | null; option_text: string | null; quantity: number | null; paid: boolean; shipped: boolean }
+interface Order { submitted_at: string | null; product_name: string | null; option_text: string | null; quantity: number | null; paid: boolean; shipped: boolean; customer: string | null }
 interface Broadcast { id: string; title: string; crew_label: string; scheduled_at: string; orders: Order[] }
 
 const card: React.CSSProperties = { background: "#fff", borderRadius: 16, padding: "1rem", boxShadow: "0 1px 3px rgba(0,0,0,0.06)", marginBottom: "0.75rem", color: "#111827" };
@@ -48,10 +48,10 @@ export default function CrewOrdersPage() {
 
   return (
     <main style={{ maxWidth: 480, margin: "0 auto", padding: "1.25rem 1rem 2rem" }}>
-      <h1 style={{ margin: "0 0 1rem", fontSize: "1.4rem", color: "#111827" }}>📝 주문 현황</h1>
+      <h1 style={{ margin: "0 0 1rem", fontSize: "1.4rem", color: "#111827" }}>📝 주문내역</h1>
       {error && <p role="alert" style={{ ...card, color: "#dc2626" }}>{error}</p>}
       {!list ? !error && <p>불러오는 중...</p> : !b ? (
-        <p style={{ ...card, textAlign: "center", color: "#6b7280" }}>최근 2주 안에 확정된 방송이 없습니다</p>
+        <p style={{ ...card, textAlign: "center", color: "#6b7280" }}>최근 4개월 안에 확정된 방송이 없습니다</p>
       ) : (
         <>
           <select aria-label="방송 선택" value={b.id} onChange={(e) => setPicked(e.target.value)}
@@ -80,7 +80,7 @@ export default function CrewOrdersPage() {
                   const [label, color] = state(o);
                   return (
                     <div key={i} style={{ display: "flex", justifyContent: "space-between", gap: 8, padding: "0.5rem 0", borderTop: "1px solid #f3f4f6" }}>
-                      <span><b>{o.product_name ?? "상품명 없음"}</b> {o.option_text} × {o.quantity ?? "?"}<span style={{ display: "block", fontSize: "0.8rem", color: "#6b7280" }}>{o.submitted_at && time(o.submitted_at)}</span></span>
+                      <span><b>{o.product_name ?? "상품명 없음"}</b> {o.option_text} × {o.quantity ?? "?"}<span style={{ display: "block", fontSize: "0.8rem", color: "#6b7280" }}>{[o.customer, o.submitted_at && time(o.submitted_at)].filter(Boolean).join(" · ")}</span></span>
                       <span style={{ flexShrink: 0, fontSize: "0.85rem", fontWeight: 700, color }}>{label}</span>
                     </div>
                   );
@@ -88,7 +88,7 @@ export default function CrewOrdersPage() {
               </section>
             </>
           )}
-          <p style={{ fontSize: "0.8rem", color: "#6b7280" }}>20초마다 자동으로 새로고침됩니다. 고객이 적은 이름 그대로 집계합니다.</p>
+          <p style={{ fontSize: "0.8rem", color: "#6b7280" }}>20초마다 자동으로 새로고침됩니다. 상품은 고객이 적은 이름 그대로 집계합니다. 고객 이름은 성만 보이고, 구글폼 주문에는 나오지 않습니다.</p>
         </>
       )}
     </main>

@@ -91,7 +91,7 @@ interface SheetOrder {
   ship?: number;
 }
 interface Crew { id: string; name: string; nickname: string | null; deleted_at: string | null }
-interface Vendor { id: string; name: string; is_active: boolean; default_cost_type: string; default_cost_rate: number; issues_tax_invoice: boolean; supply_vat_included: boolean; solo_card_rate: number | null; can_sms: boolean }
+interface Vendor { id: string; name: string; is_active: boolean; default_cost_type: string; default_cost_rate: number; issues_tax_invoice: boolean; supply_vat_included: boolean; solo_cash_rate: number | null; solo_card_rate: number | null; can_sms: boolean }
 interface Stream { id: string; title: string; scheduled_at: string | null }
 type FormChannel = { platform: string; live_stream_id: string; sales: string; views: string };
 
@@ -313,11 +313,11 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
         const a = acts.find((x) => x.crew_rate != null) ?? acts[0];
         const deposit = acts.reduce((t, x) => t + (x.deposit_used ?? 0), 0); // 예치금으로 낸 만큼 실제 지출이 줄어 아임모델 수익이 된다
         const feeTotal = a?.crew_rate != null && a.house_rate != null ? Number(a.crew_rate) + Number(a.house_rate) : 0;
-        const vatIncluded = !!vendors.find((v) => v.id === a?.vendor_id)?.supply_vat_included;
-        const s = settlementOf(list, { crewRate: a?.crew_rate ?? null, houseRate: a?.house_rate ?? null, crewCount: a?.crew_ids.length ?? 0, payout, cardCrewRate: a?.card_crew_rate, vatIncluded, deposit });
+        const invoice = !!vendors.find((v) => v.id === a?.vendor_id)?.issues_tax_invoice;
+        const s = settlementOf(list, { crewRate: a?.crew_rate ?? null, houseRate: a?.house_rate ?? null, crewCount: a?.crew_ids.length ?? 0, payout, cardCrewRate: a?.card_crew_rate, invoice, deposit });
         return {
           key, date, label, payout, linked: !!a, crewNames: a ? crewNames(a) : "", crewRate: a?.crew_rate ?? null, houseRate: a?.house_rate ?? null, cardCrewRate: a?.card_crew_rate ?? null,
-          ...s, deposit, hasVat: vatIncluded || a?.card_crew_rate != null, vatIncluded, house: s.house != null ? s.house + deposit : null,
+          ...s, deposit, hasVat: invoice || a?.card_crew_rate != null, invoice, house: s.house != null ? s.house + deposit : null,
           tax: withholdingOf(s.each), // 원천세는 1인당
           feeTotal,
         };
@@ -417,7 +417,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
   const rateDefaults = (f: Pick<typeof EMPTY_FORM, "vendor_id" | "crew_ids" | "scheduled_at" | "fee_total">) => {
     const v = vendors.find((x) => x.id === f.vendor_id);
     const r = f.vendor_id && f.fee_total
-      ? defaultRates(rates, { date: f.scheduled_at.slice(0, 10), crewCount: f.crew_ids.length, invoice: !!v?.issues_tax_invoice && !v.supply_vat_included, feeTotal: Number(f.fee_total), soloCard: v?.solo_card_rate })
+      ? defaultRates(rates, { date: f.scheduled_at.slice(0, 10), crewCount: f.crew_ids.length, invoice: !!v?.issues_tax_invoice && !v.supply_vat_included, feeTotal: Number(f.fee_total), soloCash: v?.solo_cash_rate, soloCard: v?.solo_card_rate })
       : { crew: null, card: null, cardFee: null };
     return { crew_rate: r.crew?.toString() ?? "", card_crew_rate: r.card?.toString() ?? "", card_fee_rate: r.cardFee?.toString() ?? "" };
   };
@@ -836,7 +836,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
                     </td>
                     <td style={{ color: "#15803d", fontWeight: 700 }}>
                       {r.house != null ? won(r.house) : "-"}
-                      <div style={{ fontSize: "0.72rem", fontWeight: 500, color: "#6b7280" }}>카드 수수료 {won(r.cardFee)}{r.hasVat && ` · 부가세(예상) ${won(r.vat)}${r.vatIncluded ? " (계산서 공제 후)" : ""}`} 뺀 금액</div>
+                      <div style={{ fontSize: "0.72rem", fontWeight: 500, color: "#6b7280" }}>카드 수수료 {won(r.cardFee)}{r.hasVat && ` · 부가세(예상) ${won(r.vat)}${r.invoice ? " (계산서 공제 후)" : ""}`} 뺀 금액</div>
                     </td>
                     <td>{won(r.ship)}</td>
                   </tr>
@@ -855,7 +855,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
             </table>
           </div>
           <p style={{ margin: 0, padding: "0.5rem 1rem 0.75rem", fontSize: "0.75rem", color: "#6b7280" }}>
-            입금완료 주문 기준. 총 판매가 = 입금 총액 - 택배비. 크루매출 = 총 판매가 × 총 수수료율. 아임모델 수익 = 총 판매가 - 업체공급가 - 크루 수수료 - 카드 수수료 + 예치금 사용액. 카드 비율이 따로 있는 방송은 주문별로 계산해 더하고, 아임모델 수익에서 부가세(예상)도 뺍니다. 공급가에 부가세가 포함된 계산서 업체는 공급가의 1/11을 부가세에서 공제합니다. 수수료율과 업체공급가는 방송 수정에서 입력하며, 업체공급가를 비워두면 판매가에서 수수료를 뺀 금액으로 예상합니다.
+            입금완료 주문 기준. 총 판매가 = 입금 총액 - 택배비. 크루매출 = 총 판매가 × 총 수수료율. 아임모델 수익 = 총 판매가 - 업체공급가 - 크루 수수료 - 카드 수수료 + 예치금 사용액. 카드 비율이 따로 있는 방송은 주문별로 계산해 더하고, 아임모델 수익에서 부가세(예상)도 뺍니다. 계산서를 받는 업체는 업체공급가(부가세 포함)의 1/11을 부가세에서 공제합니다. 수수료율과 업체공급가는 방송 수정에서 입력하며, 업체공급가를 비워두면 판매가에서 수수료를 뺀 금액으로 예상합니다.
           </p>
         </div>
       )}
@@ -1391,7 +1391,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
               <div className="admin-field">
                 <label className="admin-label" htmlFor="ea-payout">업체공급가 (총액, 원)</label>
                 <input id="ea-payout" className="admin-input" inputMode="numeric" value={form.vendor_payout} onChange={set("vendor_payout")} placeholder="예: 292600" />
-                <p className="admin-input-hint">이 방송에서 판매된 상품의 공급가 합계입니다. 크루에게는 보이지 않습니다. 예치금을 쓰더라도 원래 공급가를 그대로 넣어주세요.</p>
+                <p className="admin-input-hint">이 방송에서 판매된 상품의 공급가 합계입니다. 부가세가 따로 붙으면 부가세까지 더한 금액을 넣어주세요. 크루에게는 보이지 않습니다. 예치금을 쓰더라도 원래 공급가를 그대로 넣어주세요.</p>
               </div>
               {dep.balance > 0 && (
                 <label style={{ display: "flex", alignItems: "flex-start", gap: "0.5rem", cursor: "pointer" }}>

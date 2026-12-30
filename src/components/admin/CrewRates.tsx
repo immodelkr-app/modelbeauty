@@ -47,7 +47,7 @@ export default function CrewRates({ rates, onSaved }: { rates: Rates; onSaved: (
         </div>
       </div>
       <button onClick={save} disabled={saving} className="admin-btn admin-btn-primary admin-btn-sm">{saving ? "저장 중…" : "설정 저장"}</button>
-      <p className="admin-input-hint" style={{ marginTop: "0.5rem" }}>택배비를 뺀 판매가 기준, 원천세 3.3% 공제 전 비율입니다. 방송 등록·수정 창에 기본값으로 들어가고, 저장된 방송은 그때의 비율을 유지합니다. 업체 관리에 카드 비율을 따로 넣은 업체는 그 비율을 씁니다.</p>
+      <p className="admin-input-hint" style={{ marginTop: "0.5rem" }}>택배비를 뺀 판매가 기준, 원천세 3.3% 공제 전 비율입니다. 방송 등록·수정 창에 기본값으로 들어가고, 저장된 방송은 그때의 비율을 유지합니다. 업체 관리에 크루 비율을 따로 넣은 업체는 그 비율을 씁니다.</p>
     </details>
   );
 }

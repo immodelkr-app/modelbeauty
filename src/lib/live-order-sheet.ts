@@ -87,26 +87,26 @@ export function parseRates(v: unknown): CrewRates | null {
   return out;
 }
 
-/** 업체별 단독 카드 크루 비율: 빈값 = null(공통 설정), 잘못된 값 = undefined */
-export function parseSoloCardRate(v: unknown): number | null | undefined {
+/** 업체별 단독 방송 크루 비율: 빈값 = null(공통 설정), 잘못된 값 = undefined */
+export function parseSoloRate(v: unknown): number | null | undefined {
   if (v == null || String(v).trim() === "") return null;
   const n = Number(v);
   return n >= 0 && n <= 100 ? n : undefined;
 }
 
-/** 방송 한 건의 비율 기본값 (출연 크루 전체 몫). invoice = 부가세가 공급가에 따로 붙는 계산서 업체로, 총 수수료의 65%(단독)·70%(2인). soloCard = 업체별 단독 카드 비율 (없으면 공통 설정) */
-export function defaultRates(r: CrewRates, b: { date: string; crewCount: number; invoice: boolean; feeTotal: number; soloCard?: number | null }) {
+/** 방송 한 건의 비율 기본값 (출연 크루 전체 몫). invoice = 부가세가 공급가에 따로 붙는 계산서 업체로, 총 수수료의 65%(단독)·70%(2인). soloCash·soloCard = 업체별 단독 비율 (없으면 공통 설정) */
+export function defaultRates(r: CrewRates, b: { date: string; crewCount: number; invoice: boolean; feeTotal: number; soloCash?: number | null; soloCard?: number | null }) {
   if (b.crewCount !== 1 && b.crewCount !== 2) return { crew: null, card: null, cardFee: null };
   const solo = b.crewCount === 1;
-  if (b.invoice) return { crew: Number(((b.feeTotal * (solo ? 65 : 70)) / 100).toFixed(4)), card: null, cardFee: null };
+  if (b.invoice && !(solo && b.soloCash != null)) return { crew: Number(((b.feeTotal * (solo ? 65 : 70)) / 100).toFixed(4)), card: null, cardFee: null };
   const card = !!b.date && b.date >= r.startDate;
-  return { crew: solo ? r.soloCash : r.jointCash * 2, card: card ? (solo ? b.soloCard ?? r.soloCard : r.jointCard * 2) : null, cardFee: card ? r.cardFee : null };
+  return { crew: solo ? b.soloCash ?? r.soloCash : r.jointCash * 2, card: card ? (solo ? b.soloCard ?? r.soloCard : r.jointCard * 2) : null, cardFee: card ? r.cardFee : null };
 }
 
 // 방송별 거래조건. 비율(%)은 총 판매가(입금금액 - 택배비) 기준, crewRate = 출연 크루 전체 몫
 // cardCrewRate가 있으면 카드 주문은 그 비율로, 주문별로 계산해 더하고 예상 부가세까지 뺀다
-// vatIncluded = 공급가에 부가세가 포함된 계산서를 받는 업체: 실제 보낸 금액(공급가 - 예치금)의 1/11을 부가세에서 공제
-export type Terms = { crewRate: number | null; houseRate: number | null; crewCount: number; payout: number | null; cardCrewRate?: number | null; vatIncluded?: boolean; deposit?: number };
+// invoice = 세금계산서를 받는 업체: 실제 보낸 금액(부가세를 합친 공급가 - 예치금)의 1/11을 부가세에서 공제. 부가세 포함·별도 모두 같다
+export type Terms = { crewRate: number | null; houseRate: number | null; crewCount: number; payout: number | null; cardCrewRate?: number | null; invoice?: boolean; deposit?: number };
 
 // 입금완료 주문 → 판매가·정산 금액. 조건이 입력되지 않아 계산할 수 없는 값은 null.
 export function settlementOf(orders: Amounts[], t: Terms) {
@@ -134,7 +134,7 @@ export function settlementOf(orders: Amounts[], t: Terms) {
     : split ? sale - Math.round((sale * (Number(t.crewRate) + Number(t.houseRate))) / 100) // 카드 주문의 크루 몫이 줄어도 공급가는 그대로
     : sale - crewTotal - Math.round((sale * t.houseRate) / 100);
   const vendor = t.payout ?? expected;
-  const vat = t.vatIncluded ? vatSum - Math.round(((vendor ?? 0) - (t.deposit ?? 0)) / 11) : split ? vatSum : 0;
+  const vat = t.invoice ? vatSum - Math.round(((vendor ?? 0) - (t.deposit ?? 0)) / 11) : split ? vatSum : 0;
   const house = crewTotal != null && vendor != null ? sale - vendor - crewTotal - cardFee - vat : null; // 카드 수수료는 아임모델 부담
   return { gross, ship, sale, cardSale, cardFee, vat, each, crewTotal, vendor, house };
 }

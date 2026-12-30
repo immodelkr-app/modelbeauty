@@ -1,6 +1,6 @@
 // 실행: node scripts/check-crew-rates.mjs — 결제수단별 크루 수수료율
 import assert from "node:assert/strict";
-import { bonusCheck, CREW_RATES_DEFAULT, defaultRates, parseRates, parseSoloRate, settlementOf, shipOf, toSheetRows, withholdingOf } from "../src/lib/live-order-sheet.ts";
+import { bonusCheck, CREW_RATES_DEFAULT, defaultRates, parseRates, parseSoloRate, settlementOf, shipNote, shipOf, toSheetRows, withholdingOf } from "../src/lib/live-order-sheet.ts";
 import { parseTerms } from "../src/lib/external-activity.ts";
 
 let n = 0;
@@ -70,6 +70,9 @@ const sogo16 = { crewRate: 18, houseRate: 12, crewCount: 1, payout: null, cardCr
 assert.deepEqual([[freeShip()], [freeShip({ free_ship: false })]].map((l) => { const r = settlementOf(toSheetRows(l), sogo16); return [r.sale, r.ship, r.each, r.cardFee]; }), [[360000, 0, 57600, 15840], [356000, 4000, 56960, 15664]]);
 assert.deepEqual(toSheetRows([freeShip(), freeShip({ free_ship: false })]).map(shipOf), [0, 0]);
 assert.deepEqual(toSheetRows([freeShip({ canceled_at: "2026-12-30T01:00:00Z" }), freeShip({ free_ship: false })]).map(shipOf), [4000]);
+// 고객 문자: 일반 / 무료배송 / 이미 택배비를 낸 고객의 묶음 주문
+const kim = order(10000, true, { phone: "8" }), kim2 = order(10000, true, { phone: "8", paid_at: null }), lee = freeShip();
+assert.deepEqual([[kim], [lee], [kim2]].map((l) => shipNote(l, [kim, kim2, lee])), [" (택배비 4,000원 포함)", " (무료배송)", ""]);
 // 수량 보너스: 반품·취소·미입금은 빼고 센다
 const bonus = (orders, cash = 10, card = 8) => { const r = bonusCheck({ vendorId: "V", keyword: "진주", min: 5, add: 1 }, toSheetRows(orders), { cash: 10, card: 8 }, { cash, card }); return [r.qty, r.other, r.cash, r.card, r.ok]; };
 const item = (quantity, x) => order(10000, false, { product_name: "진 주 1호", quantity, ...x });

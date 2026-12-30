@@ -239,6 +239,13 @@ export function shipBearers(orders: AppOrder[]): Set<string> {
   return new Set([...first].filter(([key]) => !free.has(key)).map(([, o]) => o.id));
 }
 
+/** 고객 문자의 금액 뒤에 붙는 말. list = 한 고객에게 보낼 주문, all = 그 방송의 전체 주문. 묶음배송으로 택배비가 없으면 빈 문자열 */
+export function shipNote(list: AppOrder[], all: AppOrder[]): string {
+  const bearers = shipBearers(all);
+  if (list.some((o) => bearers.has(o.id))) return ` (택배비 ${SHIP_FEE.toLocaleString("ko-KR")}원 포함)`;
+  return all.some((o) => o.free_ship && o.activity_id === list[0]?.activity_id && o.phone === list[0]?.phone) ? " (무료배송)" : "";
+}
+
 /** orders에는 한 방송의 주문이 모두 들어 있어야 택배비가 한 번만 빠진다. 고객 정보는 내보내지 않는다 */
 export function toSheetRows(orders: (AppOrder & { activity: { crew_label: string; scheduled_at: string; card_fee_rate?: number | null } })[]): (SheetOrderRow & { activity_id: string })[] {
   const bearers = shipBearers(orders);

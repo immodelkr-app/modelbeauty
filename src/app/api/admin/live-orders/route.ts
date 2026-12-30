@@ -11,7 +11,7 @@ import { sendSms } from "@/lib/crew-notify";
 import { smsFailText } from "@/lib/sms-error";
 import { CONFIRMED_STATUSES } from "@/lib/external-activity";
 import { CARD_MIN, crewSlug, loadFormOrders, orderNotice, parseOrder, type FormOrder } from "@/lib/live-form-orders";
-import { isPaid, kstDate, paidText } from "@/lib/live-order-sheet";
+import { isPaid, kstDate, paidText, shipNote } from "@/lib/live-order-sheet";
 import { notifyCrewToShip, shipOrders } from "@/lib/live-order-ship";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 import { monthRange } from "@/lib/vendor-settlement";
@@ -194,9 +194,11 @@ export async function PATCH(request: Request) {
     const notice = action === "send_cash" ? await orderNotice(admin) : "";
     if (action === "send_cash" && !notice) return fail("입금 계좌 안내를 먼저 저장해주세요.");
 
+    const first = orders[0];
+    const note = sms ? shipNote(orders, await loadFormOrders(admin, [first.activity_id])) : "";
+
     if (!(await closeLinks(admin, orders))) return fail("방금 카드로 결제된 주문입니다. 새로고침해주세요.", 409);
 
-    const first = orders[0];
     const summary = `${first.product_name.slice(0, 40)}${orders.length > 1 ? ` 외 ${orders.length - 1}건` : ""}`;
     let paymentId: string | null = null;
     if (action === "send_card") {
@@ -234,8 +236,8 @@ export async function PATCH(request: Request) {
     }
 
     const text = action === "send_card"
-      ? `[아임모델 라이브] ${summary}\n결제 금액: ${total.toLocaleString()}원\n아래 링크에서 카드로 결제해주세요.\nhttps://www.modelbeauty.kr/pay/${paymentId}`
-      : `[아임모델 라이브] ${summary}\n입금하실 금액: ${total.toLocaleString()}원\n${first.wants_card && total < CARD_MIN ? "카드결제는 10만원 이상부터 가능하여 계좌입금으로 부탁드립니다.\n" : ""}${notice}`;
+      ? `[아임모델 라이브] ${summary}\n결제 금액: ${total.toLocaleString()}원${note}\n아래 링크에서 카드로 결제해주세요.\nhttps://www.modelbeauty.kr/pay/${paymentId}`
+      : `[아임모델 라이브] ${summary}\n입금하실 금액: ${total.toLocaleString()}원${note}\n${first.wants_card && total < CARD_MIN ? "카드결제는 10만원 이상부터 가능하여 계좌입금으로 부탁드립니다.\n" : ""}${notice}`;
     let failText = smsFailText(null);
     const sent = await sendSms([first.phone], text).catch((e) => {
       console.error("[PATCH /api/admin/live-orders] 문자 실패", e);

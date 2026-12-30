@@ -53,9 +53,13 @@ export default function AdminLiveOrdersPage() {
 
   // 입력 중인 금액도 바로 반영해 같은 상품의 다음 주문이 자동으로 채워지게 한다
   const parse = (v: string) => Number(v.replace(/\D/g, "")) || null;
-  const orders = data.orders.map((o) => (o.id in drafts ? { ...o, amount: parse(drafts[o.id]) } : o));
-  const bearers = shipBearers(orders);
-  const amountOf = (o: FormOrder) => (o.id in drafts ? parse(drafts[o.id]) : o.amount ?? suggestAmount(o, orders, bearers));
+  // 입력칸(drafts)은 상품값만, 저장·문자·결제 금액(amount)은 택배비를 더한 값
+  const bearers = shipBearers(data.orders);
+  const shipFee = (o: FormOrder) => (bearers.has(o.id) ? SHIP_FEE : 0);
+  const drafted = (o: FormOrder) => { const price = parse(drafts[o.id]); return price && price + shipFee(o); };
+  const orders = data.orders.map((o) => (o.id in drafts ? { ...o, amount: drafted(o) } : o));
+  const amountOf = (o: FormOrder) => (o.id in drafts ? drafted(o) : o.amount ?? suggestAmount(o, orders, bearers));
+  const priceText = (o: FormOrder) => { const amount = amountOf(o); return o.id in drafts ? drafts[o.id] : amount ? (amount - shipFee(o)).toLocaleString("ko-KR") : ""; };
 
   const returnOf = new Map(data.returns.map((r) => [r.order_id, r]));
   const inTab = (o: FormOrder, t: Tab) => (t === "returns" ? returnOf.has(o.id) : orderInTab(o, t));
@@ -190,6 +194,8 @@ export default function AdminLiveOrdersPage() {
         const editable = list.filter((o) => !o.canceled_at && !o.shipped_at);
         const wantsCard = open.some((o) => o.wants_card);
         const free = orders.some((o) => o.free_ship && o.activity_id === c.activity_id && o.phone === c.phone);
+        // 택배비·무료배송 실수를 처리 전에 알아채도록 금액을 나눠 보여준다
+        const split = `${open.some((o) => bearers.has(o.id)) ? `상품값 ${won(total - SHIP_FEE)} + 택배비 ${won(SHIP_FEE)} = ${won(total)}\n무료배송이면 취소하고 '무료배송'을 체크해주세요.` : `상품값 ${won(total)} (${free ? "무료배송" : "묶음배송, 택배비 없음"})`}\n\n`;
         const cardOrder = wantsCard && total >= CARD_MIN; // 카드로 받을 주문: 입금 안내를 보내면 현금을 내라는 뜻으로 오해한다
         return (
           <div key={key} className="admin-card" style={{ padding: "1rem", marginBottom: "0.75rem" }}>
@@ -205,9 +211,13 @@ export default function AdminLiveOrdersPage() {
             </div>
             {list.some((o) => !o.canceled_at) && (
               <label style={{ display: "inline-flex", alignItems: "center", gap: 6, marginTop: 6, fontSize: "0.85rem", fontWeight: free ? 700 : 400 }}>
-                <input type="checkbox" checked={free} disabled={busy} onChange={() => act(list, "free_ship", { free: !free }, free
-                  ? "무료배송 표시를 지울까요?\n받은 금액에 택배비 4,000원이 들어 있는 것으로 계산합니다."
-                  : "무료배송으로 표시할까요?\n고객에게 택배비를 받지 않고 크루가 택배비를 낸 주문입니다.\n주문 금액은 바뀌지 않고, 그 금액 전부를 판매가로 계산합니다.")} />
+                <input type="checkbox" checked={free} disabled={busy} onChange={async () => {
+                  const prices = Object.fromEntries(open.map((o) => [o.id, priceText(o)]).filter(([, v]) => v)); // 결제 전 주문은 상품값을 그대로 두고 택배비만 더하거나 뺀다
+                  await act(list, "free_ship", { free: !free }, free
+                  ? "무료배송 표시를 지울까요?\n결제 전 주문에는 택배비 4,000원을 더하고, 이미 받은 금액에는 택배비가 들어 있는 것으로 계산합니다."
+                  : "무료배송으로 표시할까요?\n고객에게 택배비를 받지 않고 크루가 택배비를 낸 주문입니다.\n결제 전 주문은 상품값만 받고, 이미 받은 금액은 전부 판매가로 계산합니다.");
+                  setDrafts((prev) => ({ ...prev, ...prices }));
+                }} />
                 무료배송 (크루 부담)
               </label>
             )}
@@ -228,11 +238,11 @@ export default function AdminLiveOrdersPage() {
                 ) : (
                   <>
                     <input
-                      className="admin-input" style={{ width: 130, textAlign: "right" }} inputMode="numeric" placeholder="금액" aria-label={`${o.product_name} 받을 금액`}
-                      value={o.id in drafts ? drafts[o.id] : amountOf(o)?.toLocaleString("ko-KR") ?? ""}
+                      className="admin-input" style={{ width: 130, textAlign: "right" }} inputMode="numeric" placeholder="상품값" aria-label={`${o.product_name} 상품값 (택배비 제외)`}
+                      value={priceText(o)}
                       onChange={(e) => setDrafts({ ...drafts, [o.id]: parse(e.target.value)?.toLocaleString("ko-KR") ?? "" })}
                     />
-                    <span style={{ fontSize: "0.8rem", color: "#6b7280" }}>{bearers.has(o.id) ? `택배비 ${SHIP_FEE.toLocaleString()} 포함` : free ? "무료배송 (택배비 없음)" : "묶음배송 (택배비 없음)"}</span>
+                    <span style={{ fontSize: "0.8rem", color: "#6b7280" }}>{bearers.has(o.id) ? `+ 택배비 ${SHIP_FEE.toLocaleString()}` : free ? "무료배송 (택배비 없음)" : "묶음배송 (택배비 없음)"}</span>
                     {o.payment?.status === "pending" && <span className="admin-badge admin-badge-yellow">카드 링크 보냄</span>}
                     <button className="admin-btn admin-btn-ghost admin-btn-sm" disabled={busy} onClick={() => act([o], "cancel", {}, "이 주문을 취소할까요?")}>주문 취소</button>
                     <select className="admin-input" style={{ width: "auto", maxWidth: 170, fontSize: "0.8rem" }} aria-label={`${o.product_name} 다른 방송으로 옮기기`} disabled={busy} value=""
@@ -254,10 +264,10 @@ export default function AdminLiveOrdersPage() {
             {open.length > 0 && (
               <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.5rem", borderTop: "1px solid #e5e7eb", paddingTop: "0.6rem" }}>
                 <b style={{ marginRight: "auto" }}>받을 금액 {won(total)}</b>
-                <button className={`admin-btn admin-btn-${cardOrder ? "ghost" : "primary"}`} disabled={busy || !ready} onClick={() => act(open, "pay", { method: "cash" }, `${cardOrder ? "카드 결제를 원한 고객입니다.\n계좌로 " : ""}${won(total)} 입금을 확인하셨나요?\n고객(${c.phone})에게 입금 확인 문자가 갑니다.`)}>입금완료</button>
-                <button className={`admin-btn admin-btn-${cardOrder ? "primary" : "secondary"}`} disabled={busy || !ready || total < CARD_MIN} title={total < CARD_MIN ? "10만원 이상부터 가능" : undefined} onClick={() => act(open, "send_card", {}, `${c.phone}로 ${won(total)} 카드 결제 링크를 문자로 보낼까요?`)}>카드 링크 보내기</button>
-                {!cardOrder && <button className="admin-btn admin-btn-secondary" disabled={busy || !ready} onClick={() => act(open, "send_cash", {}, `${c.phone}로 ${won(total)} 입금 안내를 문자로 보낼까요?`)}>입금 안내 보내기</button>}
-                <button className="admin-btn admin-btn-ghost" disabled={busy || !ready} onClick={() => act(open, "pay", { method: "card" }, `다른 방법으로 받은 카드결제 ${won(total)}을 완료 처리할까요?`)}>카드 결제완료</button>
+                <button className={`admin-btn admin-btn-${cardOrder ? "ghost" : "primary"}`} disabled={busy || !ready} onClick={() => act(open, "pay", { method: "cash" }, `${split}${cardOrder ? "카드 결제를 원한 고객입니다.\n계좌로 " : ""}${won(total)} 입금을 확인하셨나요?\n고객(${c.phone})에게 입금 확인 문자가 갑니다.`)}>입금완료</button>
+                <button className={`admin-btn admin-btn-${cardOrder ? "primary" : "secondary"}`} disabled={busy || !ready || total < CARD_MIN} title={total < CARD_MIN ? "10만원 이상부터 가능" : undefined} onClick={() => act(open, "send_card", {}, `${split}${c.phone}로 ${won(total)} 카드 결제 링크를 문자로 보낼까요?`)}>카드 링크 보내기</button>
+                {!cardOrder && <button className="admin-btn admin-btn-secondary" disabled={busy || !ready} onClick={() => act(open, "send_cash", {}, `${split}${c.phone}로 ${won(total)} 입금 안내를 문자로 보낼까요?`)}>입금 안내 보내기</button>}
+                <button className="admin-btn admin-btn-ghost" disabled={busy || !ready} onClick={() => act(open, "pay", { method: "card" }, `${split}다른 방법으로 받은 카드결제 ${won(total)}을 완료 처리할까요?`)}>카드 결제완료</button>
               </div>
             )}
             {toShip.length > 0 && (

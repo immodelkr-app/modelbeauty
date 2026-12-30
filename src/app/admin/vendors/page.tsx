@@ -20,6 +20,8 @@ interface Vendor {
   note: string | null;
   is_active: boolean;
   issues_tax_invoice: boolean;
+  supply_vat_included: boolean;
+  solo_card_rate: number | null;
   created_at: string;
   auth_user_id: string | null;
 }
@@ -40,6 +42,8 @@ const EMPTY_FORM = {
   note: "",
   isActive: true,
   issuesTaxInvoice: false,
+  supplyVatIncluded: false,
+  soloCardRate: "",
 };
 
 export default function AdminVendorsPage() {
@@ -90,6 +94,8 @@ export default function AdminVendorsPage() {
       note: v.note ?? "",
       isActive: v.is_active,
       issuesTaxInvoice: v.issues_tax_invoice,
+      supplyVatIncluded: v.supply_vat_included,
+      soloCardRate: v.solo_card_rate?.toString() ?? "",
     });
     setShowModal(true);
   };
@@ -236,7 +242,7 @@ export default function AdminVendorsPage() {
                           공급가 {(v.default_cost_price ?? 0).toLocaleString()}원
                         </span>
                       )}
-                      {v.issues_tax_invoice && <div style={{ fontSize: "0.72rem", color: "#6b7280" }}>계산서 발급</div>}
+                      {v.issues_tax_invoice && <div style={{ fontSize: "0.72rem", color: "#6b7280" }}>계산서 발급{v.supply_vat_included && " · 부가세 포함"}</div>}
                     </td>
                     <td style={{ fontSize: "0.8rem" }}>
                       {v.bank_name ? `${v.bank_name} / ${v.account_holder ?? ""}` : "—"}
@@ -377,6 +383,22 @@ export default function AdminVendorsPage() {
                       <span style={{ display: "block", fontSize: "0.75rem", color: "#6b7280" }}>공급가에 부가세가 따로 붙으면 수수료율도 부가세까지 뺀 값으로 넣어주세요. (예: 30% → 23%)</span>
                     </span>
                   </label>
+                  {form.issuesTaxInvoice && (
+                    <label style={{ display: "flex", alignItems: "flex-start", gap: "0.5rem", margin: "0.5rem 0 0 1.5rem", cursor: "pointer" }}>
+                      <input type="checkbox" checked={form.supplyVatIncluded} onChange={e => setF("supplyVatIncluded", e.target.checked)} style={{ marginTop: 3 }} />
+                      <span>
+                        <span style={{ fontWeight: 600, fontSize: "0.875rem" }}>공급가에 부가세 포함</span>
+                        <span style={{ display: "block", fontSize: "0.75rem", color: "#6b7280" }}>공급가의 1/11을 부가세에서 공제해 아임모델 수익을 계산합니다. 이 업체의 지난 방송에도 모두 적용됩니다.</span>
+                      </span>
+                    </label>
+                  )}
+                  {(!form.issuesTaxInvoice || form.supplyVatIncluded) && (
+                    <div className="admin-field" style={{ marginTop: "0.75rem" }}>
+                      <label className="admin-label" htmlFor="vendor-card-rate">단독 방송 카드 주문 크루 비율 (%)</label>
+                      <input className="admin-input" id="vendor-card-rate" type="number" min={0} max={100} step="0.01" placeholder="비우면 공통 설정" value={form.soloCardRate} onChange={e => setF("soloCardRate", e.target.value)} style={{ maxWidth: 160 }} />
+                      <p style={{ fontSize: "0.75rem", color: "#6b7280", marginTop: 4 }}>새로 등록하는 방송부터 적용됩니다. 비우면 크루 방송 매출의 공통 비율을 씁니다.</p>
+                    </div>
+                  )}
                 </div>
 
                 {/* 정산 계좌 */}

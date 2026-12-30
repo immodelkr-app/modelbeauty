@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth-admin";
+import { parseSoloCardRate } from "@/lib/live-order-sheet";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 
 /**
@@ -32,6 +33,8 @@ export async function PUT(
       note,
       isActive,
       issuesTaxInvoice,
+      supplyVatIncluded,
+      soloCardRate,
     } = body;
 
     const updateData: Record<string, any> = {};
@@ -50,6 +53,11 @@ export async function PUT(
     if (note !== undefined) updateData.note = note?.trim() || null;
     if (isActive !== undefined) updateData.is_active = isActive;
     if (issuesTaxInvoice !== undefined) updateData.issues_tax_invoice = issuesTaxInvoice === true;
+    if (supplyVatIncluded !== undefined) updateData.supply_vat_included = issuesTaxInvoice === true && supplyVatIncluded === true;
+    if (soloCardRate !== undefined) {
+      updateData.solo_card_rate = parseSoloCardRate(soloCardRate);
+      if (updateData.solo_card_rate === undefined) return NextResponse.json({ success: false, error: "카드 크루 수수료율은 0~100 사이로 입력해주세요." }, { status: 400 });
+    }
     updateData.updated_at = new Date().toISOString();
 
     const admin = createSupabaseAdmin();

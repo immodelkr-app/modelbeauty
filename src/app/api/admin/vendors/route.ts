@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isAdmin, requireAdmin, requireStaff } from "@/lib/auth-admin";
+import { parseSoloCardRate } from "@/lib/live-order-sheet";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 
 /**
@@ -51,6 +52,8 @@ export async function POST(request: NextRequest) {
       note,
       isActive = true,
       issuesTaxInvoice = false,
+      supplyVatIncluded = false,
+      soloCardRate,
     } = body;
 
     if (!name || !name.trim()) {
@@ -58,6 +61,11 @@ export async function POST(request: NextRequest) {
     }
     if (!["rate", "fixed"].includes(defaultCostType)) {
       return NextResponse.json({ success: false, error: "공급 방식은 rate 또는 fixed여야 합니다." }, { status: 400 });
+    }
+
+    const solo_card_rate = parseSoloCardRate(soloCardRate);
+    if (solo_card_rate === undefined) {
+      return NextResponse.json({ success: false, error: "카드 크루 수수료율은 0~100 사이로 입력해주세요." }, { status: 400 });
     }
 
     const admin = createSupabaseAdmin();
@@ -79,6 +87,8 @@ export async function POST(request: NextRequest) {
         note: note?.trim() || null,
         is_active: isActive,
         issues_tax_invoice: issuesTaxInvoice === true,
+        supply_vat_included: issuesTaxInvoice === true && supplyVatIncluded === true,
+        solo_card_rate,
       })
       .select()
       .single();

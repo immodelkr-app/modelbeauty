@@ -91,7 +91,7 @@ interface SheetOrder {
   ship?: number;
 }
 interface Crew { id: string; name: string; nickname: string | null; deleted_at: string | null }
-interface Vendor { id: string; name: string; is_active: boolean; default_cost_type: string; default_cost_rate: number; issues_tax_invoice: boolean; can_sms: boolean }
+interface Vendor { id: string; name: string; is_active: boolean; default_cost_type: string; default_cost_rate: number; issues_tax_invoice: boolean; supply_vat_included: boolean; solo_card_rate: number | null; can_sms: boolean }
 interface Stream { id: string; title: string; scheduled_at: string | null }
 type FormChannel = { platform: string; live_stream_id: string; sales: string; views: string };
 
@@ -313,17 +313,18 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
         const a = acts.find((x) => x.crew_rate != null) ?? acts[0];
         const deposit = acts.reduce((t, x) => t + (x.deposit_used ?? 0), 0); // 예치금으로 낸 만큼 실제 지출이 줄어 아임모델 수익이 된다
         const feeTotal = a?.crew_rate != null && a.house_rate != null ? Number(a.crew_rate) + Number(a.house_rate) : 0;
-        const s = settlementOf(list, { crewRate: a?.crew_rate ?? null, houseRate: a?.house_rate ?? null, crewCount: a?.crew_ids.length ?? 0, payout, cardCrewRate: a?.card_crew_rate });
+        const vatIncluded = !!vendors.find((v) => v.id === a?.vendor_id)?.supply_vat_included;
+        const s = settlementOf(list, { crewRate: a?.crew_rate ?? null, houseRate: a?.house_rate ?? null, crewCount: a?.crew_ids.length ?? 0, payout, cardCrewRate: a?.card_crew_rate, vatIncluded, deposit });
         return {
           key, date, label, payout, linked: !!a, crewNames: a ? crewNames(a) : "", crewRate: a?.crew_rate ?? null, houseRate: a?.house_rate ?? null, cardCrewRate: a?.card_crew_rate ?? null,
-          ...s, deposit, house: s.house != null ? s.house + deposit : null,
+          ...s, deposit, hasVat: vatIncluded || a?.card_crew_rate != null, vatIncluded, house: s.house != null ? s.house + deposit : null,
           tax: withholdingOf(s.each), // 원천세는 1인당
           feeTotal,
         };
       })
       .filter((r) => r.gross > 0)
       .sort((x, y) => x.date.localeCompare(y.date));
-  }, [monthOrders, activities, crews]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [monthOrders, activities, crews, vendors]); // eslint-disable-line react-hooks/exhaustive-deps
   const settleSum = (f: (r: (typeof settleRows)[number]) => number) => settleRows.reduce((t, r) => t + f(r), 0);
 
   // 브랜드별 매출: 브랜드마다 어느 방송에서 얼마가 났는지 (취소 제외, 매출 높은 브랜드 순)
@@ -414,8 +415,9 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
   };
   // 비율 기본값: 업체(계산서 발급 여부)·출연 인원·방송일로 정한다
   const rateDefaults = (f: Pick<typeof EMPTY_FORM, "vendor_id" | "crew_ids" | "scheduled_at" | "fee_total">) => {
+    const v = vendors.find((x) => x.id === f.vendor_id);
     const r = f.vendor_id && f.fee_total
-      ? defaultRates(rates, { date: f.scheduled_at.slice(0, 10), crewCount: f.crew_ids.length, invoice: !!vendors.find((v) => v.id === f.vendor_id)?.issues_tax_invoice, feeTotal: Number(f.fee_total) })
+      ? defaultRates(rates, { date: f.scheduled_at.slice(0, 10), crewCount: f.crew_ids.length, invoice: !!v?.issues_tax_invoice && !v.supply_vat_included, feeTotal: Number(f.fee_total), soloCard: v?.solo_card_rate })
       : { crew: null, card: null, cardFee: null };
     return { crew_rate: r.crew?.toString() ?? "", card_crew_rate: r.card?.toString() ?? "", card_fee_rate: r.cardFee?.toString() ?? "" };
   };
@@ -671,7 +673,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
       "방송날짜": r.date, "방송": r.label, "입금총액": r.gross, "총판매가": r.sale,
       "크루매출": r.feeTotal > 0 ? Math.round((r.sale * r.feeTotal) / 100) : "", "업체공급가": r.vendor ?? "", "공급가구분": r.payout != null ? "입력" : r.vendor != null ? "예상" : "", "예치금사용": r.deposit,
       "크루 수수료지급": r.crewTotal ?? "", "이체 판매가": r.sale - r.cardSale, "카드 판매가": r.cardSale, "크루수수료율(판매가의 %)": r.crewRate != null ? Number(r.crewRate) : "", "1인당": r.each ?? "",
-      "카드 크루수수료율(판매가의 %)": r.cardCrewRate != null ? Number(r.cardCrewRate) : "", "아임모델 수익": r.house ?? "", "카드수수료": r.cardFee, "부가세(예상)": r.cardCrewRate != null ? r.vat : "", "택배비": r.ship,
+      "카드 크루수수료율(판매가의 %)": r.cardCrewRate != null ? Number(r.cardCrewRate) : "", "아임모델 수익": r.house ?? "", "카드수수료": r.cardFee, "부가세(예상)": r.hasVat ? r.vat : "", "택배비": r.ship,
     }))), "정산종합");
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([...supplyRows, { name: "합계", ...supplyTotal }].map((r) => ({
       "업체": r.name, "방송수": r.count, "공급가합계": r.payout, "예치금사용": r.deposit, "실제보낸금액": r.payout - r.deposit, "공급가미입력": r.missing,
@@ -834,7 +836,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
                     </td>
                     <td style={{ color: "#15803d", fontWeight: 700 }}>
                       {r.house != null ? won(r.house) : "-"}
-                      <div style={{ fontSize: "0.72rem", fontWeight: 500, color: "#6b7280" }}>카드 수수료 {won(r.cardFee)}{r.cardCrewRate != null && ` · 부가세(예상) ${won(r.vat)}`} 뺀 금액</div>
+                      <div style={{ fontSize: "0.72rem", fontWeight: 500, color: "#6b7280" }}>카드 수수료 {won(r.cardFee)}{r.hasVat && ` · 부가세(예상) ${won(r.vat)}${r.vatIncluded ? " (계산서 공제 후)" : ""}`} 뺀 금액</div>
                     </td>
                     <td>{won(r.ship)}</td>
                   </tr>
@@ -853,7 +855,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
             </table>
           </div>
           <p style={{ margin: 0, padding: "0.5rem 1rem 0.75rem", fontSize: "0.75rem", color: "#6b7280" }}>
-            입금완료 주문 기준. 총 판매가 = 입금 총액 - 택배비. 크루매출 = 총 판매가 × 총 수수료율. 아임모델 수익 = 총 판매가 - 업체공급가 - 크루 수수료 - 카드 수수료 + 예치금 사용액. 카드 비율이 따로 있는 방송은 주문별로 계산해 더하고, 아임모델 수익에서 부가세(예상)도 뺍니다. 수수료율과 업체공급가는 방송 수정에서 입력하며, 업체공급가를 비워두면 판매가에서 수수료를 뺀 금액으로 예상합니다.
+            입금완료 주문 기준. 총 판매가 = 입금 총액 - 택배비. 크루매출 = 총 판매가 × 총 수수료율. 아임모델 수익 = 총 판매가 - 업체공급가 - 크루 수수료 - 카드 수수료 + 예치금 사용액. 카드 비율이 따로 있는 방송은 주문별로 계산해 더하고, 아임모델 수익에서 부가세(예상)도 뺍니다. 공급가에 부가세가 포함된 계산서 업체는 공급가의 1/11을 부가세에서 공제합니다. 수수료율과 업체공급가는 방송 수정에서 입력하며, 업체공급가를 비워두면 판매가에서 수수료를 뺀 금액으로 예상합니다.
           </p>
         </div>
       )}

@@ -33,7 +33,7 @@ export default function CrewRates({ rates, onSaved }: { rates: Rates; onSaved: (
   };
   return (
     <details className="admin-card" style={{ marginBottom: "1rem", padding: "0.75rem 1rem" }}>
-      <summary style={{ cursor: "pointer", fontWeight: 700 }}>⚙️ 크루 수수료율 설정 (계산서 미발급 업체)</summary>
+      <summary style={{ cursor: "pointer", fontWeight: 700 }}>⚙️ 크루 수수료율 설정 (계산서 미발급·부가세 포함 업체)</summary>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: "0.75rem", margin: "0.75rem 0" }}>
         {FIELDS.map(([k, label]) => (
           <div key={k} className="admin-field">
@@ -47,7 +47,7 @@ export default function CrewRates({ rates, onSaved }: { rates: Rates; onSaved: (
         </div>
       </div>
       <button onClick={save} disabled={saving} className="admin-btn admin-btn-primary admin-btn-sm">{saving ? "저장 중…" : "설정 저장"}</button>
-      <p className="admin-input-hint" style={{ marginTop: "0.5rem" }}>택배비를 뺀 판매가 기준, 원천세 3.3% 공제 전 비율입니다. 방송 등록·수정 창에 기본값으로 들어가고, 저장된 방송은 그때의 비율을 유지합니다.</p>
+      <p className="admin-input-hint" style={{ marginTop: "0.5rem" }}>택배비를 뺀 판매가 기준, 원천세 3.3% 공제 전 비율입니다. 방송 등록·수정 창에 기본값으로 들어가고, 저장된 방송은 그때의 비율을 유지합니다. 업체 관리에 카드 비율을 따로 넣은 업체는 그 비율을 씁니다.</p>
     </details>
   );
 }

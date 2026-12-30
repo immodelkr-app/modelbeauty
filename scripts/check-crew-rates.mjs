@@ -1,6 +1,6 @@
 // 실행: node scripts/check-crew-rates.mjs — 결제수단별 크루 수수료율
 import assert from "node:assert/strict";
-import { CREW_RATES_DEFAULT, defaultRates, parseRates, settlementOf, shipOf, toSheetRows, withholdingOf } from "../src/lib/live-order-sheet.ts";
+import { CREW_RATES_DEFAULT, defaultRates, parseRates, parseSoloCardRate, settlementOf, shipOf, toSheetRows, withholdingOf } from "../src/lib/live-order-sheet.ts";
 import { parseTerms } from "../src/lib/external-activity.ts";
 
 let n = 0;
@@ -47,6 +47,16 @@ assert.deepEqual([o.sale, o.each, o.vendor, o.cardFee, o.vat, o.house], [136000,
 // 기본값: 시작일, 인원, 계산서 발급 여부
 const d = (date, crewCount, invoice, feeTotal = 30) => Object.values(defaultRates(CREW_RATES_DEFAULT, { date, crewCount, invoice, feeTotal }));
 assert.deepEqual([d("2026-12-28", 1, false), d("2026-12-29", 1, false), d("2026-12-29", 2, false), d("2026-12-29", 1, true, 23), d("2026-12-29", 3, false)], [[18, null, null], [18, 10, 4.4], [20, 16, 4.4], [14.95, null, null], [null, null, null]]);
+// 부가세 포함 계산서 업체: 공급가의 1/11 공제, 예치금으로 낸 만큼은 공제에서 제외, 카드 비율이 없는 방송도 부가세 계산
+const vatIn = { vatIncluded: true, cardCrewRate: 15 };
+assert.deepEqual(Object.values(run([order(100000, false)], vatIn)), [70000, 18000, 17410, 0, 2727, 9273]);
+assert.deepEqual(Object.values(run([order(100000, true)], vatIn)), [70000, 15000, 14510, 4400, 2327, 8273]);
+assert.equal(run([order(100000, false)], { ...vatIn, deposit: 11000 }).부가세, 3727);
+assert.equal(run([order(100000, false)], { vatIncluded: true, cardCrewRate: null }).부가세, 2727);
+// 업체별 카드 비율은 단독 방송에만
+const sogo = (x) => defaultRates(CREW_RATES_DEFAULT, { date: "2026-12-29", crewCount: 1, invoice: false, feeTotal: 30, soloCard: 15, ...x }).card;
+assert.deepEqual([sogo(), sogo({ crewCount: 2 }), sogo({ soloCard: null }), sogo({ date: "2026-12-28" })], [15, 16, 10, null]);
+assert.deepEqual(["", null, "15", 0, 101, "x"].map(parseSoloCardRate), [null, null, 15, 0, undefined, undefined]);
 // 설정·입력 검증
 assert.deepEqual(parseRates({ ...CREW_RATES_DEFAULT, soloCard: "9.5" })?.soloCard, 9.5);
 for (const bad of [null, {}, { ...CREW_RATES_DEFAULT, soloCard: "" }, { ...CREW_RATES_DEFAULT, cardFee: -1 }, { ...CREW_RATES_DEFAULT, jointCard: 60 }, { ...CREW_RATES_DEFAULT, startDate: "12/29" }]) assert.equal(parseRates(bad), null);

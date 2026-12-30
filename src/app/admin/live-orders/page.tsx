@@ -213,9 +213,9 @@ export default function AdminLiveOrdersPage() {
               <label style={{ display: "inline-flex", alignItems: "center", gap: 6, marginTop: 6, fontSize: "0.85rem", fontWeight: free ? 700 : 400 }}>
                 <input type="checkbox" checked={free} disabled={busy} onChange={async () => {
                   const prices = Object.fromEntries(open.map((o) => [o.id, priceText(o)]).filter(([, v]) => v)); // 결제 전 주문은 상품값을 그대로 두고 택배비만 더하거나 뺀다
-                  await act(list, "free_ship", { free: !free }, free
+                  await act(list, "free_ship", { free: !free }, (free
                   ? "무료배송 표시를 지울까요?\n크루 정산금에서 뺀 택배비 4,000원도 없어집니다.\n결제 전 주문에는 택배비 4,000원을 더하고, 이미 받은 금액에는 택배비가 들어 있는 것으로 계산합니다."
-                  : "무료배송으로 표시할까요?\n고객에게 택배비를 받지 않고, 입금완료되면 크루 정산금에서 택배비 4,000원을 뺍니다.\n결제 전 주문은 상품값만 받고, 이미 받은 금액은 전부 판매가로 계산합니다.");
+                  : "무료배송으로 표시할까요?\n고객에게 택배비를 받지 않고, 입금완료되면 크루 정산금에서 택배비 4,000원을 뺍니다.\n결제 전 주문은 상품값만 받고, 이미 받은 금액은 전부 판매가로 계산합니다.") + (open.some((o) => o.payment?.status === "pending") ? "\n\n이미 보낸 카드 링크는 막히니 다시 보내주세요." : ""));
                   setDrafts((prev) => ({ ...prev, ...prices }));
                 }} />
                 무료배송 (크루 부담)

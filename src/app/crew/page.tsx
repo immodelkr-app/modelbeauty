@@ -360,7 +360,7 @@ export default function CrewHomePage() {
             )}
           </section>
           <Link href="/crew/orders" style={{ ...card, display: "flex", justifyContent: "space-between", marginBottom: "0.75rem", fontWeight: 700, color: "#111827", textDecoration: "none" }}>
-            <span>📝 주문내역 <span style={{ fontWeight: 400, fontSize: "0.85rem", color: "#6b7280" }}>방송별 주문 · 입금 확인</span></span>
+            <span>📝 주문내역 <span style={{ fontWeight: 400, fontSize: "0.85rem", color: "#6b7280" }}>방송별 주문 · 카드 링크 보내기</span></span>
             <span aria-hidden="true">›</span>
           </Link>
           <Link href="/crew/shipping" style={{ ...card, display: "flex", justifyContent: "space-between", marginBottom: "0.75rem", fontWeight: 700, color: "#111827", textDecoration: "none" }}>

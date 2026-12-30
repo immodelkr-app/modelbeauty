@@ -1,6 +1,6 @@
 // 실행: node scripts/check-crew-rates.mjs — 결제수단별 크루 수수료율
 import assert from "node:assert/strict";
-import { bonusCheck, CREW_RATES_DEFAULT, defaultRates, parseRates, parseSoloRate, settlementOf, shipNote, shipOf, toSheetRows, withholdingOf } from "../src/lib/live-order-sheet.ts";
+import { bonusCheck, CREW_RATES_DEFAULT, defaultRates, parseRates, parseSoloRate, settlementOf, shipNote, shipOf, freeShipDiff, toSheetRows, withholdingOf } from "../src/lib/live-order-sheet.ts";
 import { parseTerms } from "../src/lib/external-activity.ts";
 
 let n = 0;
@@ -73,6 +73,11 @@ assert.deepEqual(toSheetRows([freeShip({ canceled_at: "2026-12-30T01:00:00Z" }),
 // 고객 문자: 일반 / 무료배송 / 이미 택배비를 낸 고객의 묶음 주문
 const kim = order(10000, true, { phone: "8" }), kim2 = order(10000, true, { phone: "8", paid_at: null }), lee = freeShip();
 assert.deepEqual([[kim], [lee], [kim2]].map((l) => shipNote(l, [kim, kim2, lee])), [" (택배비 4,000원 포함)", " (무료배송)", ""]);
+// 무료배송 표시를 바꾸면 미입금 주문의 금액만 4,000원 달라지고, 이미 받은 금액은 그대로
+const wait = order(36000, false, { phone: "9", paid_at: null }), wait2 = order(9000, false, { phone: "9", paid_at: null, amount: 9000 });
+assert.deepEqual(freeShipDiff([wait, wait2, kim], wait, true), [{ id: wait.id, amount: 36000 }]);
+assert.deepEqual(freeShipDiff([{ ...wait, free_ship: true, amount: 36000 }, { ...wait2, free_ship: true }], wait, false), [{ id: wait.id, amount: 40000 }]);
+assert.deepEqual([freeShipDiff([kim, kim2], kim, true), freeShipDiff([wait], wait, false), freeShipDiff([{ ...wait, amount: null }], wait, true)], [[], [], [{ id: wait.id, amount: null }]]);
 // 수량 보너스: 반품·취소·미입금은 빼고 센다
 const bonus = (orders, cash = 10, card = 8) => { const r = bonusCheck({ vendorId: "V", keyword: "진주", min: 5, add: 1 }, toSheetRows(orders), { cash: 10, card: 8 }, { cash, card }); return [r.qty, r.other, r.cash, r.card, r.ok]; };
 const item = (quantity, x) => order(10000, false, { product_name: "진 주 1호", quantity, ...x });

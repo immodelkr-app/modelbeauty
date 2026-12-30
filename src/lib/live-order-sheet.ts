@@ -239,6 +239,15 @@ export function shipBearers(orders: AppOrder[]): Set<string> {
   return new Set([...first].filter(([key]) => !free.has(key)).map(([, o]) => o.id));
 }
 
+/** 무료배송 표시를 바꾸면 택배비가 붙거나 빠지는 미입금 주문과 새 금액 (금액을 아직 안 정했으면 null). orders = 그 방송의 전체 주문 */
+export function freeShipDiff(orders: AppOrder[], target: Pick<AppOrder, "activity_id" | "phone">, free: boolean) {
+  const same = (o: AppOrder) => o.activity_id === target.activity_id && o.phone === target.phone;
+  const before = shipBearers(orders);
+  const after = shipBearers(orders.map((o) => (same(o) ? { ...o, free_ship: free } : o)));
+  return orders.filter((o) => same(o) && !isPaid(o) && !o.canceled_at && before.has(o.id) !== after.has(o.id))
+    .map((o) => ({ id: o.id, amount: (o.amount && Math.max(0, o.amount + (after.has(o.id) ? SHIP_FEE : -SHIP_FEE))) || null }));
+}
+
 /** 무료배송(크루 부담) 택배: 방송별 상품명, 고객 1명 = 1건. 입금완료 주문만 세고, 이미 발송했으면 반품돼도 택배비는 든 것이라 남긴다 */
 export function freeShipItems(orders: AppOrder[]): Map<string, string[]> {
   const parcels = new Map<string, { activity: string; name: string }>();

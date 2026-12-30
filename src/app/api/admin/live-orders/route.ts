@@ -8,10 +8,10 @@
 import { after } from "next/server";
 import { requireStaff } from "@/lib/auth-admin";
 import { sendSms } from "@/lib/crew-notify";
-import { smsFailText } from "@/lib/sms-error";
 import { CONFIRMED_STATUSES } from "@/lib/external-activity";
-import { CARD_MIN, crewSlug, loadFormOrders, orderNotice, parseOrder, type FormOrder } from "@/lib/live-form-orders";
-import { isPaid, kstDate, paidText, shipNote } from "@/lib/live-order-sheet";
+import { crewSlug, loadFormOrders, orderNotice, parseOrder, type FormOrder } from "@/lib/live-form-orders";
+import { isPaid, kstDate, paidText } from "@/lib/live-order-sheet";
+import { closeLinks, sendPayRequest, setFreeShip } from "@/lib/live-order-pay";
 import { notifyCrewToShip, shipOrders } from "@/lib/live-order-ship";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 import { monthRange } from "@/lib/vendor-settlement";
@@ -83,17 +83,6 @@ export async function POST(request: Request) {
   }
 }
 
-/** 아직 결제되지 않은 카드 링크를 닫는다. 그 사이 고객이 결제했으면 false → 이중 수금 방지 */
-async function closeLinks(admin: Admin, orders: FormOrder[]) {
-  const ids = [...new Set(orders.map((o) => o.payment_id).filter((v): v is string => !!v))];
-  if (!ids.length) return true;
-  const { error } = await admin.from("personal_payments").update({ status: "canceled" }).in("id", ids).eq("status", "pending");
-  if (error) throw error;
-  const { data, error: pErr } = await admin.from("personal_payments").select("id").in("id", ids).eq("status", "paid");
-  if (pErr) throw pErr;
-  return data.length === 0;
-}
-
 export async function PATCH(request: Request) {
   const notAllowed = await requireStaff();
   if (notAllowed) return notAllowed;
@@ -134,11 +123,8 @@ export async function PATCH(request: Request) {
       return saved.length === ids.length ? Response.json({ success: true }) : fail("이미 발송했거나 취소된 주문이 있습니다. 새로고침해주세요.", 409);
     }
     if (action === "free_ship") {
-      // 택배비는 같은 방송·같은 고객에게 한 번이라 그 고객 주문 전체에 표시한다
       if (typeof body.free !== "boolean" || new Set(orders.map((o) => `${o.activity_id}|${o.phone}`)).size > 1) return fail("잘못된 요청입니다.");
-      const { error: fErr } = await admin.from("live_form_orders").update({ free_ship: body.free }).eq("activity_id", orders[0].activity_id).eq("phone", orders[0].phone);
-      if (fErr) throw fErr;
-      return Response.json({ success: true });
+      return await setFreeShip(admin, orders[0], body.free);
     }
     if (action === "undo_pay") {
       if (orders.some((o) => o.payment?.status === "paid")) return fail("카드 링크로 결제된 주문은 개인결제 메뉴에서 환불해주세요.");
@@ -182,74 +168,32 @@ export async function PATCH(request: Request) {
     }
 
     if (!["pay", "send_card", "send_cash"].includes(action)) return fail("잘못된 요청입니다.");
-    const amountOf = new Map(items.map((i) => [i.id, i.amount]));
-    if ([...amountOf.values()].some((a) => !Number.isInteger(a) || a! < 1 || a! > 100_000_000)) return fail("금액을 모두 입력해주세요.");
-    const total = [...amountOf.values()].reduce<number>((t, a) => t + a!, 0);
-    if (action === "pay" && body.method !== "cash" && body.method !== "card") return fail("결제 방법이 올바르지 않습니다.");
+    if (items.some((i) => !Number.isInteger(i.amount) || i.amount! < 1 || i.amount! > 100_000_000)) return fail("금액을 모두 입력해주세요.");
+    const amountOf = new Map(items.map((i) => [i.id, i.amount!]));
+    if (action !== "pay") return await sendPayRequest(admin, orders, amountOf, action);
 
-    const sms = action !== "pay";
-    if (sms && new Set(orders.map((o) => `${o.activity_id}|${o.phone}`)).size > 1) return fail("같은 고객의 주문끼리만 보낼 수 있습니다.");
-    if (action === "send_card" && total < CARD_MIN) return fail("카드결제는 10만원 이상부터 가능합니다.");
-    if (action === "send_cash" && total >= CARD_MIN && orders.some((o) => o.wants_card)) return fail("카드 결제를 원한 고객입니다. 카드 링크를 보내주세요.");
-    const notice = action === "send_cash" ? await orderNotice(admin) : "";
-    if (action === "send_cash" && !notice) return fail("입금 계좌 안내를 먼저 저장해주세요.");
-
-    const first = orders[0];
-    const note = sms ? shipNote(orders, await loadFormOrders(admin, [first.activity_id])) : "";
-
+    if (body.method !== "cash" && body.method !== "card") return fail("결제 방법이 올바르지 않습니다.");
     if (!(await closeLinks(admin, orders))) return fail("방금 카드로 결제된 주문입니다. 새로고침해주세요.", 409);
-
-    const summary = `${first.product_name.slice(0, 40)}${orders.length > 1 ? ` 외 ${orders.length - 1}건` : ""}`;
-    let paymentId: string | null = null;
-    if (action === "send_card") {
-      const { data: pp, error: ppErr } = await admin
-        .from("personal_payments")
-        .insert({ title: `${first.activity.crew_label.slice(0, 30)} · ${summary}`, amount: total, admin_memo: "라이브 주문서 카드결제", customer_name: first.customer_name, customer_phone: first.phone, address: first.address })
-        .select("id")
-        .single();
-      if (ppErr) throw ppErr;
-      paymentId = pp.id;
-    }
-
     const results = await Promise.all(ids.map((id) =>
       admin.from("live_form_orders")
-        .update({ amount: amountOf.get(id), payment_id: paymentId, ...(action === "pay" ? { paid_at: now, paid_method: body.method } : {}) })
+        .update({ amount: amountOf.get(id), payment_id: null, paid_at: now, paid_method: body.method })
         .eq("id", id).is("paid_at", null).is("canceled_at", null).select("id")
     ));
     if (results.some((r) => r.error || !r.data?.length)) {
-      if (paymentId) await admin.from("personal_payments").update({ status: "canceled" }).eq("id", paymentId).eq("status", "pending");
       console.error("[PATCH /api/admin/live-orders] 일부 저장 실패", ids, results.map((r) => r.error));
       return fail("일부 주문이 저장되지 않았습니다. 새로고침 후 다시 확인해주세요.", 409);
     }
-    if (!sms) {
-      after(() => notifyCrewToShip(admin, ids));
-      if (body.method !== "cash") return Response.json({ success: true });
-      // 문자가 실패해도 입금완료는 유지하고 화면에 알린다
-      const totals = new Map<string, number>();
-      for (const o of orders) totals.set(o.phone, (totals.get(o.phone) ?? 0) + amountOf.get(o.id)!);
-      let warning: string | undefined;
-      for (const [phone, sum] of totals) {
-        const sent = await sendSms([phone], paidText(sum)).catch((e) => { console.error("[PATCH /api/admin/live-orders] 입금 확인 문자 실패", e); return 0; });
-        if (!sent) warning = "입금완료로 처리했지만 고객에게 입금 확인 문자를 보내지 못했습니다. 필요하면 직접 알려주세요.";
-      }
-      return Response.json({ success: true, warning });
+    after(() => notifyCrewToShip(admin, ids));
+    if (body.method !== "cash") return Response.json({ success: true });
+    // 문자가 실패해도 입금완료는 유지하고 화면에 알린다
+    const totals = new Map<string, number>();
+    for (const o of orders) totals.set(o.phone, (totals.get(o.phone) ?? 0) + amountOf.get(o.id)!);
+    let warning: string | undefined;
+    for (const [phone, sum] of totals) {
+      const sent = await sendSms([phone], paidText(sum)).catch((e) => { console.error("[PATCH /api/admin/live-orders] 입금 확인 문자 실패", e); return 0; });
+      if (!sent) warning = "입금완료로 처리했지만 고객에게 입금 확인 문자를 보내지 못했습니다. 필요하면 직접 알려주세요.";
     }
-
-    const text = action === "send_card"
-      ? `[아임모델 라이브] ${summary}\n결제 금액: ${total.toLocaleString()}원${note}\n아래 링크에서 카드로 결제해주세요.\nhttps://www.modelbeauty.kr/pay/${paymentId}`
-      : `[아임모델 라이브] ${summary}\n입금하실 금액: ${total.toLocaleString()}원${note}\n${first.wants_card && total < CARD_MIN ? "카드결제는 10만원 이상부터 가능하여 계좌입금으로 부탁드립니다.\n" : ""}${notice}`;
-    let failText = smsFailText(null);
-    const sent = await sendSms([first.phone], text).catch((e) => {
-      console.error("[PATCH /api/admin/live-orders] 문자 실패", e);
-      failText = smsFailText(e);
-      return 0;
-    });
-    if (!sent) {
-      // 고객이 받지 못한 링크는 닫아 둔다 (금액은 저장된 채로 다시 보내기 가능)
-      if (paymentId) await admin.from("personal_payments").update({ status: "canceled" }).eq("id", paymentId).eq("status", "pending");
-      return fail(failText, 502);
-    }
-    return Response.json({ success: true });
+    return Response.json({ success: true, warning });
   } catch (err) {
     console.error("[PATCH /api/admin/live-orders]", err);
     return fail("서버 오류가 발생했습니다.", 500);

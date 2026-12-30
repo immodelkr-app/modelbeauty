@@ -5,9 +5,10 @@
 // ============================================================
 
 import { useCallback, useEffect, useState } from "react";
+import PayCard, { type OpenOrder } from "./PayCard";
 
 interface Order { submitted_at: string | null; product_name: string | null; option_text: string | null; quantity: number | null; paid: boolean; shipped: boolean; customer: string | null }
-interface Broadcast { id: string; title: string; crew_label: string; scheduled_at: string; orders: Order[] }
+interface Broadcast { id: string; title: string; crew_label: string; scheduled_at: string; orders: Order[]; open: OpenOrder[] }
 
 const card: React.CSSProperties = { background: "#fff", borderRadius: 16, padding: "1rem", boxShadow: "0 1px 3px rgba(0,0,0,0.06)", marginBottom: "0.75rem", color: "#111827" };
 const day = (iso: string) => new Date(iso).toLocaleDateString("ko-KR", { month: "long", day: "numeric" });
@@ -18,12 +19,14 @@ export default function CrewOrdersPage() {
   const [list, setList] = useState<Broadcast[] | null>(null);
   const [picked, setPicked] = useState("");
   const [error, setError] = useState("");
+  const [cardMin, setCardMin] = useState(0);
 
   const load = useCallback(async () => {
     try {
       const d = await (await fetch("/api/crew/orders")).json();
       if (!d.success) return setError(d.error);
       setList(d.data);
+      setCardMin(d.cardMin);
       setError("");
     } catch {
       setError("인터넷 연결을 확인해주세요.");
@@ -68,6 +71,13 @@ export default function CrewOrdersPage() {
           </section>
           {!b.orders.length ? <p style={{ ...card, textAlign: "center", color: "#6b7280" }}>아직 주문이 없습니다</p> : (
             <>
+              {b.open.length > 0 && (
+                <section style={card}>
+                  <h2 style={{ margin: "0 0 0.25rem", fontSize: "1.05rem" }}>💳 결제 안내 보내기</h2>
+                  <p style={{ margin: "0 0 0.6rem", fontSize: "0.82rem", color: "#6b7280" }}>상품값만 넣으세요. 택배비 4,000원은 자동으로 더해집니다.</p>
+                  {[...new Set(b.open.map((o) => o.group))].map((g) => <PayCard key={g} orders={b.open.filter((o) => o.group === g)} cardMin={cardMin} reload={load} />)}
+                </section>
+              )}
               <section style={card}>
                 <h2 style={{ margin: "0 0 0.5rem", fontSize: "1.05rem" }}>상품별 수량</h2>
                 {[...items.values()].sort((x, y) => y.qty - x.qty).map((i) => (

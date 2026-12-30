@@ -77,6 +77,7 @@ export default function CrewPaymentsPage() {
       <h1 style={{ margin: "0.25rem 0 1rem", fontSize: "1.4rem", color: "#111827" }}>💳 개인결제</h1>
       {error ? <p role="alert" style={card}>{error}</p> : !items ? <p>불러오는 중...</p> : (
         <>
+          <p style={{ ...card, background: "#fffbeb", color: "#92400e", fontSize: "0.9rem" }}>라이브 방송 주문은 여기서 만들지 마세요. 매출과 정산에서 빠집니다. <Link href="/crew/orders" style={{ fontWeight: 700, textDecoration: "underline" }}>주문내역</Link>에서 카드 링크를 보내주세요.</p>
           <form onSubmit={create} style={card}>
             <label style={{ display: "block", fontWeight: 600, fontSize: "0.9rem" }}>
               상품명

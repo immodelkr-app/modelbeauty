@@ -2,7 +2,7 @@
 // GET   /api/admin/live-orders?month=YYYY-MM — 그 달 방송의 주문서 목록 (1년 지난 방송은 보여주지 않음)
 // POST  /api/admin/live-orders — 문자로 받은 주문 대신 입력 { activityId, ...주문 }
 // PATCH /api/admin/live-orders — { action, items: [{ id, amount? }] }
-//   pay(method) 입금·결제완료 (cash면 고객에게 입금 확인 문자) / send_card 카드 링크 문자 / send_cash 입금 안내 문자 / ship(carrierCode, trackingNo, 없으면 직접 전달) / unship / undo_pay / cancel / move(activityId, 입금 전 다른 방송으로) / address(address, 발송 전 배송지 수정) / return(발송 후 반품)
+//   pay(method) 입금·결제완료 (cash면 고객에게 입금 확인 문자) / send_card 카드 링크 문자 / send_cash 입금 안내 문자 / ship(carrierCode, trackingNo, 없으면 직접 전달) / unship / undo_pay / cancel / move(activityId, 입금 전 다른 방송으로) / address(address, 발송 전 배송지 수정) / return(발송 후 반품) / reject_return(reason, 크루 반품 신청 거절)
 // ============================================================
 
 import { after } from "next/server";
@@ -11,7 +11,7 @@ import { sendSms } from "@/lib/crew-notify";
 import { smsFailText } from "@/lib/sms-error";
 import { CONFIRMED_STATUSES } from "@/lib/external-activity";
 import { CARD_MIN, crewSlug, loadFormOrders, orderNotice, parseOrder, type FormOrder } from "@/lib/live-form-orders";
-import { isPaid, paidText } from "@/lib/live-order-sheet";
+import { isPaid, kstDate, paidText } from "@/lib/live-order-sheet";
 import { notifyCrewToShip, shipOrders } from "@/lib/live-order-ship";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 import { monthRange } from "@/lib/vendor-settlement";
@@ -30,12 +30,17 @@ export async function GET(request: Request) {
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return fail("월 형식이 올바르지 않습니다.");
     const { start, end } = monthRange(month);
     const admin = createSupabaseAdmin();
-    const [acts, notice] = await Promise.all([
+    const [acts, notice, returns] = await Promise.all([
       admin.from("crew_external_activities").select("id, crew_label, crew_ids, title, scheduled_at")
         .in("status", CONFIRMED_STATUSES).gte("scheduled_at", yearAgo()).order("scheduled_at", { ascending: false }),
       orderNotice(admin),
+      // 처리할 반품 신청은 다른 달 방송 것도 놓치지 않게 모두 가져온다
+      admin.from("live_return_requests").select("order_id, reason, detail, created_at, crew:live_crews(nickname), order:live_form_orders!inner(activity:crew_external_activities(scheduled_at))")
+        .is("withdrawn_at", null).is("rejected_at", null).is("order.canceled_at", null).order("created_at"),
     ]);
     if (acts.error) throw acts.error;
+    if (returns.error) throw returns.error;
+    const requests = returns.data as unknown as { order_id: string; reason: string; detail: string; created_at: string; crew: { nickname: string }; order: { activity: { scheduled_at: string } } }[];
 
     const links = new Map<string, string>();
     for (const a of acts.data) if (a.crew_ids?.length && !links.has(crewSlug(a.crew_ids))) links.set(crewSlug(a.crew_ids), a.crew_label);
@@ -47,6 +52,7 @@ export async function GET(request: Request) {
         activities: inMonth.map(({ id, crew_label, title, scheduled_at }) => ({ id, crew_label, title, scheduled_at })),
         links: [...links].map(([slug, label]) => ({ slug, label })),
         notice,
+        returns: requests.map(({ order, crew, ...r }) => ({ ...r, crew: crew.nickname, month: kstDate(order.activity.scheduled_at).slice(0, 7) })),
       },
     });
   } catch (err) {
@@ -138,6 +144,15 @@ export async function PATCH(request: Request) {
       if (orders.some((o) => !o.shipped_at)) return fail("발송한 주문만 반품 처리할 수 있습니다.");
       if (orders.some((o) => o.payment?.status === "paid")) return fail("카드 링크로 결제된 주문은 개인결제 메뉴에서 먼저 환불해주세요.");
       return await update({ canceled_at: now });
+    }
+
+    if (action === "reject_return") {
+      const reason = typeof body.reason === "string" ? body.reason.trim() : "";
+      if (!reason || reason.length > 300) return fail("거절 이유를 적어주세요. (300자 이내)");
+      if (orders.some((o) => o.canceled_at)) return fail("이미 취소·반품된 주문입니다. 새로고침해주세요.", 409);
+      const { data: rejected, error: rErr } = await admin.from("live_return_requests").update({ rejected_at: now, reject_reason: reason }).in("order_id", ids).is("withdrawn_at", null).is("rejected_at", null).select("id");
+      if (rErr) throw rErr;
+      return rejected.length ? Response.json({ success: true }) : fail("크루가 취소했거나 이미 처리한 신청입니다. 새로고침해주세요.", 409);
     }
 
     // 이하 미입금 주문만

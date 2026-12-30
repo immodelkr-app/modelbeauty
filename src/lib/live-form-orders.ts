@@ -1,7 +1,7 @@
 // 앱 라이브 주문서(live_form_orders) 공용: 방송 연결, 입력 검증, 조회
 
 import type { createSupabaseAdmin } from "@/lib/supabase/server";
-import type { AppOrder } from "@/lib/live-order-sheet";
+import { isPaid, type AppOrder } from "@/lib/live-order-sheet";
 import { CONFIRMED_STATUSES, takesOrders } from "@/lib/external-activity";
 
 type Admin = ReturnType<typeof createSupabaseAdmin>;
@@ -107,3 +107,23 @@ export async function loadFormOrders(admin: Admin, activityIds?: string[]): Prom
     if (data.length < 1000) return out;
   }
 }
+
+/** 크루 본인의 확정 방송 (최근 120일) */
+export async function crewActivityIds(admin: Admin, crewId: string): Promise<string[]> {
+  // 삭제된 크루는 고객 정보를 볼 수 없다
+  const { data: active, error: cErr } = await admin.from("live_crews").select("id").eq("id", crewId).is("deleted_at", null).maybeSingle();
+  if (cErr) throw cErr;
+  if (!active) return [];
+  const { data, error } = await admin
+    .from("crew_external_activities")
+    .select("id")
+    .contains("crew_ids", [crewId])
+    .in("status", CONFIRMED_STATUSES)
+    .gte("scheduled_at", new Date(Date.now() - 120 * 86400_000).toISOString());
+  if (error) throw error;
+  return data.map((a) => a.id);
+}
+
+/** 크루 본인 방송의 입금완료 주문 (취소·반품 제외) */
+export const crewPaidOrders = async (admin: Admin, crewId: string) =>
+  (await loadFormOrders(admin, await crewActivityIds(admin, crewId))).filter((o) => isPaid(o) && !o.canceled_at);

@@ -251,6 +251,10 @@ export function suggestAmount(order: AppOrder, orders: AppOrder[], bearers: Set<
   return null;
 }
 
+export const RETURN_REASONS = { defect: "상품 불량", wrong_item: "오배송", not_as_described: "설명과 다름", change_of_mind: "단순 변심", etc: "기타" } as const;
+/** 크루 반품 신청 상태: 주문이 반품·취소되면 처리완료 (신청에 따로 기록하지 않는다) */
+export const returnState = (r: { rejected_at: string | null }, o: { canceled_at: string | null }) => (r.rejected_at ? "rejected" : o.canceled_at ? "done" : "requested");
+
 /** 방송 화면에 비쳐도 되도록 성만 남긴 이름 */
 export const maskName = (name: string) => `${name.slice(0, 1)}**`;
 

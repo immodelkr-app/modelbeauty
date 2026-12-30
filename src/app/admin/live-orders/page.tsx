@@ -9,20 +9,21 @@ import { useCallback, useEffect, useState } from "react";
 import LiveOrderForm from "@/components/live/LiveOrderForm";
 import ShipForm from "@/components/live/ShipForm";
 import { CARRIER_CODES } from "@/lib/sweettracker";
-import { SHIP_FEE, isFullAddress, isPaid, isReturned, kstDate, shipBearers, suggestAmount } from "@/lib/live-order-sheet";
+import { RETURN_REASONS, SHIP_FEE, isFullAddress, isPaid, isReturned, kstDate, shipBearers, suggestAmount } from "@/lib/live-order-sheet";
 import type { FormOrder } from "@/lib/live-form-orders";
 
 const CARD_MIN = 100_000;
-const TABS = { unpaid: "입금 확인할 주문", unshipped: "발송할 주문", all: "전체", canceled: "취소·반품" } as const;
+const TABS = { unpaid: "입금 확인할 주문", unshipped: "발송할 주문", returns: "반품 신청", all: "전체", canceled: "취소·반품" } as const;
 type Tab = keyof typeof TABS;
 interface Data {
   orders: FormOrder[];
   activities: { id: string; crew_label: string; title: string; scheduled_at: string }[];
   links: { slug: string; label: string }[];
   notice: string;
+  returns: { order_id: string; reason: keyof typeof RETURN_REASONS; detail: string; created_at: string; crew: string; month: string }[];
 }
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
-const inTab = (o: FormOrder, tab: Tab) =>
+const orderInTab = (o: FormOrder, tab: Exclude<Tab, "returns">) =>
   tab === "canceled" ? !!o.canceled_at : !o.canceled_at && (tab === "all" || (tab === "unpaid" ? !isPaid(o) : isPaid(o) && !o.shipped_at));
 
 export default function AdminLiveOrdersPage() {
@@ -56,6 +57,11 @@ export default function AdminLiveOrdersPage() {
   const bearers = shipBearers(orders);
   const amountOf = (o: FormOrder) => (o.id in drafts ? parse(drafts[o.id]) : o.amount ?? suggestAmount(o, orders, bearers));
 
+  const returnOf = new Map(data.returns.map((r) => [r.order_id, r]));
+  const inTab = (o: FormOrder, t: Tab) => (t === "returns" ? returnOf.has(o.id) : orderInTab(o, t));
+  const otherReturns = new Map<string, number>(); // 다른 달 방송의 반품 신청
+  for (const r of data.returns) if (r.month !== month) otherReturns.set(r.month, (otherReturns.get(r.month) ?? 0) + 1);
+
   const scoped = orders.filter((o) => !activityId || o.activity_id === activityId);
   const groups = new Map<string, FormOrder[]>();
   for (const o of scoped.filter((x) => inTab(x, tab))) {
@@ -63,7 +69,7 @@ export default function AdminLiveOrdersPage() {
     groups.set(key, [...(groups.get(key) ?? []), o]);
   }
 
-  async function act(list: FormOrder[], action: string, extra: { method?: "cash" | "card"; activityId?: string; address?: string; carrierCode?: string; trackingNo?: string } = {}, question?: string) {
+  async function act(list: FormOrder[], action: string, extra: { method?: "cash" | "card"; activityId?: string; address?: string; carrierCode?: string; trackingNo?: string; reason?: string } = {}, question?: string) {
     if (question && !confirm(question)) return;
     setBusy(true);
     try {
@@ -87,6 +93,11 @@ export default function AdminLiveOrdersPage() {
   function editAddress(list: FormOrder[]) {
     const address = prompt(`${list[0].customer_name}님의 배송지를 고쳐주세요.${list.length > 1 ? ` (주문 ${list.length}건에 함께 적용)` : ""}`, list[0].address)?.trim();
     if (address) act(list, "address", { address });
+  }
+
+  function rejectReturn(o: FormOrder) {
+    const reason = prompt("거절 이유를 적어주세요. 크루 화면에 그대로 보입니다.")?.trim();
+    if (reason) act([o], "reject_return", { reason });
   }
 
   async function saveNotice() {
@@ -165,6 +176,10 @@ export default function AdminLiveOrdersPage() {
         ))}
       </div>
 
+      {[...otherReturns].map(([m, n]) => (
+        <button key={m} className="admin-btn admin-btn-secondary admin-btn-sm" style={{ margin: "0 0.5rem 0.75rem 0" }} onClick={() => { setActivityId(""); setMonth(m); setTab("returns"); }}>↩️ {Number(m.slice(5))}월 방송 반품 신청 {n}건 보기</button>
+      ))}
+
       {!groups.size && <div className="admin-card" style={{ padding: "2rem", textAlign: "center", color: "#6b7280" }}>해당하는 주문이 없습니다.</div>}
       {[...groups].map(([key, list]) => {
         const c = list[0];
@@ -217,6 +232,13 @@ export default function AdminLiveOrdersPage() {
                       {data.activities.filter((a) => a.id !== o.activity_id).map((a) => <option key={a.id} value={a.id}>{activityText(a)}</option>)}
                     </select>
                   </>
+                )}
+                {returnOf.has(o.id) && (
+                  <div style={{ flex: "1 1 100%", padding: "0.6rem 0.75rem", borderRadius: 8, background: "#fef2f2", color: "#7f1d1d", fontSize: "0.9rem", overflowWrap: "anywhere" }}>
+                    <b>↩️ 반품 신청 · {RETURN_REASONS[returnOf.get(o.id)!.reason]}</b> ({returnOf.get(o.id)!.crew}, {kstDate(returnOf.get(o.id)!.created_at)})
+                    <div style={{ whiteSpace: "pre-wrap" }}>{returnOf.get(o.id)!.detail}</div>
+                    <div style={{ marginTop: 4, fontSize: "0.8rem" }}>{o.shipped_at ? "‘반품 처리’를 누르면" : isPaid(o) ? "발송 전 주문입니다. ‘완료 취소’ 후 ‘주문 취소’를 누르면" : "‘주문 취소’를 누르면"} 신청도 처리완료로 바뀝니다. <button className="admin-btn admin-btn-ghost admin-btn-sm" disabled={busy} onClick={() => rejectReturn(o)}>신청 거절</button></div>
+                  </div>
                 )}
               </div>
             ))}

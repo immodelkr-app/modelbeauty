@@ -367,6 +367,10 @@ export default function CrewHomePage() {
             <span>📦 배송 관리 <span style={{ fontWeight: 400, fontSize: "0.85rem", color: "#6b7280" }}>주소 확인 · 송장 입력</span></span>
             <span aria-hidden="true">›</span>
           </Link>
+          <Link href="/crew/returns" style={{ ...card, display: "flex", justifyContent: "space-between", marginBottom: "0.75rem", fontWeight: 700, color: "#111827", textDecoration: "none" }}>
+            <span>↩️ 반품·환불 신청 <span style={{ fontWeight: 400, fontSize: "0.85rem", color: "#6b7280" }}>신청 · 처리 상태 확인</span></span>
+            <span aria-hidden="true">›</span>
+          </Link>
           <Link href="/crew/payments" style={{ ...card, display: "flex", justifyContent: "space-between", marginBottom: "0.75rem", fontWeight: 700, color: "#111827", textDecoration: "none" }}>
             <span>💳 개인결제 <span style={{ fontWeight: 400, fontSize: "0.85rem", color: "#6b7280" }}>결제 링크 만들기</span></span>
             <span aria-hidden="true">›</span>

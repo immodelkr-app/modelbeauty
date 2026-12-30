@@ -1,6 +1,6 @@
 // 실행: node scripts/check-crew-rates.mjs — 결제수단별 크루 수수료율
 import assert from "node:assert/strict";
-import { CREW_RATES_DEFAULT, defaultRates, parseRates, parseSoloRate, settlementOf, shipOf, toSheetRows, withholdingOf } from "../src/lib/live-order-sheet.ts";
+import { bonusCheck, CREW_RATES_DEFAULT, defaultRates, parseRates, parseSoloRate, settlementOf, shipOf, toSheetRows, withholdingOf } from "../src/lib/live-order-sheet.ts";
 import { parseTerms } from "../src/lib/external-activity.ts";
 
 let n = 0;
@@ -64,6 +64,13 @@ assert.deepEqual(Object.values(run([order(100000, true)], pleats)), [77000, 1300
 assert.deepEqual(Object.values(run([order(90000, false)], { ...pleats, payout: 69300 })), [69300, 13500, 13060, 0, 1882, 5318]);
 const extra = (x) => { const r = defaultRates(CREW_RATES_DEFAULT, { date: "2026-12-31", crewCount: 1, invoice: true, feeTotal: 23, soloCash: 15, soloCard: 13, ...x }); return [r.crew, r.card, r.cardFee]; };
 assert.deepEqual([extra(), extra({ soloCash: null }), extra({ crewCount: 2 })], [[15, 13, 4.4], [14.95, null, null], [16.1, null, null]]);
+// 수량 보너스: 반품·취소·미입금은 빼고 센다
+const bonus = (orders, cash = 10, card = 8) => { const r = bonusCheck({ vendorId: "V", keyword: "진주", min: 5, add: 1 }, toSheetRows(orders), { cash: 10, card: 8 }, { cash, card }); return [r.qty, r.other, r.cash, r.card, r.ok]; };
+const item = (quantity, x) => order(10000, false, { product_name: "진 주 1호", quantity, ...x });
+assert.deepEqual(bonus([item(3), item(2, { product_name: "1번", option_text: "진주" }), item(9, { product_name: "3번" })]), [5, 9, 11, 9, false]);
+assert.equal(bonus([item(5)], 11, 9)[4], true);
+assert.equal(bonus([item(5)], 11, 8)[4], false);
+assert.deepEqual(bonus([item(4), back(item(1)), item(1, { canceled_at: "2026-12-30T01:00:00Z" }), item(1, { paid_at: null })], 11, 9), [4, 0, 10, 8, false]);
 // 설정·입력 검증
 assert.deepEqual(parseRates({ ...CREW_RATES_DEFAULT, soloCard: "9.5" })?.soloCard, 9.5);
 for (const bad of [null, {}, { ...CREW_RATES_DEFAULT, soloCard: "" }, { ...CREW_RATES_DEFAULT, cardFee: -1 }, { ...CREW_RATES_DEFAULT, jointCard: 60 }, { ...CREW_RATES_DEFAULT, startDate: "12/29" }]) assert.equal(parseRates(bad), null);

@@ -5,7 +5,7 @@ import { useState, useEffect, useCallback, useMemo } from "react";
 import { LOCATIONS, LOCATION_LABEL, LOCATION_NAMES_KEY, isConfirmed, isOrderOf, locationText, overlaps, sameCrew, slotText } from "@/lib/external-activity";
 import { crewMonth, type Adjustment, type Closing, type MonthInput } from "@/lib/crew-month";
 import CrewRates from "@/components/admin/CrewRates";
-import { CREW_RATES_DEFAULT, defaultRates, depositUse, shipOf, settlementOf, withholdingOf } from "@/lib/live-order-sheet";
+import { bonusCheck, CREW_RATES_DEFAULT, type BonusRule, defaultRates, depositUse, shipOf, settlementOf, withholdingOf } from "@/lib/live-order-sheet";
 
 const PLATFORM_LABEL: Record<string, string> = {
   youtube: "유튜브",
@@ -158,6 +158,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
   const [streams, setStreams] = useState<Stream[]>([]);
   const [locationNames, setLocationNames] = useState(LOCATION_LABEL);
   const [rates, setRates] = useState(CREW_RATES_DEFAULT);
+  const [bonusRules, setBonusRules] = useState<BonusRule[]>([]);
   const [groupBy, setGroupBy] = useState<GroupKey>("vendor");
   const [scope, setScope] = useState<Scope>("all");
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
@@ -199,6 +200,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
         setStreams(result.data.streams);
         setLocationNames(result.data.locationNames);
         setRates(result.data.rates);
+        setBonusRules(result.data.bonusRules);
         setLastSyncedAt(result.data.lastSyncedAt);
       } else alert(result.error ?? "불러올 수 없습니다.");
     } catch {
@@ -315,7 +317,16 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
         const feeTotal = a?.crew_rate != null && a.house_rate != null ? Number(a.crew_rate) + Number(a.house_rate) : 0;
         const invoice = !!vendors.find((v) => v.id === a?.vendor_id)?.issues_tax_invoice;
         const s = settlementOf(list, { crewRate: a?.crew_rate ?? null, houseRate: a?.house_rate ?? null, crewCount: a?.crew_ids.length ?? 0, payout, cardCrewRate: a?.card_crew_rate, invoice, deposit });
+        // 수량 보너스 확인 (단독 방송, 방송별). 관리자에게만 보인다
+        const bonuses = acts.flatMap((x) => {
+          const rule = bonusRules.find((b) => b.vendorId === x.vendor_id);
+          const v = vendors.find((b) => b.id === x.vendor_id);
+          if (!rule || x.crew_ids.length !== 1 || v?.solo_cash_rate == null || v.solo_card_rate == null) return [];
+          const saved = { cash: x.crew_rate == null ? null : Number(x.crew_rate), card: x.card_crew_rate == null ? null : Number(x.card_crew_rate) };
+          return [{ id: x.id, rule, ...bonusCheck(rule, list.filter((o) => isOrderOf(o, x, date)), { cash: Number(v.solo_cash_rate), card: Number(v.solo_card_rate) }, saved) }];
+        });
         return {
+          bonuses,
           key, date, label, payout, linked: !!a, crewNames: a ? crewNames(a) : "", crewRate: a?.crew_rate ?? null, houseRate: a?.house_rate ?? null, cardCrewRate: a?.card_crew_rate ?? null,
           ...s, deposit, hasVat: invoice || a?.card_crew_rate != null, invoice, house: s.house != null ? s.house + deposit : null,
           tax: withholdingOf(s.each), // 원천세는 1인당
@@ -324,7 +335,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
       })
       .filter((r) => r.gross > 0)
       .sort((x, y) => x.date.localeCompare(y.date));
-  }, [monthOrders, activities, crews, vendors]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [monthOrders, activities, crews, vendors, bonusRules]); // eslint-disable-line react-hooks/exhaustive-deps
   const settleSum = (f: (r: (typeof settleRows)[number]) => number) => settleRows.reduce((t, r) => t + f(r), 0);
 
   // 브랜드별 매출: 브랜드마다 어느 방송에서 얼마가 났는지 (취소 제외, 매출 높은 브랜드 순)
@@ -833,6 +844,12 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
                       {r.cardCrewRate != null && r.sale > r.cardSale && <div style={{ fontSize: "0.72rem", color: "#6b7280" }}>이체 {won(r.sale - r.cardSale)} × {pct(Number(r.crewRate))}%</div>}
                       {r.cardCrewRate != null && r.cardSale > 0 && <div style={{ fontSize: "0.72rem", color: "#6b7280" }}>카드 {won(r.cardSale)} × {pct(Number(r.cardCrewRate))}%</div>}
                       {r.each != null && <div style={{ fontSize: "0.72rem", color: "#6b7280" }}>{r.crewNames.split(" + ").map((n) => `${n} ${won(r.each!)}`).join(" · ")}</div>}
+                      {r.bonuses.map((b) => (
+                        <div key={b.id} style={{ marginTop: 4, fontSize: "0.72rem", fontWeight: 700, color: b.ok ? (b.reached ? "#15803d" : "#6b7280") : "#dc2626" }}>
+                          {b.rule.keyword} {b.qty}/{b.rule.min}개 (반품 제외) · {b.ok ? (b.reached ? "✅ 보너스 적용됨" : "기본 비율") : `⚠️ 비율을 이체 ${pct(b.cash)}%·카드 ${pct(b.card)}%로 수정`}
+                          {b.other > 0 && <div style={{ fontWeight: 500, color: "#6b7280" }}>그 외 상품 {b.other}개 (번호로만 적은 {b.rule.keyword}가 있는지 확인)</div>}
+                        </div>
+                      ))}
                     </td>
                     <td style={{ color: "#15803d", fontWeight: 700 }}>
                       {r.house != null ? won(r.house) : "-"}

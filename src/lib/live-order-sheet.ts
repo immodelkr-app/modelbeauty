@@ -139,6 +139,24 @@ export function settlementOf(orders: Amounts[], t: Terms) {
   return { gross, ship, sale, cardSale, cardFee, vat, each, crewTotal, vendor, house };
 }
 
+// 수량 보너스: 한 방송에서 keyword 상품이 min개 이상(반품·취소·미입금 제외) 팔리면 크루 비율에 add%p. 비율은 관리자가 직접 고치고 여기서는 확인만 한다
+export type BonusRule = { vendorId: string; keyword: string; min: number; add: number };
+export const CREW_BONUS_KEY = "crew_bonus"; // system_settings: BonusRule[] (거래조건이라 공개 저장소에 적지 않는다)
+
+/** orders = 한 방송의 주문(취소·반품은 이미 빠진 상태), base = 업체의 단독 비율. ok = 지금 저장된 비율이 수량과 맞는지 */
+export function bonusCheck(rule: BonusRule, orders: Pick<SheetOrderRow, "product_name" | "option_text" | "quantity" | "paid">[], base: { cash: number; card: number }, saved: { cash: number | null; card: number | null }) {
+  let qty = 0, other = 0;
+  for (const o of orders) {
+    if (!o.paid) continue;
+    // shortcut: 상품명·옵션 글자로 찾는다 — 번호로만 적은 주문은 other로 세어 관리자가 확인, 상품 목록에서 고르게 되면 상품 id로 바꿀 것
+    if (`${o.product_name ?? ""}${o.option_text ?? ""}`.replace(/\s/g, "").includes(rule.keyword)) qty += o.quantity ?? 0;
+    else other += o.quantity ?? 0;
+  }
+  const reached = qty >= rule.min;
+  const cash = base.cash + (reached ? rule.add : 0), card = base.card + (reached ? rule.add : 0);
+  return { qty, other, reached, cash, card, ok: saved.cash === cash && saved.card === card };
+}
+
 /** 방송 공급가에서 쓸 예치금: 공급가와 잔액 중 작은 금액까지만 */
 export const depositUse = (on: boolean, payout: number | null, balance: number) => (on ? Math.max(0, Math.min(payout ?? 0, balance)) : 0);
 

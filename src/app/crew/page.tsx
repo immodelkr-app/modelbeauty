@@ -79,6 +79,7 @@ function FeeReceipt({ b }: { b: Broadcast }) {
 const YOUTUBE_HINT = "개인 유튜브로 방송하면 그 방송에서 [공유] > [링크 복사]한 링크를 넣어주세요. 조회수가 자동으로 나옵니다. 아임모델 채널 방송은 비워두면 됩니다.";
 
 const card: React.CSSProperties = { background: "#fff", borderRadius: 16, padding: "1rem", boxShadow: "0 1px 3px rgba(0,0,0,0.06)" };
+const monthBtn: React.CSSProperties = { minHeight: 44, padding: "0 0.8rem", border: "1px solid #d1d5db", borderRadius: 10, background: "#fff", color: "#374151", fontSize: "0.9rem", fontWeight: 700, cursor: "pointer" };
 const input: React.CSSProperties = { width: "100%", padding: "0.7rem", fontSize: "1rem", border: "1px solid #d1d5db", borderRadius: 10, boxSizing: "border-box" };
 
 export default function CrewHomePage() {
@@ -90,6 +91,7 @@ export default function CrewHomePage() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<"upcoming" | "past">("upcoming");
+  const [ago, setAgo] = useState(0); // 내 매출에서 보는 달: 1 지난달, 0 이번 달, -1 다음 달
   const [editing, setEditing] = useState<string | null>(null);
   const [form, setForm] = useState({ scheduled_at: "", ended_at: "", note: "", url: "", views: {} as Record<string, string> });
   const [saving, setSaving] = useState(false);
@@ -132,8 +134,9 @@ export default function CrewHomePage() {
   // 오늘 0시 이후 시작 = 예정 탭 (오늘 방송은 끝나도 예정 탭에서 바로 결과 입력 가능)
   const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
   const upcoming = broadcasts.filter((b) => Date.parse(b.scheduled_at) >= todayStart.getTime());
-  // 이번 달·지난달 내 매출 (확정 방송만, 입금완료된 주문 기준)
-  const monthly = [0, 1].map((ago) => crewMonth(broadcasts, monthKey(ago), adjustments, closings));
+  // 고른 달의 내 매출 (확정 방송만, 입금완료된 주문 기준). 방송은 두 달치만 받아오므로 지난달~다음 달만 넘겨 보고, 더 이전은 월 정산서로 본다
+  const m = crewMonth(broadcasts, monthKey(ago), adjustments, closings);
+  const planned = broadcasts.filter((b) => isConfirmed(b.status) && monthKey(0, new Date(b.scheduled_at)) === m.key).length;
   const past = broadcasts.filter((b) => Date.parse(b.scheduled_at) < todayStart.getTime()).reverse();
   const list = tab === "upcoming" ? upcoming : past;
 
@@ -294,24 +297,31 @@ export default function CrewHomePage() {
         <>
           <section aria-label="내 매출" style={{ ...card, marginBottom: "0.75rem" }}>
             <h2 style={{ margin: "0 0 0.5rem", fontSize: "1.05rem" }}>💰 내 매출</h2>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-              {monthly.map((m) => (
-                <div key={m.label} style={{ background: "#f9fafb", borderRadius: 12, padding: "0.75rem", fontSize: "0.82rem", color: "#4b5563", lineHeight: 1.6 }}>
-                  <div style={{ fontWeight: 700, color: "#111827" }}>{m.label} · 방송 {m.list.length}회</div>
-                  <div style={{ marginTop: 4 }}>크루판매 매출</div>
-                  <div style={{ fontWeight: 600, color: "#111827" }}>{won(m.crewSales)}</div>
-                  {(m.adjust !== 0 || m.carry !== 0) && [["방송 정산금", m.fee - m.tax], ["환불·차감", m.adjust], ["지난달 이월", m.carry]].map(([label, n]) => n !== 0 && (
-                    <div key={label}>
-                      <div>{label}</div>
-                      <div style={{ fontWeight: 600, color: Number(n) < 0 ? "#dc2626" : "#111827" }}>{won(Number(n))}</div>
-                    </div>
-                  ))}
-                  <div>내 정산금</div>
-                  <div style={{ fontSize: "1.2rem", fontWeight: 800, color: m.net < 0 ? "#dc2626" : "#be185d" }}>{won(m.net)}</div>
-                  {m.closing && <div style={{ fontWeight: 700, color: "#15803d" }}>{payStatus(m.closing)}</div>}
-                  {m.pending > 0 && <div style={{ color: "#b45309" }}>정산금 확인 중 {m.pending}건</div>}
-                </div>
-              ))}
+            <div style={{ display: "grid", gridTemplateColumns: "1fr auto 1fr", alignItems: "center", gap: 8, marginBottom: "0.5rem" }}>
+              {ago < 1 ? <button onClick={() => setAgo(ago + 1)} style={{ ...monthBtn, justifySelf: "start" }}>‹ {Number(monthKey(ago + 1).slice(5))}월</button> : <span />}
+              <div aria-live="polite" style={{ textAlign: "center", color: "#111827" }}>
+                <div style={{ fontSize: "1.35rem", fontWeight: 800 }}>{m.label}</div>
+                <div style={{ fontSize: "0.78rem", color: "#6b7280" }}>{ago === 0 ? "이번 달" : ago > 0 ? "지난달" : "다음 달"}</div>
+              </div>
+              {ago > -1 ? <button onClick={() => setAgo(ago - 1)} style={{ ...monthBtn, justifySelf: "end" }}>{Number(monthKey(ago - 1).slice(5))}월 ›</button> : <span />}
+            </div>
+            <div style={{ background: "#fdf2f8", borderRadius: 12, padding: "1rem", fontSize: "0.9rem", color: "#4b5563", lineHeight: 1.7, fontVariantNumeric: "tabular-nums" }}>
+              <div>내 정산금</div>
+              <div style={{ fontSize: "1.9rem", lineHeight: 1.3, fontWeight: 800, color: m.net < 0 ? "#dc2626" : "#be185d" }}>{won(m.net)}</div>
+              {m.closing && <div style={{ fontWeight: 700, color: "#15803d" }}>{payStatus(m.closing)}</div>}
+              {m.pending > 0 && <div style={{ color: "#b45309" }}>정산금 확인 중 {m.pending}건</div>}
+              <div style={{ marginTop: 8, paddingTop: 8, borderTop: "1px solid #fbcfe8" }}>
+                {[
+                  { label: ago < 0 ? "예정 방송" : "방송", value: `${ago < 0 ? planned : m.list.length}회` },
+                  { label: "크루판매 매출", value: won(m.crewSales) },
+                  ...(m.adjust !== 0 || m.carry !== 0 ? [{ label: "방송 정산금", n: m.fee - m.tax }, { label: "환불·차감", n: m.adjust }, { label: "지난달 이월", n: m.carry }].filter((r) => r.n !== 0).map((r) => ({ label: r.label, value: won(r.n), minus: r.n < 0 })) : []),
+                ].map((r) => (
+                  <div key={r.label} style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                    <span>{r.label}</span>
+                    <span style={{ fontWeight: 600, whiteSpace: "nowrap", color: "minus" in r && r.minus ? "#dc2626" : "#111827" }}>{r.value}</span>
+                  </div>
+                ))}
+              </div>
             </div>
             <p style={{ margin: "0.5rem 0 0", fontSize: "0.75rem", color: "#6b7280" }}>입금이 확인된 주문 기준입니다. 크루판매 매출은 업체 물건값을 뺀 금액이고, 그중 내 몫이 내 정산금입니다.</p>
             {deposits.length > 0 && (
@@ -344,11 +354,11 @@ export default function CrewHomePage() {
                 ))}
               </details>
             )}
-            {adjustments.length > 0 && (
+            {m.entries.length > 0 && (
               <details style={{ marginTop: "0.6rem", fontSize: "0.85rem", color: "#374151" }}>
-                <summary style={{ cursor: "pointer", fontWeight: 700 }}>환불·차감 기록 {adjustments.length}건</summary>
+                <summary style={{ cursor: "pointer", fontWeight: 700 }}>{m.label} 환불·차감 기록 {m.entries.length}건</summary>
                 <ul style={{ margin: "0.4rem 0 0", padding: 0, listStyle: "none" }}>
-                  {adjustments.map((a) => (
+                  {m.entries.map((a) => (
                     <li key={a.id} style={{ display: "flex", justifyContent: "space-between", gap: 8, padding: "0.4rem 0", borderTop: "1px solid #f3f4f6" }}>
                       <span>{a.entry_date} · {a.reason}</span>
                       <b style={{ whiteSpace: "nowrap", color: a.amount < 0 ? "#dc2626" : "#111827" }}>{won(a.amount)}</b>
@@ -360,7 +370,7 @@ export default function CrewHomePage() {
             )}
           </section>
           <Link href="/crew/orders" style={{ ...card, display: "flex", justifyContent: "space-between", marginBottom: "0.75rem", fontWeight: 700, color: "#111827", textDecoration: "none" }}>
-            <span>📝 주문내역 <span style={{ fontWeight: 400, fontSize: "0.85rem", color: "#6b7280" }}>방송별 주문 · 카드 링크 보내기</span></span>
+            <span>📝 주문내역 · 카드 링크 보내기 <span style={{ fontWeight: 400, fontSize: "0.85rem", color: "#6b7280" }}>방송 주문은 여기서</span></span>
             <span aria-hidden="true">›</span>
           </Link>
           <Link href="/crew/shipping" style={{ ...card, display: "flex", justifyContent: "space-between", marginBottom: "0.75rem", fontWeight: 700, color: "#111827", textDecoration: "none" }}>
@@ -372,7 +382,7 @@ export default function CrewHomePage() {
             <span aria-hidden="true">›</span>
           </Link>
           <Link href="/crew/payments" style={{ ...card, display: "flex", justifyContent: "space-between", marginBottom: "0.75rem", fontWeight: 700, color: "#111827", textDecoration: "none" }}>
-            <span>💳 개인결제 <span style={{ fontWeight: 400, fontSize: "0.85rem", color: "#6b7280" }}>결제 링크 만들기</span></span>
+            <span>💳 개인결제 <span style={{ fontWeight: 400, fontSize: "0.85rem", color: "#6b7280" }}>방송 외 판매용 · 방송 매출에 안 들어감</span></span>
             <span aria-hidden="true">›</span>
           </Link>
           <Link href="/crew/referrals" style={{ ...card, display: "flex", justifyContent: "space-between", marginBottom: "0.75rem", fontWeight: 700, color: "#111827", textDecoration: "none" }}>

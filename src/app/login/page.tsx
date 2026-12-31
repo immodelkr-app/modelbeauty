@@ -429,6 +429,17 @@ function ResetPasswordModal({ onClose }: { onClose: () => void }) {
   );
 }
 
+// 돌아갈 곳이 따로 없으면 크루는 크루 홈으로 보낸다 (확인이 늦거나 실패하면 원래대로 쇼핑몰 홈)
+async function landingPath(redirectTo: string) {
+  if (redirectTo !== "/") return redirectTo;
+  try {
+    const res = await (await fetch("/api/crew/me", { signal: AbortSignal.timeout(3000) })).json();
+    return res.data ? "/crew" : "/";
+  } catch {
+    return "/";
+  }
+}
+
 // ── 로그인 폼 내부 컴포넌트 ───────────────────────────────────
 function LoginForm() {
   const router = useRouter();
@@ -498,7 +509,7 @@ function LoginForm() {
       }
 
       markLoginAt();
-      router.push(redirectTo);
+      router.push(await landingPath(redirectTo));
       router.refresh();
     } catch {
       setError("네트워크 오류가 발생했습니다. 다시 시도해주세요.");
@@ -546,7 +557,7 @@ function LoginForm() {
       // 마스터 유저 정보는 signInWithPassword가 발생시키는 SIGNED_IN 이벤트를 받아
       // AuthProvider가 자동으로 채운다 (여기서 중복 호출하지 않음)
       markLoginAt();
-      router.push(redirectTo);
+      router.push(await landingPath(redirectTo));
       router.refresh();
     } catch {
       setError("네트워크 오류가 발생했습니다. 다시 시도해주세요.");

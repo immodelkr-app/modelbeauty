@@ -32,12 +32,14 @@ export default function CrewTabBar() {
   }, [isLoggedIn, hidden, isCrew]);
 
   if (!isLoggedIn || !isCrew || hidden) return null;
+  // 전용 탭이 없는 하위 화면(반품·개인결제 등)은 크루 홈·마이페이지 탭을 켠다
+  const current = TABS.find((t) => t.href === path) ?? TABS.find((t) => t.href !== "/" && path.startsWith(`${t.href}/`));
   return (
     <>
       <div aria-hidden="true" style={{ flexShrink: 0, height: "calc(64px + env(safe-area-inset-bottom, 0px))" }} />
       <nav aria-label="크루 메뉴" style={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 40, display: "flex", background: "#fff", borderTop: "1px solid #e5e7eb", paddingBottom: "env(safe-area-inset-bottom, 0px)" }}>
         {TABS.map((t) => {
-          const active = path === t.href;
+          const active = t === current;
           return (
             <Link key={t.href} href={t.href} aria-current={active ? "page" : undefined}
               style={{ flex: 1, minHeight: 60, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 2, fontSize: "0.72rem", fontWeight: active ? 700 : 500, color: active ? "var(--mb-pink-600)" : "#4b5563", textDecoration: "none" }}>

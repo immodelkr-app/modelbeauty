@@ -4,6 +4,7 @@ import { Fragment, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { LOCATIONS, LOCATION_LABEL, canStartLive, isConfirmed, locationText, overlaps, slotParts, slotText } from "@/lib/external-activity";
 import { compressImage } from "@/lib/compress-image";
+import SupplyForm, { type Supply } from "./SupplyForm";
 import { crewMonth, monthKey, type Adjustment, type Closing } from "@/lib/crew-month";
 
 const PLATFORM_LABEL: Record<string, string> = {
@@ -39,6 +40,7 @@ interface Broadcast {
   location_detail: string | null;
   vendor: { name: string } | null;
   isLiveHost: boolean;
+  supply: Supply;
   channels: Channel[];
   orders: { count: number; items: string[]; hasSales: boolean; crewSales: number | null; myFee: { amount: number; tax: number } | null; unpaid: number; unshipped: number };
 }
@@ -483,6 +485,7 @@ export default function CrewHomePage() {
                     )}
                   </dl>
                   {b.orders.count > 0 && <FeeReceipt b={b} />}
+                  {started && isConfirmed(b.status) && <SupplyForm id={b.id} supply={b.supply} reload={load} />}
 
                   {!b.isLiveHost && (live === "upcoming" || live === "live") && <p style={{ margin: "0 0 0.6rem", fontSize: "0.85rem", color: "#4b5563" }}>공동 방송의 앱 라이브 시작·종료는 대표 크루 화면에서 합니다.</p>}
                   {b.isLiveHost && live === "upcoming" && (canStartLive(b)

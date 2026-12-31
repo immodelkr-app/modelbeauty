@@ -5,7 +5,7 @@ import { useState, useEffect, useCallback, useMemo } from "react";
 import { LOCATIONS, LOCATION_LABEL, LOCATION_NAMES_KEY, isConfirmed, isOrderOf, locationText, overlaps, sameCrew, slotText } from "@/lib/external-activity";
 import { SHIP_ENTRY, crewMonth, type Adjustment, type Closing, type MonthInput } from "@/lib/crew-month";
 import CrewRates from "@/components/admin/CrewRates";
-import { bonusCheck, CREW_RATES_DEFAULT, type BonusRule, defaultRates, depositUse, shipOf, settlementOf, withholdingOf } from "@/lib/live-order-sheet";
+import { bonusCheck, CREW_RATES_DEFAULT, type BonusRule, defaultRates, depositUse, shipOf, settlementOf, supplyItems, crewSupplyTotal, withholdingOf, type CrewSupply } from "@/lib/live-order-sheet";
 
 const PLATFORM_LABEL: Record<string, string> = {
   youtube: "유튜브",
@@ -51,6 +51,7 @@ interface Activity {
   crew_ids: string[];
   vendor_id: string | null;
   vendor_payout?: number | null;
+  crew_supply?: CrewSupply | null;
   deposit_used?: number;
   crew_rate?: number | null;
   house_rate?: number | null;
@@ -334,6 +335,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
           return [{ id: x.id, rule, ...bonusCheck(rule, list.filter((o) => isOrderOf(o, x, date)), { cash: Number(v.solo_cash_rate), card: Number(v.solo_card_rate) }, saved) }];
         });
         return {
+          supplyActs: acts.filter((x) => x.crew_supply && x.vendor_payout == null), // 크루가 공급가를 적었고 아직 확인 전
           bonuses, actIds: acts.map((x) => x.id),
           key, date, label, payout, linked: !!a, crewNames: a ? crewNames(a) : "", crewRate: a?.crew_rate ?? null, houseRate: a?.house_rate ?? null, cardCrewRate: a?.card_crew_rate ?? null,
           ...s, deposit, hasVat: invoice || a?.card_crew_rate != null, invoice, house: s.house != null ? s.house + deposit : null,
@@ -485,6 +487,12 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
     return { balance, payout, used: depositUse(form.use_deposit, payout, balance) };
   };
   const dep = formDeposit();
+
+  // 크루가 적은 공급가: 지금 입금완료 수량으로 계산한다 (반품·취소하면 줄어든다)
+  const crewSupply = editing && editing !== "new" && editing.crew_supply ? supplyItems(orders.filter((o) => isOrderOf(o, editing, localDate(editing.scheduled_at))), editing.crew_supply) : null;
+  const supplyVendor = vendors.find((v) => v.id === form.vendor_id);
+  const supplyVat = !!supplyVendor?.issues_tax_invoice && !supplyVendor.supply_vat_included;
+  const supplySum = crewSupply && crewSupplyTotal(crewSupply, supplyVat);
 
   // 승인 대기: 월·크루 필터와 무관하게 전부 보여준다
   const confirmedOverlap = (slot: { scheduled_at: string; ended_at: string | null }, id: string) =>
@@ -847,6 +855,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
                     <td>
                       {r.vendor != null ? won(r.vendor) : <span style={{ color: "#b45309" }}>미입력</span>}
                       {r.vendor != null && <div style={{ fontSize: "0.72rem", color: r.payout != null ? "#6b7280" : "#b45309" }}>{r.payout != null ? "입력한 금액" : "예상액 · 미입력"}</div>}
+                      {r.supplyActs.map((x) => <button key={x.id} type="button" className="admin-btn admin-btn-secondary" style={{ marginTop: 4, padding: "2px 8px", fontSize: "0.72rem", color: "#1d4ed8" }} onClick={() => openForm(x)}>크루 입력 공급가 확인</button>)}
                       {r.deposit > 0 && <div style={{ fontSize: "0.72rem", color: "#6b7280" }}>예치금 {won(r.deposit)} 사용</div>}
                     </td>
                     <td>
@@ -1432,6 +1441,19 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
                 <label className="admin-label" htmlFor="ea-payout">업체공급가 (총액, 원)</label>
                 <input id="ea-payout" className="admin-input" inputMode="numeric" value={form.vendor_payout} onChange={set("vendor_payout")} placeholder="예: 292600" />
                 <p className="admin-input-hint">이 방송에서 판매된 상품의 공급가 합계입니다. 부가세가 따로 붙으면 부가세까지 더한 금액을 넣어주세요. 크루에게는 보이지 않습니다. 예치금을 쓰더라도 원래 공급가를 그대로 넣어주세요.</p>
+                {crewSupply && (
+                  <div style={{ marginTop: 8, padding: "0.75rem", borderRadius: 8, background: "#eff6ff", fontSize: "0.85rem", color: "#111827" }}>
+                    <b>크루가 입력한 공급가</b>
+                    {crewSupply.map((i) => (
+                      <div key={i.name} style={{ display: "flex", justifyContent: "space-between", gap: 8, marginTop: 4 }}><span>{i.name} × {i.qty}</span><span style={{ whiteSpace: "nowrap", color: i.price == null ? "#b45309" : undefined }}>{i.price == null ? "미입력" : `${won(i.price)} → ${won(i.price * i.qty)}`}</span></div>
+                    ))}
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: 8 }}>
+                      <b>{supplySum == null ? "공급가가 빠진 상품이 있어 합계를 낼 수 없습니다" : `합계 ${won(supplySum)}${supplyVat ? " (부가세 10% 더함)" : ""}`}</b>
+                      {supplySum != null && <button type="button" className="admin-btn admin-btn-secondary" onClick={() => setForm((f) => ({ ...f, vendor_payout: String(supplySum) }))}>이 금액 넣기</button>}
+                    </div>
+                    <p className="admin-input-hint">금액을 넣고 저장해야 정산에 반영됩니다. 저장하면 크루는 더 고칠 수 없습니다.</p>
+                  </div>
+                )}
               </div>
               {dep.balance > 0 && (
                 <label style={{ display: "flex", alignItems: "flex-start", gap: "0.5rem", cursor: "pointer" }}>

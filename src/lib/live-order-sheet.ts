@@ -157,6 +157,37 @@ export function bonusCheck(rule: BonusRule, orders: Pick<SheetOrderRow, "product
   return { qty, other, reached, cash, card, ok: saved.cash === cash && saved.card === card };
 }
 
+/** 크루가 적은 상품별 1개 공급가 (crew_supply). 관리자가 확인해 vendor_payout에 넣어야 정산에 반영된다 */
+export type CrewSupply = { prices: { name: string; price: number }[]; at: string };
+const nameKey = (name: string) => name.toLowerCase().replace(/\s+/g, "");
+
+/** 입금완료 상품별 수량과 크루가 적은 공급가. orders = 한 방송의 주문 (취소·반품은 이미 빠진 상태) */
+export function supplyItems(orders: Pick<SheetOrderRow, "product_name" | "option_text" | "quantity" | "paid">[], supply: CrewSupply | null | undefined) {
+  const items = new Map<string, { name: string; qty: number; price: number | null }>();
+  for (const o of orders) {
+    if (!o.paid) continue;
+    const name = [o.product_name ?? "상품명 없음", o.option_text].filter(Boolean).join(" ");
+    const key = nameKey(name);
+    const cur = items.get(key) ?? { name, qty: 0, price: supply?.prices.find((p) => nameKey(p.name) === key)?.price ?? null };
+    items.set(key, { ...cur, qty: cur.qty + (o.quantity ?? 1) });
+  }
+  return [...items.values()];
+}
+
+/** 공급가 합계. vatExtra = 부가세가 따로 붙는 업체. 공급가가 빠진 상품이 있으면 null */
+export function crewSupplyTotal(items: { qty: number; price: number | null }[], vatExtra: boolean): number | null {
+  if (!items.length || items.some((i) => i.price == null)) return null;
+  const sum = items.reduce((t, i) => t + i.qty * i.price!, 0);
+  return vatExtra ? sum + Math.round(sum / 10) : sum;
+}
+
+/** 크루 입력 검사: 하나라도 잘못되면 null */
+export function parseSupplyPrices(v: unknown): CrewSupply["prices"] | null {
+  if (!Array.isArray(v) || !v.length || v.length > 200) return null;
+  const out = v.map((p) => ({ name: String(p?.name ?? "").trim(), price: p?.price }));
+  return out.every((p) => p.name && p.name.length <= 700 && Number.isInteger(p.price) && p.price >= 0 && p.price <= 100_000_000) ? out : null;
+}
+
 /** 방송 공급가에서 쓸 예치금: 공급가와 잔액 중 작은 금액까지만 */
 export const depositUse = (on: boolean, payout: number | null, balance: number) => (on ? Math.max(0, Math.min(payout ?? 0, balance)) : 0);
 

@@ -4,6 +4,7 @@ import { Fragment, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { LOCATIONS, LOCATION_LABEL, canStartLive, isConfirmed, locationText, overlaps, slotParts, slotText } from "@/lib/external-activity";
 import { compressImage } from "@/lib/compress-image";
+import CrewPhotoPicker from "@/components/CrewPhotoPicker";
 import CrewNotices from "./CrewNotices";
 import SupplyForm, { type Supply } from "./SupplyForm";
 import { crewMonth, monthKey, type Adjustment, type Closing } from "@/lib/crew-month";
@@ -105,6 +106,7 @@ export default function CrewHomePage() {
   const [busy, setBusy] = useState<Busy[]>([]);
   const [locationNames, setLocationNames] = useState(LOCATION_LABEL);
   const [schedule, setSchedule] = useState<Broadcast | "new" | null>(null);
+  const [photo, setPhoto] = useState<string | null | undefined>(undefined); // undefined = 아직 못 불러옴
   const [sForm, setSForm] = useState(EMPTY_SCHEDULE);
 
   const load = useCallback(async () => {
@@ -133,6 +135,9 @@ export default function CrewHomePage() {
   }, []);
 
   useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    fetch("/api/crew/photo").then((r) => r.json()).then((r) => r.success && setPhoto(r.data.photoUrl)).catch(() => {});
+  }, []);
 
   // 오늘 0시 이후 시작 = 예정 탭 (오늘 방송은 끝나도 예정 탭에서 바로 결과 입력 가능)
   const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
@@ -299,6 +304,13 @@ export default function CrewHomePage() {
       ) : (
         <>
           <CrewNotices />
+          {photo !== undefined && (
+            <section aria-label="내 고정 사진" style={{ ...card, marginBottom: "0.75rem" }}>
+              <h2 style={{ margin: "0 0 0.6rem", fontSize: "1.05rem" }}>📷 내 고정 사진</h2>
+              <CrewPhotoPicker photoUrl={photo} endpoint="/api/crew/photo" name={crew?.nickname ?? "크루"} onSaved={setPhoto} />
+              <p style={{ margin: "0.6rem 0 0", fontSize: "0.8rem", color: "#6b7280" }}>앱 메인의 방송 배너에 나오는 사진입니다. 한 번 올리면 모든 방송에 쓰입니다. 얼굴이 가운데 오는 사진이 좋아요.</p>
+            </section>
+          )}
           <section aria-label="내 매출" style={{ ...card, marginBottom: "0.75rem" }}>
             <h2 style={{ margin: "0 0 0.5rem", fontSize: "1.05rem" }}>💰 내 매출</h2>
             <div style={{ display: "grid", gridTemplateColumns: "1fr auto 1fr", alignItems: "center", gap: 8, marginBottom: "0.5rem" }}>

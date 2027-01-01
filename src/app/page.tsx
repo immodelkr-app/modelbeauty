@@ -6,16 +6,16 @@
 import Link from "next/link";
 import Image from "next/image";
 import type { Metadata } from "next";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { createSupabaseAdmin, createSupabaseServerClient } from "@/lib/supabase/server";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import ProductCard from "@/components/products/ProductCard";
-import HeroVideoCard from "@/components/home/HeroVideoCard";
+import LiveBanner from "@/components/home/LiveBanner";
 import HeroTitle from "@/components/home/HeroTitle";
-import HeroCountdown from "@/components/home/HeroCountdown";
 import ShortsStrip from "@/components/home/ShortsStrip";
 import { StarRatingDisplay } from "@/components/trials/StarRating";
 import { campaignBadge, type RecruitSettings } from "@/lib/recruit-form";
+import { loadLiveSlides, type LiveSlide } from "@/lib/home-live";
 import { getLatestShorts, type YoutubeVideo } from "@/lib/youtube";
 import { getModelBeautyInstagramPosts, type InstagramPost } from "@/lib/instagram";
 import type { Category, Product, TrialReview } from "@/types";
@@ -40,23 +40,6 @@ const CATEGORY_ICONS: Record<string, string> = {
 const DEFAULT_ICON = "✨";
 
 // ── 데이터 패칭 ──────────────────────────────────────────
-
-interface ActiveStream {
-  id: string;
-  title: string;
-  streamerName: string;
-  coverImageUrl: string | null;
-  streamUrl: string | null;
-  viewerCount: number;
-}
-
-interface LastStream {
-  id: string;
-  title: string;
-  streamerName: string;
-  coverImageUrl: string | null;
-  replayUrl: string | null;
-}
 
 interface HomeTrialCampaign {
   id: string;
@@ -120,15 +103,13 @@ async function getHomeData(): Promise<{
   allProducts: Product[];
   shorts: YoutubeVideo[];
   instagramPosts: InstagramPost[];
-  activeStream: ActiveStream | null;
-  lastStream: LastStream | null;
-  nextStream: { id: string; scheduled_at: string; streamer_name: string | null } | null;
+  liveSlides: LiveSlide[];
   trialReviews: TrialReview[];
   trialCampaigns: HomeTrialCampaign[];
 }> {
   const supabase = await createSupabaseServerClient();
 
-  const [{ data: catData }, { data: prodData }, { data: allProdData }, { data: liveData }, shorts, instagramPosts, { data: trialReviewData }, { data: trialCampaignData }] = await Promise.all([
+  const [{ data: catData }, { data: prodData }, { data: allProdData }, liveSlides, shorts, instagramPosts, { data: trialReviewData }, { data: trialCampaignData }] = await Promise.all([
     supabase
       .from("categories")
       .select("*")
@@ -149,12 +130,7 @@ async function getHomeData(): Promise<{
       .eq("is_active", true)
       .order("created_at", { ascending: false })
       .limit(24),
-    supabase
-      .from("live_streams")
-      .select("id, title, streamer_name, cover_image_url, viewer_count, stream_url")
-      .eq("status", "live")
-      .order("started_at", { ascending: false })
-      .limit(1),
+    loadLiveSlides(createSupabaseAdmin()),
     getLatestShorts(6),
     getModelBeautyInstagramPosts(12),
     supabase
@@ -173,32 +149,6 @@ async function getHomeData(): Promise<{
       .limit(8),
   ]);
 
-  // 현재 라이브가 없으면 가장 최근 종료된 리플레이 조회
-  // + 히어로 ON AIR 배지용 다음 예정 방송
-  let lastStreamData = null;
-  let nextStreamData: { id: string; scheduled_at: string; streamer_name: string | null }[] | null = null;
-  if (!liveData || liveData.length === 0) {
-    const [{ data }, { data: next }] = await Promise.all([
-      supabase
-        .from("live_streams")
-        .select("id, title, streamer_name, cover_image_url, replay_url")
-        .eq("status", "ended")
-        .not("replay_url", "is", null)
-        .order("ended_at", { ascending: false })
-        .limit(1),
-      supabase
-        .from("live_streams")
-        .select("id, scheduled_at, streamer_name")
-        .eq("status", "upcoming")
-        .gte("scheduled_at", new Date().toISOString())
-        .order("scheduled_at", { ascending: true })
-        .limit(1),
-    ]);
-    lastStreamData = data;
-    nextStreamData = next;
-  }
-  const nextStream = nextStreamData?.[0] ?? null;
-
   const categories: Category[] = (catData ?? []).map((c) => ({
     id: c.id,
     name: c.name,
@@ -212,23 +162,6 @@ async function getHomeData(): Promise<{
 
   const featured: Product[] = (prodData ?? []).map(mapProductRow);
   const allProducts: Product[] = (allProdData ?? []).map(mapProductRow);
-
-  const activeStream: ActiveStream | null = liveData && liveData.length > 0 ? {
-    id: liveData[0].id,
-    title: liveData[0].title,
-    streamerName: liveData[0].streamer_name,
-    coverImageUrl: liveData[0].cover_image_url,
-    streamUrl: liveData[0].stream_url ?? null,
-    viewerCount: liveData[0].viewer_count,
-  } : null;
-
-  const lastStream: LastStream | null = lastStreamData && lastStreamData.length > 0 ? {
-    id: lastStreamData[0].id,
-    title: lastStreamData[0].title,
-    streamerName: lastStreamData[0].streamer_name,
-    coverImageUrl: lastStreamData[0].cover_image_url,
-    replayUrl: lastStreamData[0].replay_url ?? null,
-  } : null;
 
   const trialReviews: TrialReview[] = (trialReviewData ?? []).map((r: any) => {
     const campaignRaw = Array.isArray(r.trial_campaigns) ? r.trial_campaigns[0] : r.trial_campaigns;
@@ -270,41 +203,13 @@ async function getHomeData(): Promise<{
     };
   });
 
-  return { categories, featured, allProducts, shorts, instagramPosts, activeStream, lastStream, nextStream, trialReviews, trialCampaigns };
-}
-
-// 히어로 LIVE 옆 배지 — 방송 중이면 ON AIR, 아니면 다음 예정 방송, 둘 다 없으면 숨김
-function OnAirBadge({ activeStream, nextStream }: { activeStream: ActiveStream | null; nextStream: { id: string; scheduled_at: string; streamer_name: string | null } | null }) {
-  if (activeStream) {
-    return (
-      <Link href={`/live/${activeStream.id}`} className="hero-onair hero-onair--live" aria-label={`지금 방송 중: ${activeStream.title}`}>
-        <span className="hero-onair-label"><span className="hero-onair-dot" aria-hidden="true" />ON AIR</span>
-        <span className="hero-onair-title">{activeStream.title}</span>
-      </Link>
-    );
-  }
-  if (!nextStream) return null;
-  const d = new Date(nextStream.scheduled_at);
-  const tz = { timeZone: "Asia/Seoul" } as const;
-  const date = d.toLocaleDateString("ko-KR", { ...tz, month: "numeric", day: "numeric", weekday: "short" }); // "12. 5. (금)"
-  const time = d.toLocaleTimeString("ko-KR", { ...tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-  return (
-    <Link href={`/live/${nextStream.id}`} className="hero-onair hero-onair--next" aria-label={`다음 방송 ${nextStream.streamer_name ?? ""} ${date} ${time}`}>
-      <span className="hero-onair-label">NEXT LIVE</span>
-      {nextStream.streamer_name && <span className="hero-onair-name">{nextStream.streamer_name}</span>}
-      <span className="hero-onair-when">
-        <span className="hero-onair-date">{date}</span>
-        <span className="hero-onair-time">{time}</span>
-      </span>
-      <HeroCountdown scheduledAt={nextStream.scheduled_at} />
-    </Link>
-  );
+  return { categories, featured, allProducts, shorts, instagramPosts, liveSlides, trialReviews, trialCampaigns };
 }
 
 // ── 페이지 컴포넌트 ───────────────────────────────────────
 
 export default async function HomePage() {
-  const { categories, featured, allProducts, shorts, instagramPosts, activeStream, lastStream, nextStream, trialReviews, trialCampaigns } = await getHomeData();
+  const { categories, featured, allProducts, shorts, instagramPosts, liveSlides, trialReviews, trialCampaigns } = await getHomeData();
 
   const APP_URL = "https://www.modelbeauty.kr";
 
@@ -355,148 +260,32 @@ export default async function HomePage() {
 
       <main className="shop-main">
         {/* ── 히어로 섹션 ─────────────────────────────── */}
-        <section className="hero-section" aria-label="메인 배너">
+        <section className={`hero-section${liveSlides.length ? " hero-section--banner" : ""}`} aria-label="메인 배너">
           {/* 배경 블롭 */}
           <div className="hero-blob hero-blob-1" aria-hidden="true" />
           <div className="hero-blob hero-blob-2" aria-hidden="true" />
 
-          <div className="hero-content">
-            {/* 텍스트 */}
-            <div>
-              {activeStream ? (
-                <div className="hero-badge" aria-label="실시간 라이브 쇼핑 방송 중" style={{ background: "rgba(124, 58, 237, 0.08)", color: "#7c3aed", borderColor: "rgba(124, 58, 237, 0.2)" }}>
-                  <span className="hero-badge-dot" style={{ background: "#7c3aed" }} aria-hidden="true" />
-                  🟣 LIVE 방송 진행 중
-                </div>
-              ) : (
-                <div className="hero-badge" aria-label="새로운 소식">
-                  <span className="hero-badge-dot" aria-hidden="true" />
-                  신규 컬렉션 출시
-                </div>
-              )}
-
-              <div className="hero-title-row">
-                <HeroTitle />
-                <span className="hero-onair-sticker" aria-hidden="true">
-                  <span className="hero-onair-dot" />ON AIR
-                </span>
-              </div>
-
-              {(activeStream || nextStream) && (
-                <div className="hero-stats">
-                  <OnAirBadge activeStream={activeStream} nextStream={nextStream} />
-                </div>
-              )}
-
-              <div className="hero-actions">
-                {activeStream ? (
-                  <Link href={`/live/${activeStream.id}`} className="hero-cta-primary" style={{ background: "#7c3aed", borderColor: "#7c3aed", boxShadow: "0 10px 25px rgba(124, 58, 237, 0.25)" }}>
-                    🟣 실시간 방송 입장하기
-                    <svg
-                      width="18"
-                      height="18"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2.5"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M5 12h14M12 5l7 7-7 7" />
-                    </svg>
-                  </Link>
-                ) : (
-                  <Link href="/live" className="hero-cta-primary">
-                    라이브 보러가기
-                    <svg
-                      width="18"
-                      height="18"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2.5"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M5 12h14M12 5l7 7-7 7" />
-                    </svg>
-                  </Link>
-                )}
-                <Link href="/products?featured=true" className="hero-cta-secondary">
-                  추천 아이템
-                </Link>
-              </div>
+          <h1 className="sr-only">IM MODEL LIVE 아임모델 라이브</h1>
+          {liveSlides.length > 0 ? (
+            <div className="hero-content hero-content--banner">
+              <LiveBanner slides={liveSlides} />
             </div>
-
-            {/* 비주얼 - 라이브 방송 & 상품 쇼케이스 컨셉 */}
-            <div className="hero-image-wrap">
-              {/* 카드 전체(영상·상품 카드)를 누르면 방송으로 입장 */}
-              <Link
-                href={activeStream ? `/live/${activeStream.id}` : lastStream ? `/live/${lastStream.id}` : "/live"}
-                className="hero-image-card"
-                style={{ display: "block", overflow: "visible", color: "inherit", textDecoration: "none" }}
-                aria-label="라이브 방송 보러가기"
-              >
-                {/* 메인 방송 영상 / 커버 카드 */}
-                <HeroVideoCard
-                  activeStream={activeStream}
-                  lastStream={lastStream}
-                />
-
-                {/* 플로팅 추천 상품 카드 1 */}
-                <div className="floating-product-card float-card-1" style={{
-                  position: "absolute",
-                  left: "-2.5rem",
-                  top: "20%",
-                  background: "rgba(255,255,255,0.9)",
-                  border: "1px solid rgba(255,255,255,0.7)",
-                  backdropFilter: "blur(12px)",
-                  padding: "0.75rem",
-                  borderRadius: "20px",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "0.75rem",
-                  boxShadow: "0 10px 30px rgba(0,0,0,0.08)",
-                  zIndex: 20
-                }}>
-                  <div style={{ position: "relative", width: "48px", height: "48px", borderRadius: "12px", overflow: "hidden", background: "#f5f5f5" }}>
-                    <Image src="/images/velvet_lipstick.png" alt="립스틱" fill style={{ objectFit: "cover" }} />
-                  </div>
-                  <div>
-                    <h4 style={{ fontSize: "0.8125rem", fontWeight: 700, margin: 0, color: "var(--mb-gray-900)" }}>벨벳 립스틱</h4>
-                    <p style={{ fontSize: "0.75rem", fontWeight: 800, color: "var(--mb-pink-500)", margin: "0.125rem 0 0 0" }}>18,000원</p>
-                  </div>
+          ) : (
+            <div className="hero-content">
+              <div>
+                <div className="hero-title-row">
+                  <HeroTitle />
                 </div>
-
-                {/* 플로팅 추천 상품 카드 2 */}
-                <div className="floating-product-card float-card-2" style={{
-                  position: "absolute",
-                  right: "-2.5rem",
-                  bottom: "15%",
-                  background: "rgba(255,255,255,0.9)",
-                  border: "1px solid rgba(255,255,255,0.7)",
-                  backdropFilter: "blur(12px)",
-                  padding: "0.75rem",
-                  borderRadius: "20px",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "0.75rem",
-                  boxShadow: "0 10px 30px rgba(0,0,0,0.08)",
-                  zIndex: 20
-                }}>
-                  <div style={{ position: "relative", width: "48px", height: "48px", borderRadius: "12px", overflow: "hidden", background: "#f5f5f5" }}>
-                    <Image src="/images/moisture_cream.png" alt="크림" fill style={{ objectFit: "cover" }} />
-                  </div>
-                  <div>
-                    <h4 style={{ fontSize: "0.8125rem", fontWeight: 700, margin: 0, color: "var(--mb-gray-900)" }}>아쿠아 수분크림</h4>
-                    <p style={{ fontSize: "0.75rem", fontWeight: 800, color: "var(--mb-pink-500)", margin: "0.125rem 0 0 0" }}>24,000원</p>
-                  </div>
+                <div className="hero-actions">
+                  <Link href="/live" className="hero-cta-primary">라이브 보러가기</Link>
+                  <Link href="/products?featured=true" className="hero-cta-secondary">추천 아이템</Link>
                 </div>
+              </div>
+              <Link href="/live" className="hero-image-wrap" aria-label="라이브 목록 보기">
+                <Image src="/og-image-live.png" alt="" width={1200} height={630} sizes="(max-width: 768px) 100vw, 560px" className="hero-brand" priority />
               </Link>
             </div>
-          </div>
+          )}
         </section>
 
         {/* ── 라이브 숏츠 (유튜브 채널 최신 숏츠 자동 노출) ─── */}

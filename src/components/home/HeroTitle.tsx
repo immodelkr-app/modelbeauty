@@ -15,8 +15,7 @@ const H = Y3 + S3 * 0.16;
 
 export default function HeroTitle() {
   return (
-    <h1 className="hero-title">
-      <span className="sr-only">IM MODEL LIVE 아임모델 라이브</span>
+    <div className="hero-title">
       <svg viewBox={`0 0 ${LW} ${H.toFixed(1)}`} className="hero-title-svg" aria-hidden="true" focusable="false">
         <defs>
           <linearGradient id="heroTitleGrad" x1="0" y1="0" x2="1" y2="1">
@@ -28,6 +27,6 @@ export default function HeroTitle() {
         <text x="0" y={Y2} fontSize={S2} textLength={LW} lengthAdjust="spacingAndGlyphs" fill="url(#heroTitleGrad)">LIVE</text>
         <text x="0" y={Y3} fontSize={S3} textLength={W} lengthAdjust="spacingAndGlyphs">아임모델 라이브</text>
       </svg>
-    </h1>
+    </div>
   );
 }

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth-admin";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 import { encryptText } from "@/lib/encryption";
+import { parseCover } from "@/lib/external-activity";
 
 // ── AWS 환경변수 정제 헬퍼 ────────────────────────────────────
 function cleanEnv(val: string | undefined): string | undefined {
@@ -48,6 +49,12 @@ export async function PUT(
     if (bankName) updateData.bank_name = bankName.trim();
     if (defaultCommissionRate !== undefined) {
       updateData.default_commission_rate = Number(defaultCommissionRate);
+    }
+
+    if (body.photoUrl !== undefined) {
+      const photo = parseCover(body.photoUrl); // null = 사진 빼기
+      if (photo === undefined) return NextResponse.json({ success: false, error: "사진을 다시 올려주세요." }, { status: 400 });
+      updateData.photo_url = photo;
     }
 
     // 마스킹 처리된 값("*")이 아니면서 새로 입력된 경우에만 암호화하여 갱신

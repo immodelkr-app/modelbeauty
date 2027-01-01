@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import CrewPhotoPicker from "@/components/CrewPhotoPicker";
 
 interface LiveCrew {
   id: string;
@@ -16,6 +17,7 @@ interface LiveCrew {
   ivs_stream_key: string | null;
   ivs_playback_url: string | null;
   auth_user_id: string | null;
+  photo_url: string | null;
   created_at: string;
 }
 
@@ -307,6 +309,7 @@ export default function AdminCrewsPage() {
             <table className="admin-table">
               <thead>
                 <tr>
+                  <th>사진</th>
                   <th>이름 (실명)</th>
                   <th>닉네임</th>
                   <th>연락처</th>
@@ -335,6 +338,10 @@ export default function AdminCrewsPage() {
                   return (
                     <>
                       <tr key={crew.id}>
+                        <td>
+                          <CrewPhotoPicker photoUrl={crew.photo_url} endpoint={`/api/admin/crews/${crew.id}`} name={crew.nickname} size={44}
+                            onSaved={(photo_url) => setCrews((list) => list.map((c) => (c.id === crew.id ? { ...c, photo_url } : c)))} />
+                        </td>
                         <td style={{ fontWeight: 600 }}>{crew.name}</td>
                         <td>{crew.nickname}</td>
                         <td className="admin-text-mono">{crew.phone}</td>
@@ -432,7 +439,7 @@ export default function AdminCrewsPage() {
                       {/* IVS 채널 정보 확장 행 */}
                       {isExpanded && hasIvs && (
                         <tr key={`${crew.id}-ivs`} style={{ background: "#f0f9ff" }}>
-                          <td colSpan={11} style={{ padding: "1rem 1.5rem" }}>
+                          <td colSpan={12} style={{ padding: "1rem 1.5rem" }}>
                             <div style={{ fontSize: "0.8125rem", color: "#1e40af", fontWeight: 700, marginBottom: "0.75rem" }}>
                               📡 {crew.nickname} — 전용 송출 정보 (프리즘 라이브 앱에 1회만 입력)
                             </div>

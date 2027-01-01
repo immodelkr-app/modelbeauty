@@ -44,3 +44,11 @@ const after = statementRows("가", crewMonth([b("x", "11-10", 0)], "2026-11", []
 assert.deepEqual([after[4][4], after[4][5], after[5][4], after.at(-1)[7]], ["", 1000, 2000, 900]);
 assert.ok(statementRows("가", crewMonth([b("x", "11-10", 0)], "2026-12", [], [closing]), "").some((r) => String(r[3]).startsWith("지난 정산 정정")));
 console.log("ok");
+
+// 환불·차감을 방송별로 나누기
+const { entriesByBroadcast } = await import("@/lib/crew-month");
+const shows = [{ id: "p", scheduled_at: "2025-12-22T08:00:00Z" }, { id: "q", scheduled_at: "2026-12-22T08:00:00Z" }, { id: "r", scheduled_at: "2026-12-28T08:00:00Z" }];
+const entry = (id, entry_date, reason) => ({ id, entry_date, amount: -1, reason });
+const split = entriesByBroadcast(shows, [entry("1", "2026-12-26", "[12/22 판매 · 코트] 반품"), entry("ship:r", "2026-12-28", "택배비"), entry("2", "2026-12-26", "판매일 없는 기록"), entry("3", "2026-12-26", "[12/28 판매] 방송보다 먼저 적은 기록")], [{ entries: [entry("ship:q", "2026-12-22", "마감한 택배비"), entry("1", "2026-12-26", "[12/22 판매 · 코트] 반품")] }]);
+assert.deepEqual([...split].map(([id, l]) => [id, l.map((e) => e.id)]), [["q", ["ship:q", "1"]], ["r", ["ship:r"]]]);
+console.log("entries ok");

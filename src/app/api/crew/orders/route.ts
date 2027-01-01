@@ -2,14 +2,16 @@
 // GET /api/crew/orders — 로그인한 크루 본인 방송(최근 120일 ~ 오늘)의 주문내역
 // PATCH /api/crew/orders — 본인 방송의 입금 전 주문만 { ids, action }
 //   free_ship(free) 무료배송 표시 / send_card·send_cash(prices, total) 카드 링크·입금 안내 문자
-// 고객 이름은 성만, 금액은 입금 전 주문의 상품값만 내려준다. 연락처·주소는 내려주지 않는다. 입금완료·취소는 관리자만
+// 고객 이름은 성만, 금액은 입금 전 주문의 상품값과 본인 정산금·차감만 내려준다. 연락처·주소는 내려주지 않는다. 입금완료·취소는 관리자만
 // ============================================================
 
 import { getCrew } from "@/lib/auth-crew";
+import { loadCrewBroadcasts } from "@/lib/crew-broadcasts";
+import { entriesByBroadcast } from "@/lib/crew-month";
 import { CONFIRMED_STATUSES, isOrderOf } from "@/lib/external-activity";
 import { CARD_MIN, crewActivityIds, loadFormOrders } from "@/lib/live-form-orders";
 import { sendPayRequest, setFreeShip } from "@/lib/live-order-pay";
-import { SHIP_FEE, isPaid, kstDate, maskName, shipBearers, suggestAmount, type AppOrder } from "@/lib/live-order-sheet";
+import { SHIP_FEE, isPaid, isReturned, kstDate, maskName, shipBearers, suggestAmount, type AppOrder } from "@/lib/live-order-sheet";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 
 const fail = (error: string, status = 400) => Response.json({ success: false, error }, { status });
@@ -34,7 +36,13 @@ export async function GET() {
       .order("scheduled_at", { ascending: false });
     if (error) throw error;
 
-    const app = await loadFormOrders(admin, acts.map((a) => a.id));
+    const [app, mine] = await Promise.all([loadFormOrders(admin, acts.map((a) => a.id)), loadCrewBroadcasts(admin, crew.id)]);
+    const entries = entriesByBroadcast(acts, mine.adjustments, mine.closings);
+    // 정산 계산 기간(약 두 달)보다 오래된 방송은 null
+    const settleOf = (id: string) => {
+      const o = mine.broadcasts.find((b) => b.id === id)?.orders;
+      return o ? { crewSales: o.crewSales, fee: o.myFee, hasSales: o.hasSales, entries: (entries.get(id) ?? []).map(({ id, entry_date, amount, reason }) => ({ id, entry_date, amount, reason })) } : null;
+    };
     // 구글폼 주문에는 고객 이름이 없다. 1회 1000행 제한 때문에 나눠서 모두 읽는다
     const sheet = [];
     for (let from = 0; acts.length; from += 1000) {
@@ -71,6 +79,8 @@ export async function GET() {
         crew_label: a.crew_label,
         scheduled_at: a.scheduled_at,
         open: open.filter((o) => o.activity_id === a.id),
+        settle: settleOf(a.id),
+        canceled: app.filter((o) => o.activity_id === a.id && o.canceled_at).map((o) => ({ id: o.id, name: `${[o.product_name, o.option_text].filter(Boolean).join(" ")} × ${o.quantity}`, customer: maskName(o.customer_name), returned: isReturned(o), at: o.canceled_at })),
         orders: all
           .filter((o) => isOrderOf(o, a, kstDate(a.scheduled_at)))
           .map(({ submitted_at, product_name, option_text, quantity, paid, shipped, customer }) => ({ submitted_at, product_name, option_text, quantity, paid, shipped, customer }))

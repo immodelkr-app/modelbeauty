@@ -52,6 +52,21 @@ export function shipEntries(broadcasts: { id: string; scheduled_at: string; stat
   });
 }
 
+/** 환불·차감 기록을 방송별로 나눈다. 무료배송은 방송 id로, 직접 넣은 기록은 사유 앞의 "[12/22 판매" 날짜로 찾는다. 못 찾은 기록은 빠지고 월 합계에만 남는다 */
+// shortcut: 같은 날 방송이 두 번이면 늦게 시작한 방송에 붙는다, 그런 날이 생기면 crew_adjustments에 방송 id를 저장할 것
+export function entriesByBroadcast(broadcasts: { id: string; scheduled_at: string }[], adjustments: Adjustment[], closings: Closing[]) {
+  const sorted = [...broadcasts].sort((a, b) => b.scheduled_at.localeCompare(a.scheduled_at));
+  const map = new Map<string, Adjustment[]>();
+  // 마감한 달의 무료배송 택배비는 마감 내역에만 있다 (직접 넣은 기록은 마감 뒤에도 adjustments에 그대로 있다)
+  for (const e of [...closings.flatMap((c) => c.entries).filter((x) => x.id.startsWith(SHIP_ENTRY)), ...adjustments]) {
+    const sold = /^\[(\d{1,2})\/(\d{1,2}) 판매/.exec(e.reason);
+    const day = sold && `-${sold[1].padStart(2, "0")}-${sold[2].padStart(2, "0")}`;
+    const id = e.id.startsWith(SHIP_ENTRY) ? e.id.slice(SHIP_ENTRY.length) : day && sorted.find((b) => kstDay(b.scheduled_at).endsWith(day) && kstDay(b.scheduled_at) <= e.entry_date)?.id;
+    if (id) map.set(id, [...(map.get(id) ?? []), e]);
+  }
+  return map;
+}
+
 /**
  * net = 이월 + 정산금 - 원천세 + 환불·차감. 마감한 달은 저장된 금액 그대로.
  * 마이너스로 끝난 달만 다음 달로 이월한다 (플러스는 그 달 몫으로 따로 지급). 마감 후 바뀐 방송 금액은 마지막 마감 바로 다음 달에 차액으로 들어간다.

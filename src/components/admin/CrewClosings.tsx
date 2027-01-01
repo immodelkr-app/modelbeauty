@@ -92,7 +92,7 @@ export default function CrewClosings() {
         <input type="month" className="admin-input" style={{ width: "auto" }} value={month} aria-label="정산 월" onChange={(e) => { if (!e.target.value) return; setMonth(e.target.value); setPayDate(defaultPayDate(e.target.value)); setChecked([]); }} />
       </div>
       <p style={{ margin: "0 0 1rem", fontSize: "0.85rem", color: "#4b5563" }}>
-        크루별 내역을 보고 확인에 체크한 뒤 마감하세요. 마감한 뒤 들어온 반품이나 늦게 입력한 공급가는 다음 달 정산에 자동으로 반영됩니다. 앱 결제 주문(&quot;크루 정산&quot; 메뉴)은 포함되지 않습니다.
+        크루별 내역을 보고 확인에 체크한 뒤 마감하세요. 마감한 뒤 들어온 반품이나 늦게 입력한 공급가는 다음 달 정산에 자동으로 반영됩니다. 앱 결제 주문은 &quot;앱 결제 정산&quot; 탭에서 따로 정산합니다.
       </p>
 
       {targets.length > 0 && (

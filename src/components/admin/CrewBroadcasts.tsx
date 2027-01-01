@@ -1091,7 +1091,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
             </table>
           </div>
           <p style={{ margin: 0, padding: "0.5rem 1rem 0.75rem", fontSize: "0.75rem", color: "#6b7280" }}>
-            2026년 12월 방송부터 모든 방송의 크루 정산금에서 3.3%를 뺍니다. 수수료율을 입력한 방송만 나옵니다. 앱 방송 주문의 원천세는 &quot;크루 정산&quot; 메뉴에 따로 있습니다.
+            2026년 12월 방송부터 모든 방송의 크루 정산금에서 3.3%를 뺍니다. 수수료율을 입력한 방송만 나옵니다. 앱 방송 주문의 원천세는 &quot;크루 정산&quot; 메뉴의 &quot;앱 결제 정산&quot;에 따로 있습니다.
           </p>
         </div>
       )}
@@ -1154,7 +1154,7 @@ export default function CrewBroadcasts({ view }: { view: "schedule" | "sales" })
             </table>
           </div>
           <p style={{ margin: 0, padding: "0.5rem 1rem 0.75rem", fontSize: "0.75rem", color: "#6b7280" }}>
-            주문서 입금완료 주문 기준으로 크루에게 지급할 금액이며, 실제 송금 여부는 표시하지 않습니다. 앱 방송 주문의 크루 정산은 &quot;크루 정산&quot; 메뉴에서 확인하세요.
+            주문서 입금완료 주문 기준으로 크루에게 지급할 금액이며, 실제 송금 여부는 표시하지 않습니다. 앱 방송 주문의 크루 정산은 &quot;크루 정산&quot; 메뉴의 &quot;앱 결제 정산&quot;에서 확인하세요.
           </p>
         </div>
       )}

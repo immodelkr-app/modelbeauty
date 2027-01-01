@@ -1,9 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { crewMonth, defaultPayDate, hasSettlement, monthKey, type Adjustment, type Closing, type MonthInput } from "@/lib/crew-month";
+import { crewMonth, defaultPayDate, hasSettlement, monthKey, type Adjustment, type Closing } from "@/lib/crew-month";
+import { statementName, statementRows, type StatementInput } from "@/lib/crew-statement";
+import { canPickFolder, pickFolder, saveFiles } from "@/lib/save-folder";
 
-type Crew = { id: string; name: string; deleted: boolean; broadcasts: MonthInput[]; adjustments: Adjustment[]; closings: Closing[] };
+type Crew = { id: string; name: string; deleted: boolean; broadcasts: StatementInput[]; adjustments: Adjustment[]; closings: Closing[] };
 const won = (n: number) => `${n.toLocaleString("ko-KR")}원`;
 const red = (n: number) => (n < 0 ? "#dc2626" : "#111827");
 
@@ -60,6 +62,29 @@ export default function CrewClosings() {
     if (result.success) alert(`${label} 정산을 마감했습니다.${result.data.missed.length ? `\n앱 알림을 받지 못한 크루: ${result.data.missed.join(", ")}\n아래 "알림 보내기"에서 카카오톡이나 문자로 보내주세요.` : "\n크루에게 알림을 보냈습니다."}`);
   };
 
+  // 크루별 정산 내역서: 정해둔 폴더 안의 크루 이름 폴더에 한 장씩 저장
+  const saveStatements = async () => {
+    setBusy(true);
+    try {
+      const done = await saveFiles(async () => {
+        const XLSX = await import("xlsx");
+        return targets.map(({ c, m }) => {
+          const ws = XLSX.utils.aoa_to_sheet(statementRows(c.name, m, payDate));
+          for (const cell of Object.values(ws)) if (cell?.t === "n") cell.z = "#,##0";
+          ws["!cols"] = [26, 24, 16, 44, 14, 14, 13, 14].map((wch) => ({ wch }));
+          const wb = XLSX.utils.book_new();
+          XLSX.utils.book_append_sheet(wb, ws, `${label} 정산`);
+          return { folder: c.name, name: statementName(c.name, month), data: XLSX.write(wb, { type: "array", bookType: "xlsx" }) };
+        });
+      });
+      if (done) alert(done);
+    } catch (e) {
+      alert((e as Error).message || "저장하지 못했습니다. 다시 시도해주세요.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <>
       <div className="admin-section-header">
@@ -70,6 +95,13 @@ export default function CrewClosings() {
         크루별 내역을 보고 확인에 체크한 뒤 마감하세요. 마감한 뒤 들어온 반품이나 늦게 입력한 공급가는 다음 달 정산에 자동으로 반영됩니다. 앱 결제 주문(&quot;크루 정산&quot; 메뉴)은 포함되지 않습니다.
       </p>
 
+      {targets.length > 0 && (
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", alignItems: "center", marginBottom: "1rem" }}>
+          <button className="admin-btn admin-btn-primary" disabled={busy} onClick={saveStatements}>📥 {label} 크루별 내역서 저장</button>
+          {canPickFolder() && <button className="admin-btn admin-btn-secondary admin-btn-sm" disabled={busy} onClick={() => pickFolder(true).then((d) => d && alert(`이제 "${d.name}" 폴더에 저장합니다.`), () => alert("폴더를 바꾸지 못했습니다."))}>저장 폴더 바꾸기</button>}
+          <span style={{ fontSize: "0.8rem", color: "#6b7280" }}>{canPickFolder() ? "처음 한 번만 \"크루정산\" 폴더를 고르면 크루 이름 폴더에 나눠 저장됩니다." : "이 브라우저에서는 다운로드 폴더에 저장됩니다. PC 크롬이나 엣지를 쓰면 폴더를 정할 수 있습니다."}</span>
+        </div>
+      )}
       {targets.length === 0 && <div className="admin-card" style={{ padding: "2rem", textAlign: "center", color: "#6b7280" }}>이 달에 정산할 내용이 없습니다</div>}
       {targets.map(({ c, m }) => (
         <div key={c.id} className="admin-card" style={{ marginBottom: "1rem" }}>

@@ -36,7 +36,7 @@ export async function GET() {
     const balances = await Promise.all(
       (crews.data ?? []).map(async (c) => {
         const { broadcasts, adjustments, closings } = await loadCrewBroadcasts(admin, c.id);
-        return { id: c.id, name: nameOf(c), deleted: !!c.deleted_at, adjustments, closings, broadcasts: broadcasts.map(({ id, crew_label, status, scheduled_at, orders }) => ({ id, crew_label, status, scheduled_at, orders })) };
+        return { id: c.id, name: nameOf(c), deleted: !!c.deleted_at, adjustments, closings, broadcasts: broadcasts.map(({ id, crew_label, status, scheduled_at, orders, vendor }) => ({ id, crew_label, status, scheduled_at, orders, vendor: vendor?.name ?? null })) };
       })
     );
     // 무료배송 택배비는 저장된 기록이 아니라 주문서에서 계산한 값 (마감한 것은 정산서에 있다)

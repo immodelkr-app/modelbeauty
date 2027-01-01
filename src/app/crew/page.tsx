@@ -411,15 +411,12 @@ export default function CrewHomePage() {
           </Link>
           <section aria-label="내 주문서 링크" style={{ ...card, marginBottom: "0.75rem", color: "#111827" }}>
             <h2 style={{ margin: 0, fontSize: "1.05rem" }}>🔗 내 주문서 링크</h2>
-            {[...orderLinks.map((l) => ({ ...l, note: l.joint ? "공동 방송용" : "단독 방송용" })), { slug: "", label: "통합 주문서", note: "고객이 크루 선택 · 프로필용" }].map((l) => (
+            {[...orderLinks.map((l) => ({ slug: l.slug, label: `${l.label} 주문서` })), { slug: "", label: "크루 통합주문서" }].map((l) => (
               <div key={l.slug} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: "0.6rem" }}>
-                <a href={`/live-order${l.slug && `/${l.slug}`}`} target="_blank" rel="noreferrer" style={{ color: "#111827", fontWeight: 700 }}>
-                  {l.label} <span style={{ fontWeight: 400, fontSize: "0.82rem", color: "#6b7280" }}>{l.note}</span>
-                </a>
-                <button onClick={() => copyLink(l.slug)} style={{ flexShrink: 0, padding: "0.5rem 0.9rem", border: 0, borderRadius: 10, background: "var(--mb-gradient)", color: "#fff", fontWeight: 700, cursor: "pointer" }}>{copied === l.slug ? "복사됨 ✓" : "복사"}</button>
+                <a href={`/live-order${l.slug && `/${l.slug}`}`} target="_blank" rel="noreferrer" style={{ color: "#111827", fontWeight: 700 }}>{l.label}</a>
+                <button onClick={() => copyLink(l.slug)} style={{ ...monthBtn, flexShrink: 0, minWidth: 84 }}>{copied === l.slug ? "복사됨 ✓" : "복사"}</button>
               </div>
             ))}
-            <p style={{ margin: "0.6rem 0 0", fontSize: "0.78rem", color: "#6b7280" }}>방송 종료 2시간 뒤까지 주문을 받고, 이후 다음 방송으로 자동으로 바뀝니다. 링크는 그대로입니다. 2시간이 지난 주문은 통합 주문서의 지난 방송에서 7일 뒤까지 넣을 수 있습니다. 방송 중에는 고객이 크루를 잘못 고르지 않게 내 링크를 알려주세요.</p>
           </section>
           <button
             onClick={() => openSchedule("new")}

@@ -919,6 +919,8 @@ body {
 .lb-when { margin: 0.25rem 0 0; font-size: 1.05rem; font-weight: 600; color: #fbcfe8; }
 .lb-visual { grid-area: visual; position: relative; display: grid; place-items: center; height: 26rem; border-radius: 20px; overflow: hidden; background: rgba(255, 255, 255, 0.08); }
 .lb-media { width: 100%; height: 100%; object-fit: cover; }
+/* 세로 방송(9:16)이 칸을 꽉 채우게 자르되 얼굴이 있는 위쪽을 더 남긴다. 누르면 방송 페이지로 가도록 클릭은 링크가 받는다 */
+.lb-yt { position: absolute; top: 15%; left: 0; width: 100%; aspect-ratio: 9 / 16; transform: translateY(-15%); border: 0; pointer-events: none; }
 .lb-visual .hero-title { width: 72%; margin: 0; }
 .lb-visual .hero-title-svg { width: 100%; fill: #fff; }
 .lb-info { grid-area: info; display: flex; flex-direction: column; justify-content: flex-end; gap: 0.9rem; min-width: 0; }

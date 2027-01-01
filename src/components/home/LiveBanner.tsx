@@ -7,6 +7,7 @@ import Image from "next/image";
 import Link from "next/link";
 import HeroCountdown from "@/components/home/HeroCountdown";
 import HeroTitle from "@/components/home/HeroTitle";
+import { youtubeId } from "@/lib/external-activity";
 import type { LiveSlide } from "@/lib/home-live";
 import { useAuthStore } from "@/store/auth.store";
 
@@ -77,9 +78,9 @@ function AlertButton({ id }: { id: string }) {
 function Slide({ s, first }: { s: LiveSlide; first: boolean }) {
   const [failed, setFailed] = useState(false);
   const href = `/live/${s.id}`;
-  // 유튜브 등 바로 재생할 수 없는 주소는 썸네일로 보여준다
   const video = s.isLive && !failed && s.streamUrl?.includes(".m3u8") ? s.streamUrl : null;
-  const wide = !!(video || s.coverUrl);
+  const yt = s.isLive ? youtubeId(s.streamUrl) : null;
+  const wide = !!(video || yt || s.coverUrl);
   return (
     <article className={`lb-slide${wide ? "" : " lb-slide--photo"}`} aria-label={`${s.name} ${s.title}`}>
       <div className="lb-head">
@@ -91,6 +92,7 @@ function Slide({ s, first }: { s: LiveSlide; first: boolean }) {
       </div>
       <Link href={href} className="lb-visual" aria-label={`${s.title} 방송 페이지로 이동`}>
         {video ? <LiveVideo src={video} onFail={setFailed} />
+          : yt ? <iframe src={`https://www.youtube.com/embed/${yt}?autoplay=1&mute=1&playsinline=1&controls=0&rel=0`} title={s.title} allow="autoplay; encrypted-media" tabIndex={-1} className="lb-yt" />
           : s.coverUrl ? <Image src={s.coverUrl} alt="" fill sizes="(max-width: 1023px) 80vw, 384px" className="lb-media" priority={first} />
           : s.photoUrl ? <Image src={s.photoUrl} alt={`${s.name} 사진`} fill sizes="(max-width: 1023px) 70vw, 384px" className="lb-media" priority={first} />
           : <HeroTitle />}

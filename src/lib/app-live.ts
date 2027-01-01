@@ -52,14 +52,16 @@ export async function ensureAppLive(admin: Admin, activityId: string): Promise<"
   const hostId = liveHost(crewIds);
   const { data: host, error: hErr } = await admin.from("live_crews").select("id, nickname, ivs_playback_url, default_commission_rate").eq("id", hostId).single();
   if (hErr) throw hErr;
-  if (!host.ivs_playback_url) throw new Error("크루 송출 채널이 없습니다.");
+  // 유튜브 방송은 주소를 비워 두고, 시작할 때 linkYoutubeLive가 채운다
+  const youtube = act.channels.some((c) => c.platform === "youtube");
+  if (!youtube && !host.ivs_playback_url) throw new Error("크루 송출 채널이 없습니다.");
   const { data: stream, error: sErr } = await admin
     .from("live_streams")
     .insert({
       ...values,
       status: "upcoming",
       streamer_name: crewIds.length > 1 ? act.crew_label.replace(/\s*라이브$/, "") : host.nickname,
-      stream_url: host.ivs_playback_url,
+      stream_url: youtube ? null : host.ivs_playback_url,
       order_form_url: `https://www.modelbeauty.kr/live-order/${crewSlug(crewIds)}`,
     })
     .select("id")

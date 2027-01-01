@@ -745,7 +745,7 @@ export default function AdminLivePage() {
                       // 크루 프리즘엔 크루 고정 채널 키가 저장돼 있어, 주소가 다르면 시청 화면이 빈다
                       const crewId = editingId ? streams.find((s) => s.id === editingId)?.crew?.id : null;
                       const crew = crewId ? allCrews.find((c) => c.id === crewId) : null;
-                      if (!crew?.ivs_playback_url || streamUrl === crew.ivs_playback_url) return null;
+                      if (!crew?.ivs_playback_url || !streamUrl || /youtu\.?be/.test(streamUrl) || streamUrl === crew.ivs_playback_url) return null; // 유튜브 방송은 비어 있다가 시작할 때 채워진다
                       return (
                         <p style={{ marginTop: "0.4rem", fontSize: "0.8rem", color: "#b91c1c" }}>
                           ⚠️ {crew.nickname} 크루 채널과 다름 — 크루가 프리즘으로 송출해도 화면에 안 나옵니다.{" "}

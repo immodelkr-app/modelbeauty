@@ -5,6 +5,7 @@
 import { requireStaff } from "@/lib/auth-admin";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 import { after } from "next/server";
+import { linkYoutubeLive } from "@/lib/youtube-live";
 import { notifySubscribersQuietly, sendBroadcastAlertsQuietly } from "@/lib/broadcast-alerts";
 
 export const maxDuration = 60; // 응답 후 신청자 푸시 발송 시간
@@ -40,6 +41,8 @@ export async function PATCH(
     if (status !== undefined) {
       updatePayload.status = status;
       if (status === "live" && stream.status !== "live") {
+        const problem = await linkYoutubeLive(admin, id);
+        if (problem) return Response.json({ success: false, error: problem }, { status: 409 });
         updatePayload.started_at = new Date().toISOString();
       } else if (status === "ended" && stream.status !== "ended") {
         updatePayload.ended_at = new Date().toISOString();

@@ -2,7 +2,7 @@
 
 import { Fragment, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { LOCATIONS, LOCATION_LABEL, canStartLive, isConfirmed, locationText, overlaps, slotParts, slotText } from "@/lib/external-activity";
+import { LOCATIONS, LOCATION_LABEL, canStartLive, isConfirmed, locationText, overlaps, slotParts, slotText, withAppLive } from "@/lib/external-activity";
 import { compressImage } from "@/lib/compress-image";
 import CrewPhotoPicker from "@/components/CrewPhotoPicker";
 import CrewNotices from "./CrewNotices";
@@ -105,6 +105,7 @@ export default function CrewHomePage() {
   const [vendors, setVendors] = useState<{ id: string; name: string }[]>([]);
   const [busy, setBusy] = useState<Busy[]>([]);
   const [locationNames, setLocationNames] = useState(LOCATION_LABEL);
+  const [needLink, setNeedLink] = useState<{ id: string; action: "start" | "relink"; error: string; url: string } | null>(null); // 유튜브 방송을 못 찾아 링크를 직접 받는 중
   const [schedule, setSchedule] = useState<Broadcast | "new" | null>(null);
   const [photo, setPhoto] = useState<string | null | undefined>(undefined); // undefined = 아직 못 불러옴
   const [sForm, setSForm] = useState(EMPTY_SCHEDULE);
@@ -213,17 +214,20 @@ export default function CrewHomePage() {
   const busySlots = busy.filter((s) => (schedule === "new" || s.id !== schedule?.id) && (sForm.scheduled_at ? toLocalInput(s.scheduled_at).slice(0, 10) === sForm.scheduled_at.slice(0, 10) : Date.parse(s.scheduled_at) >= todayStart.getTime()));
   const mySlot = sForm.scheduled_at && sForm.ended_at > sForm.scheduled_at ? { scheduled_at: new Date(sForm.scheduled_at).toISOString(), ended_at: new Date(sForm.ended_at).toISOString() } : null;
   const taken = mySlot ? busy.find((s) => (schedule === "new" || s.id !== schedule?.id) && isConfirmed(s.status) && overlaps(s, mySlot)) : undefined;
-  const needsApproval = schedule === "new" || (!!schedule && (schedule.status !== "scheduled" || sForm.scheduled_at !== toLocalInput(schedule.scheduled_at) || sForm.ended_at !== (schedule.ended_at ? toLocalInput(schedule.ended_at) : "") || (sForm.platforms.includes("modelbeauty") && !schedule.channels.some((c) => c.platform === "modelbeauty"))));
+  const needsApproval = schedule === "new" || (!!schedule && (schedule.status !== "scheduled" || sForm.scheduled_at !== toLocalInput(schedule.scheduled_at) || sForm.ended_at !== (schedule.ended_at ? toLocalInput(schedule.ended_at) : "") || (withAppLive(sForm.platforms).includes("modelbeauty") && !schedule.channels.some((c) => c.platform === "modelbeauty"))));
 
-  const setLive = async (b: Broadcast, action: "start" | "end") => {
-    if (!confirm(action === "start"
-      ? `"${b.title}" 방송을 시작할까요?\n프리즘에서 송출을 먼저 켰는지 확인해주세요. 알림을 신청한 고객에게 방송 시작 알림이 갑니다.`
+  const setLive = async (b: Broadcast, action: "start" | "end" | "relink", url = "") => {
+    if (!url && !confirm(action === "relink" ? "유튜브에서 방송을 새로 켰나요? 지금 방송 중인 영상을 다시 찾아 연결합니다."
+      : action === "start"
+      ? `"${b.title}" 방송을 시작할까요?\n프리즘에서 송출을 먼저 켰는지 확인해주세요. 유튜브 방송은 자동으로 찾아 연결합니다. 알림을 신청한 고객에게 방송 시작 알림이 갑니다.`
       : `"${b.title}" 방송을 정말 종료할까요?\n종료하면 고객 화면에서 방송이 끝나고, 다시 켜려면 관리자에게 요청해야 합니다.`)) return;
     setSaving(true);
     try {
-      const res = await fetch(`/api/crew/broadcasts/${b.id}/live`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }) });
+      const res = await fetch(`/api/crew/broadcasts/${b.id}/live`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, url }) });
       const result = await res.json();
-      if (!result.success) alert(result.error);
+      setNeedLink(result.needLink ? { id: b.id, action: action as "start" | "relink", error: result.error, url } : null);
+      if (!result.success && !result.needLink) alert(result.error);
+      if (result.success && action === "relink") alert("새 영상으로 연결했습니다.");
       await load();
     } catch {
       alert("인터넷 연결을 확인하고, 새로고침해서 방송 상태를 확인해주세요.");
@@ -511,6 +515,16 @@ export default function CrewHomePage() {
                       {b.isLiveHost && <button onClick={() => setLive(b, "end")} disabled={saving} style={{ padding: "0.8rem", borderRadius: 12, border: 0, background: "#111827", color: "#fff", fontWeight: 700, fontSize: "1rem", cursor: "pointer" }}>방송 종료</button>}
                     </div>
                   )}
+                  {b.isLiveHost && live === "live" && b.channels.some((c) => c.platform === "youtube") && (
+                    <button onClick={() => setLive(b, "relink")} disabled={saving} style={{ width: "100%", minHeight: 44, marginBottom: "0.6rem", borderRadius: 12, border: "1px solid #d1d5db", background: "#fff", color: "#374151", fontWeight: 700, cursor: "pointer" }}>🔄 영상이 안 나오면 유튜브 다시 연결</button>
+                  )}
+                  {needLink?.id === b.id && (
+                    <form onSubmit={(e) => { e.preventDefault(); setLive(b, needLink.action, needLink.url.trim()); }} style={{ display: "grid", gap: 8, marginBottom: "0.6rem", padding: "0.8rem", borderRadius: 12, background: "#fff7ed", border: "1px solid #fdba74" }}>
+                      <p role="alert" style={{ margin: 0, fontSize: "0.9rem", color: "#9a3412" }}>{needLink.error}</p>
+                      <input style={input} type="url" required aria-label="유튜브 방송 링크" placeholder="유튜브 방송 링크 붙여넣기" value={needLink.url} onChange={(e) => setNeedLink({ ...needLink, url: e.target.value })} />
+                      <button disabled={saving} style={{ minHeight: 48, border: 0, borderRadius: 12, background: "#dc2626", color: "#fff", fontSize: "1rem", fontWeight: 700, cursor: "pointer" }}>{saving ? "연결 중..." : "이 링크로 연결"}</button>
+                    </form>
+                  )}
                   {["requested", "rejected", "scheduled"].includes(b.status) && !b.reported_at && live !== "live" && live !== "ended" && (
                     <button onClick={() => openSchedule(b)} style={{ float: "right", padding: "0.35rem 0.75rem", borderRadius: 8, border: "1px solid #d1d5db", background: "#fff", fontSize: "0.85rem" }}>
                       {b.status === "rejected" ? "고쳐서 다시 신청" : "일정 수정"}
@@ -662,22 +676,24 @@ export default function CrewHomePage() {
               <legend style={{ ...field, marginBottom: 6 }}>송출 채널 (여러 개 선택 가능)</legend>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
                 {[...CREW_PLATFORMS, ...sForm.platforms.filter((p) => !CREW_PLATFORMS.includes(p))].map((p) => {
-                  const on = sForm.platforms.includes(p);
+                  const auto = p === "modelbeauty" && sForm.platforms.includes("youtube"); // 유튜브를 고르면 앱 라이브는 자동
+                  const on = auto || sForm.platforms.includes(p);
                   const locked = schedule !== "new" && schedule.channels.some((c) => c.platform === p && c.live_stream_id); // 관리자가 연결한 앱 라이브 — 크루는 못 뺌
                   return (
                     <button
                       key={p}
                       type="button"
                       aria-pressed={on}
-                      disabled={locked}
+                      disabled={locked || auto}
                       onClick={() => setSForm((f) => ({ ...f, platforms: on ? f.platforms.filter((x) => x !== p) : [...f.platforms, p] }))}
                       style={{ padding: "0.55rem 0.8rem", borderRadius: 999, fontSize: "0.9rem", border: on ? "2px solid #db2777" : "1px solid #d1d5db", background: on ? "#fdf2f8" : "#fff", color: on ? "#be185d" : "#374151", fontWeight: on ? 700 : 400 }}
                     >
-                      {PLATFORM_LABEL[p] ?? p}
+                      {PLATFORM_LABEL[p] ?? p}{auto && " (자동)"}
                     </button>
                   );
                 })}
               </div>
+              <p style={{ margin: "6px 0 0", fontSize: "0.78rem", color: "#6b7280" }}>유튜브만 고르면 앱 라이브도 자동으로 만들어집니다. 방송을 시작하면 아임모델 유튜브 채널의 영상을 찾아 연결합니다.</p>
             </fieldset>
             {sForm.platforms.includes("modelbeauty") && (
               <div style={field}>

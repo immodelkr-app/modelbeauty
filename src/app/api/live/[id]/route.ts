@@ -3,6 +3,7 @@
 // PATCH /api/live/[id] — 라이브 방송 정보 수정 (Admin Only)
 // ============================================================
 
+import { linkYoutubeLive } from "@/lib/youtube-live";
 import { isStaffOrAdmin, requireStaff } from "@/lib/auth-admin";
 import { after } from "next/server";
 import { notifySubscribersQuietly, sendBroadcastAlertsQuietly } from "@/lib/broadcast-alerts";
@@ -160,13 +161,16 @@ export async function PATCH(
       if (status === current.status) {
         // 변화 없음
       } else if (status === "live") {
+        const problem = streamUrl ? null : await linkYoutubeLive(admin, id);
+        if (problem) return Response.json({ success: false, error: problem }, { status: 409 });
         updatePayload.started_at = new Date().toISOString();
       } else if (status === "ended") {
         updatePayload.ended_at = new Date().toISOString();
       }
     }
     if (coverImageUrl !== undefined) updatePayload.cover_image_url = coverImageUrl;
-    if (streamUrl !== undefined) updatePayload.stream_url = streamUrl;
+    // 방송 중에는 빈칸으로 덮지 않는다 (유튜브 주소는 시작할 때 자동으로 채워진다)
+    if (streamUrl || (streamUrl !== undefined && status !== "live")) updatePayload.stream_url = streamUrl;
     if (replayUrl !== undefined) updatePayload.replay_url = replayUrl;
     if (orderFormUrl !== undefined) updatePayload.order_form_url = orderFormUrl || null;
     if (scheduledAt !== undefined) updatePayload.scheduled_at = scheduledAt || null;

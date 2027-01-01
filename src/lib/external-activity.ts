@@ -360,6 +360,9 @@ export function parseReport(body: any): {
 // 크루가 등록·수정하는 일정 → parseActivity 입력으로 변환.
 // 크루는 채널 이름만 고른다: 기존 채널의 입력 결과·앱 라이브 연결은 유지, 새 채널은 빈값.
 // 아임모델 라이브 앱(modelbeauty)도 고를 수 있고, 실제 앱 라이브와의 연결은 자동 짝짓기나 관리자가 한다.
+/** 유튜브로 방송하면 앱 라이브도 함께 만든다 (영상은 시작할 때 유튜브에서 찾아 연결) */
+export const withAppLive = (platforms: string[]) => (platforms.includes("youtube") && !platforms.includes("modelbeauty") ? [...platforms, "modelbeauty"] : platforms);
+
 export function crewScheduleInput(
   body: any,
   fixed: { crew_label: string; crew_ids: string[]; status: string },
@@ -368,7 +371,7 @@ export function crewScheduleInput(
   if (!String(body?.vendor_id ?? "").trim()) return { error: "브랜드를 선택해주세요. 목록에 없으면 관리자에게 요청해주세요." };
   if (!body?.ended_at) return { error: "방송 종료 시각을 입력해주세요." };
   if (Date.parse(String(body.ended_at)) - Date.parse(String(body?.scheduled_at)) > DAY_MS) return { error: "방송 시간이 24시간을 넘습니다. 날짜를 확인해주세요." };
-  const platforms: string[] = Array.isArray(body?.platforms) ? [...new Set(body.platforms.map(String))] as string[] : [];
+  const platforms = withAppLive(Array.isArray(body?.platforms) ? [...new Set<string>(body.platforms.map(String))] : []);
   if (existing.some((c) => c.live_stream_id && !platforms.includes(c.platform))) {
     return { error: "관리자가 연결한 앱 라이브 채널은 뺄 수 없습니다." };
   }

@@ -1,5 +1,6 @@
 // ============================================================
-// POST /api/crew/broadcasts/[id]/live — 크루가 본인 방송의 앱 라이브 시작·종료 { action: "start" | "end" }
+// POST /api/crew/broadcasts/[id]/live — 크루가 본인 방송의 앱 라이브 시작·종료 { action: "start" | "end" | "relink", url? }
+// 유튜브 방송은 시작할 때 영상을 찾아 연결한다. 못 찾으면 needLink로 답해 링크를 직접 받는다. relink = 끊겨서 새로 켠 영상으로 바꾸기
 // ============================================================
 
 import { after } from "next/server";
@@ -8,6 +9,7 @@ import { notifySubscribersQuietly, sendBroadcastAlertsQuietly } from "@/lib/broa
 import { canStartLive, isConfirmed } from "@/lib/external-activity";
 import { liveHost } from "@/lib/live-form-orders";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
+import { linkYoutubeLive } from "@/lib/youtube-live";
 
 const fail = (error: string, status = 400) => Response.json({ success: false, error }, { status });
 
@@ -16,8 +18,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (crew instanceof Response) return crew;
   try {
     const { id } = await params;
-    const action = (await request.json().catch(() => null))?.action;
-    if (action !== "start" && action !== "end") return fail("잘못된 요청입니다.");
+    const body = await request.json().catch(() => null);
+    const action = body?.action;
+    if (action !== "start" && action !== "end" && action !== "relink") return fail("잘못된 요청입니다.");
     const admin = createSupabaseAdmin();
     const { data: act, error } = await admin
       .from("crew_external_activities")
@@ -30,6 +33,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const streamId = act.channels.find((c) => c.live_stream_id)?.live_stream_id;
     if (!isConfirmed(act.status) || !streamId) return fail("승인된 앱 라이브가 없습니다. 관리자에게 문의해주세요.");
     if (action === "start" && !canStartLive(act)) return fail("방송 시작 1시간 전부터 시작할 수 있습니다.");
+
+    if (action !== "end") {
+      const { data: stream, error: lErr } = await admin.from("live_streams").select("status").eq("id", streamId).single();
+      if (lErr) throw lErr;
+      if (stream.status !== (action === "start" ? "upcoming" : "live")) return fail("이미 처리된 방송입니다. 새로고침해주세요.", 409);
+      const problem = await linkYoutubeLive(admin, streamId, { url: typeof body.url === "string" ? body.url.trim() : "", again: action === "relink" });
+      if (problem) return Response.json({ success: false, needLink: true, error: problem }, { status: 409 });
+      if (action === "relink") return Response.json({ success: true });
+    }
 
     const now = new Date().toISOString();
     const { data: rows, error: uErr } = await admin

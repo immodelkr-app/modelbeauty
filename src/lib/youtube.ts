@@ -3,12 +3,21 @@
 // 채널에 올린 최신 숏츠를 홈 화면에 자동 노출
 // ============================================================
 
-const CHANNEL_ID = "UCxRR2d4fu-sWhFe5rLKqKbg";
+export const YOUTUBE_CHANNEL_ID = "UCxRR2d4fu-sWhFe5rLKqKbg";
 // 핸들(@...)은 바뀌면 링크가 깨지므로 바뀌지 않는 채널 ID 주소를 쓴다
-export const YOUTUBE_CHANNEL_URL = `https://www.youtube.com/channel/${CHANNEL_ID}`;
-export const UPLOADS_PLAYLIST_ID = "UU" + CHANNEL_ID.slice(2);
+export const YOUTUBE_CHANNEL_URL = `https://www.youtube.com/channel/${YOUTUBE_CHANNEL_ID}`;
+export const UPLOADS_PLAYLIST_ID = "UU" + YOUTUBE_CHANNEL_ID.slice(2);
 // 유튜브가 채널마다 자동으로 만드는 숏츠 전용 재생목록 (공식 문서에는 없는 접두어)
-const SHORTS_PLAYLIST_ID = "UUSH" + CHANNEL_ID.slice(2);
+const SHORTS_PLAYLIST_ID = "UUSH" + YOUTUBE_CHANNEL_ID.slice(2);
+
+/** 유튜브 데이터 API 호출 (캐시 없음) */
+export async function yt(path: string, params: Record<string, string>, key: string) {
+  const url = new URL(`https://www.googleapis.com/youtube/v3/${path}`);
+  for (const [k, v] of Object.entries({ ...params, key })) url.searchParams.set(k, v);
+  const res = await fetch(url, { cache: "no-store" });
+  if (!res.ok) throw new Error(`YouTube ${path} ${res.status}: ${await res.text().catch(() => "")}`);
+  return res.json();
+}
 
 export interface YoutubeVideo {
   videoId: string;

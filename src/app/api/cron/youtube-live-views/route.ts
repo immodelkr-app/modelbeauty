@@ -7,20 +7,12 @@
 
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 import { CONFIRMED_STATUSES, youtubeId } from "@/lib/external-activity";
-import { UPLOADS_PLAYLIST_ID } from "@/lib/youtube";
+import { UPLOADS_PLAYLIST_ID, yt } from "@/lib/youtube";
 
 const MATCH_WINDOW_MS = 2 * 3600_000; // 방송 시작 시각 ±2시간 안에 시작한 라이브만 같은 방송으로 본다
 const KEEP_UPDATING_DAYS = 7;
 
 type LiveVideo = { id: string; start: number; views: number };
-
-async function yt(path: string, params: Record<string, string>, key: string) {
-  const url = new URL(`https://www.googleapis.com/youtube/v3/${path}`);
-  for (const [k, v] of Object.entries({ ...params, key })) url.searchParams.set(k, v);
-  const res = await fetch(url, { cache: "no-store" });
-  if (!res.ok) throw new Error(`YouTube ${path} ${res.status}: ${await res.text().catch(() => "")}`);
-  return res.json();
-}
 
 export async function GET(request: Request) {
   const secret = process.env.CREW_REMINDER_SECRET;

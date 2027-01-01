@@ -99,6 +99,7 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
 
   // 음소거 관련 상태 (브라우저 자동재생 음소거 정책 우회용)
   const [isMuted, setIsMuted] = useState(true);
+  const ytRef = useRef<HTMLIFrameElement>(null);
 
   // ── HLS(.m3u8) 재생 관련 (Safari 외 브라우저는 hls.js 필요) ──────
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -281,6 +282,7 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
             activeProductId: data.activeProductId,
             pinnedMessage: data.pinnedMessage,
             viewerCount: data.viewerCount,
+            streamUrl: data.streamUrl, // 유튜브 방송은 시작할 때 주소가 정해진다
             replayUrl: data.replayUrl,
             startedAt: data.startedAt,
             endedAt: data.endedAt,
@@ -726,9 +728,10 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
   }
 
   const embed = getEmbedUrl(videoUrl || "");
+  const ytLive = embed.type === "youtube" && stream.status === "live";
 
   return (
-    <div className={`liveroom-root${isPortrait ? " portrait" : ""}`}>
+    <div className={`liveroom-root${isPortrait || ytLive ? " portrait" : ""}`}>
       <div className="liveroom-container">
         
         {/* 왼쪽: 비디오 스트리밍 영역 */}
@@ -736,7 +739,10 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
           <div className="video-player-wrapper">
              {embed.type !== "direct" ? (
               <iframe
-                src={embed.url}
+                ref={ytRef}
+                title={stream.title}
+                // shortcut: 유튜브 라이브는 모두 세로로 본다, 가로 방송을 하게 되면 비율을 저장해 구분할 것
+                src={ytLive ? `${embed.url}?autoplay=1&mute=1&playsinline=1&rel=0&enablejsapi=1` : embed.url}
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
                 allowFullScreen
                 className="live-video-element"
@@ -770,9 +776,12 @@ export default function LiveRoomClient({ initialStream, initialChats }: LiveRoom
             )}
 
             {/* 음소거 해제 플로팅 버튼 */}
-            {isMuted && embed.type === "direct" && !videoError && (
+            {isMuted && (ytLive || embed.type === "direct") && !videoError && (
               <button
-                onClick={() => setIsMuted(false)}
+                onClick={() => {
+                  setIsMuted(false);
+                  if (ytLive) ytRef.current?.contentWindow?.postMessage(JSON.stringify({ event: "command", func: "unMute", args: [] }), "https://www.youtube.com");
+                }}
                 className="unmute-overlay-btn"
                 title="소리 켜기"
               >

@@ -4,6 +4,7 @@ import { Fragment, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { LOCATIONS, LOCATION_LABEL, canStartLive, isConfirmed, locationText, overlaps, slotParts, slotText } from "@/lib/external-activity";
 import { compressImage } from "@/lib/compress-image";
+import CrewNotices from "./CrewNotices";
 import SupplyForm, { type Supply } from "./SupplyForm";
 import { crewMonth, monthKey, type Adjustment, type Closing } from "@/lib/crew-month";
 
@@ -297,6 +298,7 @@ export default function CrewHomePage() {
         </div>
       ) : (
         <>
+          <CrewNotices />
           <section aria-label="내 매출" style={{ ...card, marginBottom: "0.75rem" }}>
             <h2 style={{ margin: "0 0 0.5rem", fontSize: "1.05rem" }}>💰 내 매출</h2>
             <div style={{ display: "grid", gridTemplateColumns: "1fr auto 1fr", alignItems: "center", gap: 8, marginBottom: "0.5rem" }}>

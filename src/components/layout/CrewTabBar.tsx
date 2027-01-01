@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuthStore } from "@/store/auth.store";
+import { NOTICE_READ_EVENT, type MyNotice } from "@/lib/crew-notice";
 
 const TABS = [
   { href: "/crew", icon: "🎬", label: "크루 홈" },
@@ -21,6 +22,7 @@ export default function CrewTabBar() {
   const path = usePathname();
   const isLoggedIn = useAuthStore((s) => s.isLoggedIn);
   const [isCrew, setIsCrew] = useState(false);
+  const [hasNotice, setHasNotice] = useState(false);
   const hidden = HIDDEN.test(path);
 
   useEffect(() => {
@@ -30,6 +32,19 @@ export default function CrewTabBar() {
       .then((r) => setIsCrew(!!r.data))
       .catch(() => {});
   }, [isLoggedIn, hidden, isCrew]);
+
+  // 새 공지 빨간 점: 화면을 옮길 때와 공지를 확인했을 때 다시 센다
+  useEffect(() => {
+    if (!isLoggedIn || !isCrew || hidden) return;
+    const check = () =>
+      fetch("/api/crew/notices")
+        .then((r) => r.json())
+        .then((r) => r.success && setHasNotice(r.data.some((n: MyNotice) => n.isNew)))
+        .catch(() => {});
+    check();
+    window.addEventListener(NOTICE_READ_EVENT, check);
+    return () => window.removeEventListener(NOTICE_READ_EVENT, check);
+  }, [isLoggedIn, isCrew, hidden, path]);
 
   if (!isLoggedIn || !isCrew || hidden) return null;
   // 전용 탭이 없는 하위 화면(반품·개인결제 등)은 크루 홈·마이페이지 탭을 켠다
@@ -43,8 +58,12 @@ export default function CrewTabBar() {
           return (
             <Link key={t.href} href={t.href} aria-current={active ? "page" : undefined}
               style={{ flex: 1, minHeight: 60, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 2, fontSize: "0.72rem", fontWeight: active ? 700 : 500, color: active ? "var(--mb-pink-600)" : "#4b5563", textDecoration: "none" }}>
-              <span aria-hidden="true" style={{ fontSize: "1.2rem", lineHeight: 1 }}>{t.icon}</span>
+              <span aria-hidden="true" style={{ position: "relative", fontSize: "1.2rem", lineHeight: 1 }}>
+                {t.icon}
+                {t.href === "/crew" && hasNotice && <span style={{ position: "absolute", top: -3, right: -7, width: 9, height: 9, borderRadius: "50%", background: "#dc2626" }} />}
+              </span>
               {t.label}
+              {t.href === "/crew" && hasNotice && <span className="sr-only">새 공지 있음</span>}
             </Link>
           );
         })}

@@ -5,7 +5,7 @@ import { registerHooks } from "node:module";
 // "@/..." 경로를 node가 찾을 수 있게
 registerHooks({ resolve: (s, c, next) => next(s.startsWith("@/") ? new URL(`../src/${s.slice(2)}.ts`, import.meta.url).href : s, c) });
 const { linkYoutubeLive, pickLive } = await import("@/lib/youtube-live");
-const { withAppLive } = await import("@/lib/external-activity");
+const { crewScheduleInput } = await import("@/lib/external-activity");
 
 const A = "aaaaaaaaaaa", B = "bbbbbbbbbbb", OLD = "ccccccccccc", NOEMBED = "ddddddddddd";
 const videos = {
@@ -34,8 +34,11 @@ const db = (stream_url, url, platforms = ["youtube", "modelbeauty"]) => {
 };
 const link = (id) => `https://www.youtube.com/watch?v=${id}`;
 
-assert.deepEqual(withAppLive(["youtube"]), ["youtube", "modelbeauty"]);
-assert.deepEqual(withAppLive(["tiktok"]), ["tiktok"]);
+// 크루가 고른 채널만 저장한다 (유튜브 단독 방송에 앱 라이브를 붙이지 않음)
+for (const platforms of [["youtube"], ["youtube", "modelbeauty"]]) {
+  const r = crewScheduleInput({ title: "t", vendor_id: "11111111-1111-4111-8111-111111111111", scheduled_at: "2027-01-05T01:00:00Z", ended_at: "2027-01-05T03:00:00Z", platforms }, { crew_label: "c", crew_ids: ["22222222-2222-4222-8222-222222222222"], status: "requested" });
+  assert.deepEqual(r.channels?.map((c) => c.platform), platforms, r.error);
+}
 assert.equal(pickLive(Object.values(videos))?.id, B); // 끝난 방송 제외, 가장 최근 시작
 
 let t = db(null, null);

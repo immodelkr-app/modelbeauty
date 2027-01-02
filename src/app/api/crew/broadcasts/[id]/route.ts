@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseAdmin } from "@/lib/supabase/server";
 import { syncAppLive } from "@/lib/app-live";
 import { getCrew } from "@/lib/auth-crew";
-import { parseReport, crewScheduleInput, findConflict, isConfirmed, parseCover, saveChannels, slotText, withAppLive } from "@/lib/external-activity";
+import { parseReport, crewScheduleInput, findConflict, isConfirmed, parseCover, saveChannels, slotText } from "@/lib/external-activity";
 import { notifyAdminsOfRequest, notifyVendorOfCrewChange } from "@/lib/crew-notify";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -97,7 +97,7 @@ export async function PATCH(request: NextRequest, { params }: Ctx) {
     const minute = (v: unknown) => (v ? Math.floor(Date.parse(String(v)) / 60_000) : null);
     const sameTime = minute(body?.scheduled_at) === minute(act.scheduled_at) && minute(body?.ended_at) === minute(act.ended_at);
     // 확정된 방송에 앱 라이브를 새로 추가하면 라이브 생성을 위해 다시 승인받는다
-    const addsApp = Array.isArray(body?.platforms) && withAppLive(body.platforms).includes("modelbeauty") && !act.channels.some((c) => c.platform === "modelbeauty");
+    const addsApp = Array.isArray(body?.platforms) && body.platforms.includes("modelbeauty") && !act.channels.some((c) => c.platform === "modelbeauty");
     const cover_image_url = parseCover(body?.cover_image_url);
     if (cover_image_url === undefined) return NextResponse.json({ success: false, error: "커버 사진을 다시 올려주세요." }, { status: 400 });
     const status = act.status === "scheduled" && sameTime && !addsApp ? "scheduled" : "requested";

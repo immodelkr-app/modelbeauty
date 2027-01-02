@@ -2,7 +2,7 @@
 
 import { Fragment, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { LOCATIONS, LOCATION_LABEL, canStartLive, isConfirmed, locationText, overlaps, slotParts, slotText, withAppLive } from "@/lib/external-activity";
+import { LOCATIONS, LOCATION_LABEL, canStartLive, isConfirmed, locationText, overlaps, slotParts, slotText } from "@/lib/external-activity";
 import { compressImage } from "@/lib/compress-image";
 import CrewPhotoPicker from "@/components/CrewPhotoPicker";
 import CrewNotices from "./CrewNotices";
@@ -214,7 +214,7 @@ export default function CrewHomePage() {
   const busySlots = busy.filter((s) => (schedule === "new" || s.id !== schedule?.id) && (sForm.scheduled_at ? toLocalInput(s.scheduled_at).slice(0, 10) === sForm.scheduled_at.slice(0, 10) : Date.parse(s.scheduled_at) >= todayStart.getTime()));
   const mySlot = sForm.scheduled_at && sForm.ended_at > sForm.scheduled_at ? { scheduled_at: new Date(sForm.scheduled_at).toISOString(), ended_at: new Date(sForm.ended_at).toISOString() } : null;
   const taken = mySlot ? busy.find((s) => (schedule === "new" || s.id !== schedule?.id) && isConfirmed(s.status) && overlaps(s, mySlot)) : undefined;
-  const needsApproval = schedule === "new" || (!!schedule && (schedule.status !== "scheduled" || sForm.scheduled_at !== toLocalInput(schedule.scheduled_at) || sForm.ended_at !== (schedule.ended_at ? toLocalInput(schedule.ended_at) : "") || (withAppLive(sForm.platforms).includes("modelbeauty") && !schedule.channels.some((c) => c.platform === "modelbeauty"))));
+  const needsApproval = schedule === "new" || (!!schedule && (schedule.status !== "scheduled" || sForm.scheduled_at !== toLocalInput(schedule.scheduled_at) || sForm.ended_at !== (schedule.ended_at ? toLocalInput(schedule.ended_at) : "") || (sForm.platforms.includes("modelbeauty") && !schedule.channels.some((c) => c.platform === "modelbeauty"))));
 
   const setLive = async (b: Broadcast, action: "start" | "end" | "relink", url = "") => {
     if (!url && !confirm(action === "relink" ? "유튜브에서 방송을 새로 켰나요? 지금 방송 중인 영상을 다시 찾아 연결합니다."
@@ -673,24 +673,23 @@ export default function CrewHomePage() {
               <legend style={{ ...field, marginBottom: 6 }}>송출 채널 (여러 개 선택 가능)</legend>
               <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
                 {[...CREW_PLATFORMS, ...sForm.platforms.filter((p) => !CREW_PLATFORMS.includes(p))].map((p) => {
-                  const auto = p === "modelbeauty" && sForm.platforms.includes("youtube"); // 유튜브를 고르면 앱 라이브는 자동
-                  const on = auto || sForm.platforms.includes(p);
+                  const on = sForm.platforms.includes(p);
                   const locked = schedule !== "new" && schedule.channels.some((c) => c.platform === p && c.live_stream_id); // 관리자가 연결한 앱 라이브 — 크루는 못 뺌
                   return (
                     <button
                       key={p}
                       type="button"
                       aria-pressed={on}
-                      disabled={locked || auto}
-                      onClick={() => setSForm((f) => ({ ...f, platforms: on ? f.platforms.filter((x) => x !== p) : [...f.platforms, p] }))}
+                      disabled={locked}
+                      onClick={() => setSForm((f) => ({ ...f, platforms: on ? f.platforms.filter((x) => x !== p) : [...new Set([...f.platforms, p, ...(p === "youtube" ? ["modelbeauty"] : [])])] }))} // 유튜브를 켜면 앱 라이브도 기본으로 켠다 (단독 방송이면 끌 수 있음)
                       style={{ padding: "0.55rem 0.8rem", borderRadius: 999, fontSize: "0.9rem", border: on ? "2px solid #db2777" : "1px solid #d1d5db", background: on ? "#fdf2f8" : "#fff", color: on ? "#be185d" : "#374151", fontWeight: on ? 700 : 400 }}
                     >
-                      {PLATFORM_LABEL[p] ?? p}{auto && " (자동)"}
+                      {PLATFORM_LABEL[p] ?? p}
                     </button>
                   );
                 })}
               </div>
-              <p style={{ margin: "6px 0 0", fontSize: "0.78rem", color: "#6b7280" }}>유튜브만 고르면 앱 라이브도 자동으로 만들어집니다. 방송을 시작하면 아임모델 유튜브 채널의 영상을 찾아 연결합니다.</p>
+              <p style={{ margin: "6px 0 0", fontSize: "0.78rem", color: "#6b7280" }}>유튜브를 고르면 아임모델 라이브 앱에도 같이 방송됩니다. 방송을 시작하면 아임모델 유튜브 채널의 영상을 자동으로 찾아 연결합니다. 유튜브에서만 방송하려면 아임모델 라이브 앱을 한 번 더 눌러 꺼주세요.</p>
             </fieldset>
             {sForm.platforms.includes("modelbeauty") && (
               <div style={field}>
